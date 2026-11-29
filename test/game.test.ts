@@ -185,3 +185,15 @@ test('only the admin can quit a game early, and the next game starts clean', () 
     assert.deepEqual(ps.map(p => [p.score, p.life]), [[0, 'alive'], [0, 'alive']]);
   }
 });
+
+test('a tank can drop ten bombs back to back, one per square, and no more', () => {
+  const { room, ps, go } = setup(2);
+  room.map.fill(G.FLOOR);
+  for (let i = 0; i < 12; i++) {
+    Object.assign(ps[0], room.grid.center(i));
+    go(ps[0], 0, 0, true); go(ps[0], 0, 0, false);
+    assert.equal(room.bombs.length, Math.min(i + 1, 10));
+    go(ps[0], 0, 0, true); go(ps[0], 0, 0, false);
+    assert.equal(room.bombs.length, Math.min(i + 1, 10));
+  }
+});

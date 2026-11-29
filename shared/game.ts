@@ -17,8 +17,8 @@ export const SETTINGS = {
   steel: { label: 'Steel blocks', value: 0.095, options: [[0, 'None'], [0.095, 'Normal'], [0.16, 'Lots']] }, // share of the map
   wins: { label: 'Rounds to win', value: 3, options: [[1, '1'], [2, '2'], [3, '3'], [5, '5'], [7, '7']] },
   time: { label: 'Round time', value: 180, options: [[60, '1 min'], [120, '2 min'], [180, '3 min'], [300, '5 min']] },
-  speed: { label: 'Tank speed', value: 3.7, options: [[3, 'Slow'], [3.7, 'Normal'], [4.8, 'Fast'], [6, 'Turbo']] },
-  bombs: { label: 'Bombs each', value: 2, options: [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5']] },
+  speed: { label: 'Tank speed', value: 4.8, options: [[3.7, 'Slow'], [4.8, 'Normal'], [6, 'Fast'], [7.5, 'Turbo']] },
+  bombs: { label: 'Bombs each', value: 10, options: [[1, '1'], [2, '2'], [3, '3'], [5, '5'], [10, '10']] },
   blast: { label: 'Blast reach', value: 2, options: [[1, '1 square'], [2, '2 squares'], [3, '3 squares'], [4, '4 squares']] },
   fuse: { label: 'Bomb fuse', value: 2.6, options: [[2, 'Short'], [2.6, 'Normal'], [3.5, 'Long']] },
   lobs: { label: 'Ghost bombs', value: 6, options: [[0, 'No ghosts'], [10, 'Rare'], [6, 'Normal'], [3, 'Frequent']] }, // seconds between lobs

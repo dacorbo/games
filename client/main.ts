@@ -277,11 +277,11 @@ function tank(p: G.PlayerView, x: number, y: number, angle: number, now: number)
 function bomb(x: number, y: number, fuse: number, ghost: boolean, scale = 1) {
   const hot = Math.sin((fuse * fuse * -6 + fuse * 2) * 4) > 0.2 || fuse < 0.2;
   g.save(); g.translate(x, y); g.scale(scale, scale);
-  g.fillStyle = '#0005'; g.beginPath(); g.ellipse(0.04, 0.2, 0.3, 0.16, 0, 0, 7); g.fill();
-  g.fillStyle = hot ? '#e2402b' : ghost ? '#8fd9cf' : '#26211c'; g.beginPath(); g.arc(0, 0, ghost ? 0.22 : 0.3, 0, 7); g.fill();
+  g.fillStyle = '#0005'; g.beginPath(); g.ellipse(0.04, 0.25, 0.37, 0.2, 0, 0, 7); g.fill();
+  g.fillStyle = hot ? '#e2402b' : ghost ? '#8fd9cf' : '#26211c'; g.beginPath(); g.arc(0, 0, ghost ? 0.27 : 0.37, 0, 7); g.fill();
   g.strokeStyle = '#f0d3a3aa'; g.lineWidth = 0.04; g.stroke();
-  box(-0.3, -0.05, 0.6, 0.1, '#f0d3a3');
-  g.strokeStyle = '#f2c230'; g.lineWidth = 0.06; g.beginPath(); g.arc(0, 0, 0.38, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (fuse / (ghost ? G.LOB_FUSE : settings.fuse))); g.stroke();
+  box(-0.37, -0.06, 0.74, 0.12, '#f0d3a3');
+  g.strokeStyle = '#f2c230'; g.lineWidth = 0.06; g.beginPath(); g.arc(0, 0, 0.45, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (fuse / (ghost ? G.LOB_FUSE : settings.fuse))); g.stroke();
   g.restore();
 }
 
