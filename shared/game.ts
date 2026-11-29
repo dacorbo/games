@@ -5,6 +5,7 @@ export const FLOOR = 0, BOX = 1, FIXED = 2;
 export const TICK = 1 / 60;
 export const GHOST_SPEED = 6, HALF = 0.36;
 export const LOB_FLIGHT = 0.9, LOB_FUSE = 1.2, LOB_BLAST = 1, LOB_CHARGE = 1;
+export const DIG = 1; // how far from a bomb bricks break; the blast itself reaches further
 export const RIM = 1; // how far outside the map ghosts ride
 export const MAX_PLAYERS = 8;
 
@@ -18,7 +19,7 @@ export const SETTINGS = {
   time: { label: 'Time limit', value: 180, options: [[60, '1 min'], [120, '2 min'], [180, '3 min'], [300, '5 min']] },
   speed: { label: 'Tank speed', value: 4.8, options: [[3.7, 'Slow'], [4.8, 'Normal'], [6, 'Fast'], [7.5, 'Turbo']] },
   bombs: { label: 'Bombs each', value: 10, options: [[1, '1'], [2, '2'], [3, '3'], [5, '5'], [10, '10']] },
-  blast: { label: 'Blast reach', value: 2, options: [[1, '1 square'], [2, '2 squares'], [3, '3 squares'], [4, '4 squares']] },
+  blast: { label: 'Blast reach', value: 3, options: [[1, '1 square'], [2, '2 squares'], [3, '3 squares'], [4, '4 squares']] },
   fuse: { label: 'Bomb fuse', value: 2.6, options: [[2, 'Short'], [2.6, 'Normal'], [3.5, 'Long']] },
   lobs: { label: 'Ghost bombs', value: 6, options: [[0, 'No ghosts'], [10, 'Rare'], [6, 'Normal'], [3, 'Frequent']] }, // seconds between lobs
 } satisfies Record<string, Setting>;
@@ -93,7 +94,7 @@ export function makeGrid(W: number, H: number) {
   function blast(map: number[], cell: number, range: number) {
     const reach = flood(cell, c => map[c] === FLOOR, range);
     const boxes = new Set<number>();
-    for (const [c, d] of reach) if (d < range) for (const n of neighbors(c)) if (map[n] === BOX) boxes.add(n);
+    for (const [c, d] of reach) if (d < DIG) for (const n of neighbors(c)) if (map[n] === BOX) boxes.add(n);
     return { cells: [...reach.keys()], boxes: [...boxes] };
   }
 

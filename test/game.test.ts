@@ -206,3 +206,18 @@ test('a draw ends the game too', () => {
   assert.equal(room.phase, 'ended');
   assert.equal(room.winner, 0);
 });
+
+test('a blast reaches tanks further away but only breaks the bricks touching the bomb', () => {
+  const { room, ps, go } = setup(3);
+  const { W } = room.grid;
+  room.map.fill(G.BOX);
+  for (let c = 0; c < 6; c++) room.map[c] = G.FLOOR; // a corridor along the top
+  Object.assign(ps[0], room.grid.center(1));
+  Object.assign(ps[1], room.grid.center(4));
+  Object.assign(ps[2], room.grid.center(5));
+  go(ps[0], 0, 0, true);
+  run(room, G.defaults().fuse + 0.1);
+  assert.deepEqual(ps.map(p => p.life), ['dying', 'dying', 'alive']);
+  assert.equal(room.map[W + 1], G.FLOOR);
+  for (const c of [0, 2, 3, 4, 5]) assert.equal(room.map[W + c], G.BOX);
+});
