@@ -140,7 +140,7 @@ test('only the admin changes settings, only in the lobby, and only to listed val
   const room = new Room('TEST');
   const [a, b] = ['a', 'b'].map(n => room.join(n, n, () => {}) as Player);
   room.configure(b, { size: 3 });
-  assert.equal(room.settings.size, 1);
+  assert.equal(room.settings.size, G.defaults().size);
   room.configure(a, { size: 3 });
   room.start(a);
   assert.deepEqual([room.grid.W, room.grid.H], G.SIZES[3]);
@@ -189,6 +189,7 @@ test('only the admin can quit a game early, and the next game starts clean', () 
 
 test('a tank can drop ten bombs back to back, one per square, and no more', () => {
   const { room, ps, go } = setup(2);
+  room.settings.bombs = 10;
   room.map.fill(G.FLOOR);
   for (let i = 0; i < 12; i++) {
     Object.assign(ps[0], room.grid.center(i));
@@ -209,6 +210,7 @@ test('a draw ends the game too', () => {
 
 test('a blast reaches tanks further away but only breaks the bricks touching the bomb', () => {
   const { room, ps, go } = setup(3);
+  room.settings.blast = 3;
   const { W } = room.grid;
   room.map.fill(G.BOX);
   for (let c = 0; c < 6; c++) room.map[c] = G.FLOOR; // a corridor along the top

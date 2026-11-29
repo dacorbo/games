@@ -13,13 +13,13 @@ export const MAX_PLAYERS = 8;
 export const SIZES = [[19, 15], [25, 19], [31, 23], [37, 29]];
 export type Setting = { label: string; value: number; options: [value: number, text: string][] };
 export const SETTINGS = {
-  size: { label: 'Map size', value: 1, options: [[0, 'Small'], [1, 'Medium'], [2, 'Large'], [3, 'Huge']] },
+  size: { label: 'Map size', value: 0, options: [[0, 'Small'], [1, 'Medium'], [2, 'Large'], [3, 'Huge']] },
   boxes: { label: 'Brick walls', value: 0.42, options: [[0.3, 'Few'], [0.42, 'Normal'], [0.55, 'Lots']] }, // share of the map
-  steel: { label: 'Steel blocks', value: 0.095, options: [[0, 'None'], [0.095, 'Normal'], [0.16, 'Lots']] }, // share of the map
+  steel: { label: 'Steel blocks', value: 0.16, options: [[0, 'None'], [0.095, 'Normal'], [0.16, 'Lots']] }, // share of the map
   time: { label: 'Time limit', value: 180, options: [[60, '1 min'], [120, '2 min'], [180, '3 min'], [300, '5 min']] },
-  speed: { label: 'Tank speed', value: 4.8, options: [[3.7, 'Slow'], [4.8, 'Normal'], [6, 'Fast'], [7.5, 'Turbo']] },
-  bombs: { label: 'Bombs each', value: 10, options: [[1, '1'], [2, '2'], [3, '3'], [5, '5'], [10, '10']] },
-  blast: { label: 'Blast reach', value: 3, options: [[1, '1 square'], [2, '2 squares'], [3, '3 squares'], [4, '4 squares']] },
+  speed: { label: 'Tank speed', value: 7.5, options: [[3.7, 'Slow'], [4.8, 'Normal'], [6, 'Fast'], [7.5, 'Turbo']] },
+  bombs: { label: 'Bombs each', value: 5, options: [[1, '1'], [2, '2'], [3, '3'], [5, '5'], [10, '10']] },
+  blast: { label: 'Blast reach', value: 2, options: [[1, '1 square'], [2, '2 squares'], [3, '3 squares'], [4, '4 squares']] },
   fuse: { label: 'Bomb fuse', value: 2.6, options: [[2, 'Short'], [2.6, 'Normal'], [3.5, 'Long']] },
   lobs: { label: 'Ghost bombs', value: 6, options: [[0, 'No ghosts'], [10, 'Rare'], [6, 'Normal'], [3, 'Frequent']] }, // seconds between lobs
 } satisfies Record<string, Setting>;
