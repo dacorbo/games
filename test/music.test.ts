@@ -57,7 +57,7 @@ test('a tempo change waiting for its bar line is dropped when the round ends fir
 test('a champion gets a fanfare, then lobby music', () => {
   const { room, ps, tick, playing } = game(2);
   room.start(ps[0]); tick(3.3);
-  ps[0].score = G.WIN_SCORE - 1; ps[1].life = 'ghost'; tick(1.4);
+  ps[0].score = G.defaults().wins - 1; ps[1].life = 'ghost'; tick(1.4);
   assert.equal(playing(), 'champ');
   tick(4.1);
   assert.equal(playing(), 'lobby');

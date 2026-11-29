@@ -1,15 +1,33 @@
 import type { Cue } from './music.ts';
 
 // Rules used by both sides: the server runs them, the client predicts with them.
-export const W = 25, H = 19;
 export const FLOOR = 0, BOX = 1, FIXED = 2;
 export const TICK = 1 / 60;
-export const SPEED = 3.7, GHOST_SPEED = 6, HALF = 0.36;
-export const FUSE = 2.6, BLAST = 2, MAX_BOMBS = 2;
-export const LOB_FLIGHT = 0.9, LOB_FUSE = 1.2, LOB_BLAST = 1, LOB_COOLDOWN = 6, LOB_CHARGE = 1;
+export const GHOST_SPEED = 6, HALF = 0.36;
+export const LOB_FLIGHT = 0.9, LOB_FUSE = 1.2, LOB_BLAST = 1, LOB_CHARGE = 1;
 export const RIM = 1; // how far outside the map ghosts ride
-export const BOX_FILL = 0.42; // share of the map that starts as boxes
-export const MAX_PLAYERS = 8, WIN_SCORE = 3, ROUND_TIME = 180;
+export const MAX_PLAYERS = 8;
+
+// What the admin can change in the lobby. Only the listed values are ever accepted.
+export const SIZES = [[19, 15], [25, 19], [31, 23], [37, 29]];
+export type Setting = { label: string; value: number; options: [value: number, text: string][] };
+export const SETTINGS = {
+  size: { label: 'Map size', value: 1, options: [[0, 'Small'], [1, 'Medium'], [2, 'Large'], [3, 'Huge']] },
+  boxes: { label: 'Brick walls', value: 0.42, options: [[0.3, 'Few'], [0.42, 'Normal'], [0.55, 'Lots']] }, // share of the map
+  steel: { label: 'Steel blocks', value: 0.095, options: [[0, 'None'], [0.095, 'Normal'], [0.16, 'Lots']] }, // share of the map
+  wins: { label: 'Rounds to win', value: 3, options: [[1, '1'], [2, '2'], [3, '3'], [5, '5'], [7, '7']] },
+  time: { label: 'Round time', value: 180, options: [[60, '1 min'], [120, '2 min'], [180, '3 min'], [300, '5 min']] },
+  speed: { label: 'Tank speed', value: 3.7, options: [[3, 'Slow'], [3.7, 'Normal'], [4.8, 'Fast'], [6, 'Turbo']] },
+  bombs: { label: 'Bombs each', value: 2, options: [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5']] },
+  blast: { label: 'Blast reach', value: 2, options: [[1, '1 square'], [2, '2 squares'], [3, '3 squares'], [4, '4 squares']] },
+  fuse: { label: 'Bomb fuse', value: 2.6, options: [[2, 'Short'], [2.6, 'Normal'], [3.5, 'Long']] },
+  lobs: { label: 'Ghost bombs', value: 6, options: [[0, 'No ghosts'], [10, 'Rare'], [6, 'Normal'], [3, 'Frequent']] }, // seconds between lobs
+} satisfies Record<string, Setting>;
+export type Settings = Record<keyof typeof SETTINGS, number>;
+export const KEYS = Object.keys(SETTINGS) as (keyof Settings)[];
+export const defaults = () => Object.fromEntries(KEYS.map(k => [k, SETTINGS[k].value])) as Settings;
+export const allowed = (key: unknown, value: unknown): key is keyof Settings =>
+  KEYS.includes(key as keyof Settings) && SETTINGS[key as keyof Settings].options.some(o => o[0] === value);
 
 export type Vec = { x: number; y: number };
 export type Phase = 'lobby' | 'countdown' | 'play' | 'over' | 'ended';
@@ -29,7 +47,8 @@ export type GameEvent =
 export type Snapshot = {
   t: 'snap'; time: number; ack: number; phase: Phase; left: number; host: number;
   winner: number; champion: boolean; players: PlayerView[]; bombs: BombView[]; lobs: LobView[];
-  flames: number[]; events: GameEvent[]; map?: number[];
+  flames: number[]; events: GameEvent[];
+  map?: { w: number; h: number; cells: number[] }; settings?: Settings;
   clock: number; music?: Cue[]; // the server's steady clock, and what to play on it
 };
 export type ServerMsg = Snapshot | { t: 'sync'; at: number; clock: number } | { t: 'joined'; id: number; code: string; token: string } | { t: 'error'; text: string };
@@ -37,42 +56,132 @@ export type ClientMsg =
   | { t: 'join'; name: string; code: string; token: string }
   | { t: 'input'; seq: number; dx: number; dy: number; a: boolean }
   | { t: 'start' } // admin: begin, or rematch once the game has ended
+  | { t: 'set'; key: keyof Settings; value: number } // admin: change a setting in the lobby
+  | { t: 'reset' } // admin: default settings
   | { t: 'lobby' } // admin: back to the lobby for a new game
   | { t: 'sync'; at: number } // measures the clock difference
   | { t: 'leave' };
 
-export const cellOf = (x: number, y: number) => Math.floor(y) * W + Math.floor(x);
-export const center = (c: number): Vec => ({ x: (c % W) + 0.5, y: Math.floor(c / W) + 0.5 });
-export function neighbors(c: number): number[] {
-  const x = c % W, y = Math.floor(c / W), out: number[] = [];
-  if (x > 0) out.push(c - 1);
-  if (x < W - 1) out.push(c + 1);
-  if (y > 0) out.push(c - W);
-  if (y < H - 1) out.push(c + W);
-  return out;
-}
+export type Body = Vec & { angle: number };
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
-/** Distances from a cell, stepping only through cells `open` allows. */
-export function flood(start: number, open: (c: number) => boolean, limit = Infinity): Map<number, number> {
-  const dist = new Map([[start, 0]]);
-  for (const c of dist.keys()) {
-    const d = dist.get(c)!;
-    if (d >= limit) continue;
-    for (const n of neighbors(c)) if (!dist.has(n) && open(n)) dist.set(n, d + 1);
+/** Everything that depends on the size of the map. Games on one server can differ, so each has its own. */
+export type Grid = ReturnType<typeof makeGrid>;
+export function makeGrid(W: number, H: number) {
+  const cellOf = (x: number, y: number) => Math.floor(y) * W + Math.floor(x);
+  const center = (c: number): Vec => ({ x: (c % W) + 0.5, y: Math.floor(c / W) + 0.5 });
+  function neighbors(c: number): number[] {
+    const x = c % W, y = Math.floor(c / W), out: number[] = [];
+    if (x > 0) out.push(c - 1);
+    if (x < W - 1) out.push(c + 1);
+    if (y > 0) out.push(c - W);
+    if (y < H - 1) out.push(c + W);
+    return out;
   }
-  return dist;
+
+  /** Distances from a cell, stepping only through cells `open` allows. */
+  function flood(start: number, open: (c: number) => boolean, limit = Infinity): Map<number, number> {
+    const dist = new Map([[start, 0]]);
+    for (const c of dist.keys()) {
+      const d = dist.get(c)!;
+      if (d >= limit) continue;
+      for (const n of neighbors(c)) if (!dist.has(n) && open(n)) dist.set(n, d + 1);
+    }
+    return dist;
+  }
+
+  /** Blasts pour through open floor for `range` steps and break the boxes they touch. */
+  function blast(map: number[], cell: number, range: number) {
+    const reach = flood(cell, c => map[c] === FLOOR, range);
+    const boxes = new Set<number>();
+    for (const [c, d] of reach) if (d < range) for (const n of neighbors(c)) if (map[n] === BOX) boxes.add(n);
+    return { cells: [...reach.keys()], boxes: [...boxes] };
+  }
+
+  const overlaps = (p: Vec, c: number, half = HALF) => {
+    const q = center(c);
+    return Math.abs(p.x - q.x) < 0.5 + half - 1e-6 && Math.abs(p.y - q.y) < 0.5 + half - 1e-6;
+  };
+
+  function moveTank(b: Body, dx: number, dy: number, id: number, map: number[], bombs: BombView[], speed: number) {
+    if (!dx && !dy) return;
+    b.angle = Math.atan2(dy, dx);
+    const step = (speed * TICK) / Math.hypot(dx, dy);
+    const solid = (x: number, y: number) => {
+      if (x < 0 || y < 0 || x >= W || y >= H) return true;
+      const c = cellOf(x, y);
+      return map[c] !== FLOOR || bombs.some(m => m.cell === c && !m.pass.includes(id));
+    };
+    const blocked = (x: number, y: number) =>
+      solid(x - HALF, y - HALF) || solid(x + HALF, y - HALF) || solid(x - HALF, y + HALF) || solid(x + HALF, y + HALF);
+    const slide = (from: number) => {
+      const gap = Math.floor(from) + 0.5 - from;
+      return from + Math.sign(gap) * Math.min(Math.abs(gap), step);
+    };
+    // Driving into a corner eases you toward the lane so gaps are easy to enter.
+    if (dx) {
+      const nx = b.x + dx * step;
+      if (!blocked(nx, b.y)) b.x = nx;
+      else {
+        if (!dy && !solid(b.x + dx, b.y) && !blocked(b.x, slide(b.y))) b.y = slide(b.y);
+      }
+    }
+    if (dy) {
+      const ny = b.y + dy * step;
+      if (!blocked(b.x, ny)) b.y = ny;
+      else {
+        if (!dx && !solid(b.x, b.y + dy) && !blocked(slide(b.x), b.y)) b.x = slide(b.x);
+      }
+    }
+  }
+
+  function moveGhost(b: Body, dx: number, dy: number) {
+    const step = GHOST_SPEED * TICK;
+    const x0 = -RIM, x1 = W + RIM, y0 = -RIM, y1 = H + RIM;
+    const side = b.x === x0 || b.x === x1, flat = b.y === y0 || b.y === y1;
+    const nx = flat ? clamp(b.x + dx * step, x0, x1) : b.x;
+    if (nx !== b.x) b.x = nx;
+    else if (side) b.y = clamp(b.y + dy * step, y0, y1);
+    const aim = inward(b);
+    b.angle = Math.atan2(aim.y, aim.x);
+  }
+  function inward(p: Vec): Vec {
+    if (p.x <= -RIM) return { x: 1, y: 0 };
+    if (p.x >= W + RIM) return { x: -1, y: 0 };
+    return { x: 0, y: p.y <= -RIM ? 1 : -1 };
+  }
+  function toRim(b: Body) {
+    const d = [b.x, W - b.x, b.y, H - b.y], k = d.indexOf(Math.min(...d));
+    if (k === 0) b.x = -RIM;
+    else if (k === 1) b.x = W + RIM;
+    else if (k === 2) b.y = -RIM;
+    else b.y = H + RIM;
+    moveGhost(b, 0, 0);
+  }
+  /** Where a lob lands: the open cell in the ghost's line nearest the charged distance. */
+  function lobTarget(p: Vec, charge: number, map: number[]): number {
+    const dir = inward(p);
+    const len = dir.x ? W : H;
+    const want = (charge / LOB_CHARGE) * (len - 1);
+    let best = -1, bestD = Infinity;
+    for (let i = 0; i < len; i++) {
+      const x = dir.x ? (dir.x > 0 ? i : W - 1 - i) : clamp(Math.floor(p.x), 0, W - 1);
+      const y = dir.y ? (dir.y > 0 ? i : H - 1 - i) : clamp(Math.floor(p.y), 0, H - 1);
+      const c = y * W + x;
+      if (map[c] === FLOOR && Math.abs(i - want) < bestD) { best = c; bestD = Math.abs(i - want); }
+    }
+    return best;
+  }
+
+  return { W, H, cellOf, center, neighbors, flood, blast, overlaps, moveTank, moveGhost, inward, toRim, lobTarget };
 }
 
-/** Blasts pour through open floor for `range` steps and break the boxes they touch. */
-export function blast(map: number[], cell: number, range: number) {
-  const reach = flood(cell, c => map[c] === FLOOR, range);
-  const boxes = new Set<number>();
-  for (const [c, d] of reach) if (d < range) for (const n of neighbors(c)) if (map[n] === BOX) boxes.add(n);
-  return { cells: [...reach.keys()], boxes: [...boxes] };
-}
-
-export function generate(count: number, rnd: () => number = Math.random): { map: number[]; spawns: number[] } {
-  for (;;) {
+export function generate(count: number, set: Settings = defaults(), rnd: () => number = Math.random): { grid: Grid; map: number[]; spawns: number[] } {
+  let [W, H] = SIZES[set.size];
+  for (let tries = 1; ; tries++) {
+    // Crowded settings can be impossible to fit, so make room rather than retry forever.
+    if (tries % 100 === 0) { W += 2; H += 2; }
+    const grid = makeGrid(W, H), { neighbors, center, flood } = grid;
     const map: number[] = Array(W * H).fill(BOX);
     const pocket: number[] = Array(W * H).fill(0);
     const pick = <T>(a: T[]) => a[Math.floor(rnd() * a.length)];
@@ -104,15 +213,16 @@ export function generate(count: number, rnd: () => number = Math.random): { map:
         if (d > bestD) { best = c; bestD = d; }
       }
       if (best < 0) { ok = false; break; }
-      carve(best, 6 + Math.floor(rnd() * 3), i + 1);
+      carve(best, set.blast + 4 + Math.floor(rnd() * 3), i + 1);
       spawns.push(best);
     }
     // Every start needs somewhere safe to run from a bomb dropped where you stand.
-    if (!ok || !spawns.every(s => Math.max(...flood(s, c => map[c] === FLOOR).values()) > BLAST)) continue;
+    if (!ok || !spawns.every(s => Math.max(...flood(s, c => map[c] === FLOOR).values()) > set.blast)) continue;
 
     // Steel blocks go in one at a time and never cut off part of the map.
+    const steel = Math.round(W * H * set.steel);
     let fixed = 0;
-    for (let k = 0; k < 400 && fixed < 45; k++) {
+    for (let k = 0; k < W * H && fixed < steel; k++) {
       const c = random();
       if (map[c] !== BOX) continue;
       map[c] = FIXED;
@@ -121,90 +231,13 @@ export function generate(count: number, rnd: () => number = Math.random): { map:
       else fixed++;
     }
     // Clearings share one id, so they may join each other but never open a starting pocket.
-    const target = W * H * BOX_FILL;
+    const target = W * H * set.boxes;
     for (let k = 0; k < 2000; k++) {
       const left = map.filter(v => v === BOX).length - target;
       if (left <= 0) break;
       const c = random();
       if (free(c, 100)) carve(c, Math.min(Math.ceil(left), 2 + Math.floor(rnd() * 5)), 100);
     }
-    return { map, spawns };
+    return { grid, map, spawns };
   }
-}
-
-export const overlaps = (p: Vec, c: number, half = HALF) => {
-  const q = center(c);
-  return Math.abs(p.x - q.x) < 0.5 + half - 1e-6 && Math.abs(p.y - q.y) < 0.5 + half - 1e-6;
-};
-
-export type Body = Vec & { angle: number };
-export function moveTank(b: Body, dx: number, dy: number, id: number, map: number[], bombs: BombView[]) {
-  if (!dx && !dy) return;
-  b.angle = Math.atan2(dy, dx);
-  const step = (SPEED * TICK) / Math.hypot(dx, dy);
-  const solid = (x: number, y: number) => {
-    if (x < 0 || y < 0 || x >= W || y >= H) return true;
-    const c = cellOf(x, y);
-    return map[c] !== FLOOR || bombs.some(m => m.cell === c && !m.pass.includes(id));
-  };
-  const blocked = (x: number, y: number) =>
-    solid(x - HALF, y - HALF) || solid(x + HALF, y - HALF) || solid(x - HALF, y + HALF) || solid(x + HALF, y + HALF);
-  const slide = (from: number) => {
-    const gap = Math.floor(from) + 0.5 - from;
-    return from + Math.sign(gap) * Math.min(Math.abs(gap), step);
-  };
-  // Driving into a corner eases you toward the lane so gaps are easy to enter.
-  if (dx) {
-    const nx = b.x + dx * step;
-    if (!blocked(nx, b.y)) b.x = nx;
-    else {
-      if (!dy && !solid(b.x + dx, b.y) && !blocked(b.x, slide(b.y))) b.y = slide(b.y);
-    }
-  }
-  if (dy) {
-    const ny = b.y + dy * step;
-    if (!blocked(b.x, ny)) b.y = ny;
-    else {
-      if (!dx && !solid(b.x, b.y + dy) && !blocked(slide(b.x), b.y)) b.x = slide(b.x);
-    }
-  }
-}
-
-const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
-export function moveGhost(b: Body, dx: number, dy: number) {
-  const step = GHOST_SPEED * TICK;
-  const x0 = -RIM, x1 = W + RIM, y0 = -RIM, y1 = H + RIM;
-  const side = b.x === x0 || b.x === x1, flat = b.y === y0 || b.y === y1;
-  const nx = flat ? clamp(b.x + dx * step, x0, x1) : b.x;
-  if (nx !== b.x) b.x = nx;
-  else if (side) b.y = clamp(b.y + dy * step, y0, y1);
-  const aim = inward(b);
-  b.angle = Math.atan2(aim.y, aim.x);
-}
-export function inward(p: Vec): Vec {
-  if (p.x <= -RIM) return { x: 1, y: 0 };
-  if (p.x >= W + RIM) return { x: -1, y: 0 };
-  return { x: 0, y: p.y <= -RIM ? 1 : -1 };
-}
-export function toRim(b: Body) {
-  const d = [b.x, W - b.x, b.y, H - b.y], k = d.indexOf(Math.min(...d));
-  if (k === 0) b.x = -RIM;
-  else if (k === 1) b.x = W + RIM;
-  else if (k === 2) b.y = -RIM;
-  else b.y = H + RIM;
-  moveGhost(b, 0, 0);
-}
-/** Where a lob lands: the open cell in the ghost's line nearest the charged distance. */
-export function lobTarget(p: Vec, charge: number, map: number[]): number {
-  const dir = inward(p);
-  const len = dir.x ? W : H;
-  const want = (charge / LOB_CHARGE) * (len - 1);
-  let best = -1, bestD = Infinity;
-  for (let i = 0; i < len; i++) {
-    const x = dir.x ? (dir.x > 0 ? i : W - 1 - i) : clamp(Math.floor(p.x), 0, W - 1);
-    const y = dir.y ? (dir.y > 0 ? i : H - 1 - i) : clamp(Math.floor(p.y), 0, H - 1);
-    const c = y * W + x;
-    if (map[c] === FLOOR && Math.abs(i - want) < bestD) { best = c; bestD = Math.abs(i - want); }
-  }
-  return best;
 }

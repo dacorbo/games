@@ -5,13 +5,13 @@ import { Room, type Player } from '../server/room.ts';
 
 test('random maps: starts are sealed, escapable, and diggable to each other', () => {
   for (let n = 1; n <= 8; n++) for (let k = 0; k < 60; k++) {
-    const { map, spawns } = G.generate(n);
+    const { grid, map, spawns } = G.generate(n);
     assert.equal(new Set(spawns).size, n);
     assert.ok(map.filter(v => v === G.BOX).length > 2 * map.filter(v => v === G.FIXED).length);
-    const all = G.flood(spawns[0], c => map[c] !== G.FIXED);
+    const all = grid.flood(spawns[0], c => map[c] !== G.FIXED);
     for (const s of spawns) {
-      const pocket = G.flood(s, c => map[c] === G.FLOOR);
-      assert.ok(Math.max(...pocket.values()) > G.BLAST);
+      const pocket = grid.flood(s, c => map[c] === G.FLOOR);
+      assert.ok(Math.max(...pocket.values()) > G.defaults().blast);
       assert.ok(all.has(s));
       for (const o of spawns) assert.equal(pocket.has(o), o === s);
     }
@@ -34,10 +34,10 @@ const run = (room: Room, s: number) => { for (let i = 0; i < s * 60; i++) room.t
 test('a bomb breaks boxes, spares steel, and kills its owner', () => {
   const { room, ps, go } = setup(3);
   const before = [...room.map];
-  const { boxes } = G.blast(room.map, G.cellOf(ps[0].x, ps[0].y), G.BLAST);
+  const { boxes } = room.grid.blast(room.map, room.grid.cellOf(ps[0].x, ps[0].y), G.defaults().blast);
   assert.ok(boxes.length);
   go(ps[0], 0, 0, true);
-  run(room, G.FUSE + 0.1);
+  run(room, G.defaults().fuse + 0.1);
   for (const c of boxes) assert.equal(room.map[c], G.FLOOR);
   before.forEach((v, c) => { if (v === G.FIXED) assert.equal(room.map[c], G.FIXED); });
   assert.equal(ps[0].life, 'dying');
@@ -47,11 +47,11 @@ test('a bomb breaks boxes, spares steel, and kills its owner', () => {
 test('dead players become ghosts on the rim and can lob without breaking boxes', () => {
   const { room, ps, go } = setup(4);
   go(ps[0], 0, 0, true);
-  run(room, G.FUSE + 3);
+  run(room, G.defaults().fuse + 3);
   assert.equal(ps[0].life, 'ghost');
   const boxes = room.map.filter(v => v === G.BOX).length;
   go(ps[0], 0, 0, false);
-  for (let i = 0; i < 400 && G.lobTarget(ps[0], 0.5, room.map) < 0; i++) go(ps[0], 1, 1, false);
+  for (let i = 0; i < 400 && room.grid.lobTarget(ps[0], 0.5, room.map) < 0; i++) go(ps[0], 1, 1, false);
   go(ps[0], 0, 0, true, 30);
   go(ps[0], 0, 0, false);
   assert.equal(room.lobs.length, 1);
@@ -64,7 +64,7 @@ test('last tank wins the round, then a new map starts', () => {
   const { room, ps, go } = setup(2);
   const old = room.map;
   go(ps[0], 0, 0, true);
-  run(room, G.FUSE + 1.5);
+  run(room, G.defaults().fuse + 1.5);
   assert.equal(room.phase, 'over');
   assert.equal(room.winner, ps[1].id);
   assert.equal(ps[1].score, 1);
@@ -90,7 +90,7 @@ test('tanks never end up inside a wall', () => {
   for (let i = 0; i < 300; i++) {
     go(ps[0], Math.floor(Math.random() * 3) - 1, Math.floor(Math.random() * 3) - 1, false, 8);
     room.left = 99;
-    room.map.forEach((v, c) => { if (v !== G.FLOOR) assert.ok(!G.overlaps(ps[0], c)); });
+    room.map.forEach((v, c) => { if (v !== G.FLOOR) assert.ok(!room.grid.overlaps(ps[0], c)); });
   }
 });
 
@@ -112,10 +112,53 @@ test('only the admin can start, rematch, or go back to the lobby', () => {
     if (room.phase === 'play' && ps[0].life === 'alive') go(ps[0], 0, 0, room.bombs.length === 0);
     room.tick();
   }
-  assert.equal(ps[1].score, G.WIN_SCORE);
+  assert.equal(ps[1].score, G.defaults().wins);
   room.start(ps[1]); room.toLobby(ps[1]);
   assert.equal(room.phase, 'ended');
   room.start(ps[0]);
   assert.equal(room.phase, 'countdown');
   assert.equal(ps[1].score, 0);
+});
+
+test('every mix of map settings gives a full game a fair map', () => {
+  for (const [size] of G.SETTINGS.size.options) for (const [boxes] of G.SETTINGS.boxes.options)
+    for (const [steel] of G.SETTINGS.steel.options) for (const [blast] of G.SETTINGS.blast.options) {
+      const { grid, map, spawns } = G.generate(8, { ...G.defaults(), size, boxes, steel, blast });
+      assert.deepEqual([grid.W, grid.H], G.SIZES[size]);
+      const all = grid.flood(spawns[0], c => map[c] !== G.FIXED);
+      for (const s of spawns) {
+        const pocket = grid.flood(s, c => map[c] === G.FLOOR);
+        assert.ok(Math.max(...pocket.values()) > blast);
+        assert.ok(all.has(s));
+        for (const o of spawns) assert.equal(pocket.has(o), o === s);
+      }
+    }
+});
+
+test('only the admin changes settings, only in the lobby, and only to listed values', () => {
+  const room = new Room('TEST');
+  const [a, b] = ['a', 'b'].map(n => room.join(n, n, () => {}) as Player);
+  room.configure(b, { size: 3 });
+  assert.equal(room.settings.size, 1);
+  room.configure(a, { size: 3 });
+  room.start(a);
+  assert.deepEqual([room.grid.W, room.grid.H], G.SIZES[3]);
+  room.configure(a, { size: 0 });
+  assert.equal(room.settings.size, 3);
+  assert.ok(G.allowed('size', 0));
+  for (const [k, v] of [['size', 4], ['size', '0'], ['speed', 99], ['__proto__', 1], ['toString', 0], [null, 0]]) assert.ok(!G.allowed(k, v));
+});
+
+test('with ghosts off, the dead sit out the round', () => {
+  const room = new Room('TEST'), ps = [0, 1, 2].map(i => room.join('p' + i, 't' + i, () => {}) as Player);
+  room.configure(ps[0], { lobs: 0, fuse: 2, time: 60 });
+  room.start(ps[0]);
+  while (room.phase !== 'play') room.tick();
+  assert.equal(room.left, 60);
+  room.input(ps[0], { seq: 1, dx: 0, dy: 0, a: true });
+  run(room, 2.1);
+  assert.equal(ps[0].life, 'dying');
+  run(room, 2);
+  assert.equal(ps[0].life, 'spectator');
+  assert.equal(room.phase, 'play');
 });

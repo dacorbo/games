@@ -13,6 +13,8 @@ type Lob = G.LobView & { owner: number };
 
 export class Room {
   players: Player[] = [];
+  settings = G.defaults();
+  grid: G.Grid = G.makeGrid(0, 0);
   map: number[] = [];
   bombs: Bomb[] = [];
   lobs: Lob[] = [];
@@ -27,6 +29,7 @@ export class Room {
   private nextId = 1;
   private ticks = 0;
   private mapDirty = true;
+  private settingsDirty = true;
   private events: G.GameEvent[] = [];
   readonly code: string;
   constructor(code: string, now: () => number = clock) { this.code = code; this.now = now; this.cue('lobby'); }
@@ -35,7 +38,7 @@ export class Room {
     const back = this.players.find(p => p.token === token);
     if (back) {
       Object.assign(back, { send, connected: true, gone: 0, queue: [], ack: 0, held: false, holding: 0, charge: 0, name });
-      this.mapDirty = this.musicDirty = true;
+      this.mapDirty = this.musicDirty = this.settingsDirty = true;
       return back;
     }
     if (this.players.length >= G.MAX_PLAYERS) return 'That game is full.';
@@ -47,7 +50,7 @@ export class Room {
     };
     this.players.push(p);
     if (!this.players.some(q => q.id === this.host)) this.host = p.id;
-    this.mapDirty = this.musicDirty = true;
+    this.mapDirty = this.musicDirty = this.settingsDirty = true;
     this.events.push({ e: 'join' });
     return p;
   }
@@ -60,6 +63,13 @@ export class Room {
     if (p.id !== this.host || (this.phase !== 'lobby' && this.phase !== 'ended')) return;
     for (const q of this.players) q.score = 0;
     this.newRound();
+  }
+
+  /** Only in the lobby, so the rules never change mid-game. */
+  configure(p: Player, change: Partial<G.Settings>) {
+    if (p.id !== this.host || this.phase !== 'lobby') return;
+    Object.assign(this.settings, change);
+    this.settingsDirty = true;
   }
 
   toLobby(p: Player) {
@@ -78,11 +88,11 @@ export class Room {
   newRound() {
     const active = this.players.filter(p => p.connected);
     if (!active.length) { this.phase = 'lobby'; this.cue('lobby'); return; }
-    const { map, spawns } = G.generate(active.length);
-    this.map = map; this.mapDirty = true;
+    const { grid, map, spawns } = G.generate(active.length, this.settings);
+    this.grid = grid; this.map = map; this.mapDirty = true;
     this.bombs = []; this.lobs = []; this.flames = [];
     for (const p of this.players) { p.life = 'spectator'; }
-    active.forEach((p, i) => Object.assign(p, G.center(spawns[i]), {
+    active.forEach((p, i) => Object.assign(p, this.grid.center(spawns[i]), {
       life: 'alive', angle: -Math.PI / 2, cooldown: 0, charge: 0, holding: 0, held: false, queue: [], credit: 0,
     }));
     this.roundSize = active.length;
@@ -119,7 +129,7 @@ export class Room {
       this.host = (this.players.find(p => p.connected) ?? this.players[0]).id;
 
     if (this.phase !== 'lobby') this.left = Math.max(0, this.left - dt);
-    if (this.phase === 'countdown' && this.left === 0) { this.phase = 'play'; this.left = G.ROUND_TIME; }
+    if (this.phase === 'countdown' && this.left === 0) { this.phase = 'play'; this.left = this.settings.time; }
     else if (this.phase === 'play') this.play(dt);
     else if (this.phase === 'over' && this.left === 0) {
       if (this.champion) this.phase = 'ended';
@@ -132,8 +142,9 @@ export class Room {
     for (const p of this.players) {
       p.cooldown = Math.max(0, p.cooldown - dt);
       if (p.life === 'dying' && (p.dying -= dt) <= 0) {
+        if (!this.settings.lobs) { p.life = 'spectator'; continue; }
         p.life = 'ghost'; p.cooldown = 1; p.held = true; p.holding = 0;
-        G.toRim(p);
+        this.grid.toRim(p);
       }
       // Earned credit absorbs network jitter without letting anyone move faster than real time.
       p.credit = Math.min(12, p.credit + 1);
@@ -147,14 +158,14 @@ export class Room {
     this.lobs = this.lobs.filter(l => l.left > 0);
     for (const b of this.bombs) {
       b.fuse -= dt;
-      b.pass = b.pass.filter(id => { const p = this.players.find(q => q.id === id); return p?.life === 'alive' && G.overlaps(p, b.cell); });
+      b.pass = b.pass.filter(id => { const p = this.players.find(q => q.id === id); return p?.life === 'alive' && this.grid.overlaps(p, b.cell); });
     }
     // All bombs due this tick see the same map, so order never changes the result.
     const due = this.bombs.filter(b => b.fuse <= 0);
     this.bombs = this.bombs.filter(b => b.fuse > 0);
     const broken = new Set<number>();
     for (const b of due) {
-      const hit = G.blast(this.map, b.cell, b.range);
+      const hit = this.grid.blast(this.map, b.cell, b.range);
       const boxes = b.ghost ? [] : hit.boxes;
       boxes.forEach(c => broken.add(c));
       this.flames.push({ cells: hit.cells, ttl: 0.35, owner: b.owner });
@@ -165,7 +176,7 @@ export class Room {
     for (const f of this.flames) {
       f.ttl -= dt;
       for (const p of this.players)
-        if (p.life === 'alive' && f.cells.some(c => G.overlaps(p, c, 0.15))) {
+        if (p.life === 'alive' && f.cells.some(c => this.grid.overlaps(p, c, 0.15))) {
           p.life = 'dying'; p.dying = 1.5; p.holding = 0; p.charge = 0;
           this.events.push({ e: 'dead', id: p.id, by: f.owner });
         }
@@ -180,7 +191,7 @@ export class Room {
     if (this.settle > 1 || this.left === 0) {
       this.phase = 'over'; this.left = 4;
       const w = this.settle > 1 && alive.length === 1 ? alive[0] : undefined;
-      if (w) { this.winner = w.id; w.score++; this.champion = w.score >= G.WIN_SCORE; }
+      if (w) { this.winner = w.id; w.score++; this.champion = w.score >= this.settings.wins; }
       if (this.roundSize === 1) this.champion = true; // practice is a single round
       const c = this.cue(!w ? 'draw' : this.champion ? 'champ' : 'win');
       if (this.champion) this.cue('lobby', c.start + 4);
@@ -191,22 +202,22 @@ export class Room {
     p.ack = i.seq;
     const pressed = i.a && !p.held;
     if (p.life === 'alive') {
-      G.moveTank(p, i.dx, i.dy, p.id, this.map, this.bombs);
-      const c = G.cellOf(p.x, p.y);
+      this.grid.moveTank(p, i.dx, i.dy, p.id, this.map, this.bombs, this.settings.speed);
+      const c = this.grid.cellOf(p.x, p.y);
       if (pressed && !this.bombs.some(b => b.cell === c) &&
-        this.bombs.filter(b => b.owner === p.id && !b.ghost).length < G.MAX_BOMBS) this.place(c, p.id, false);
+        this.bombs.filter(b => b.owner === p.id && !b.ghost).length < this.settings.bombs) this.place(c, p.id, false);
     } else if (p.life === 'ghost') {
-      G.moveGhost(p, i.dx, i.dy);
+      this.grid.moveGhost(p, i.dx, i.dy);
       const ready = p.cooldown === 0 && !this.settle;
       if (pressed && ready) p.holding = G.TICK;
       else if (i.a && p.holding) p.holding = Math.min(G.LOB_CHARGE, p.holding + G.TICK);
       else if (!i.a && p.holding) {
-        const cell = G.lobTarget(p, p.holding, this.map);
+        const cell = this.grid.lobTarget(p, p.holding, this.map);
         if (cell >= 0 && ready) {
           this.lobs.push({ id: this.nextId++, from: { x: p.x, y: p.y }, cell, left: G.LOB_FLIGHT, owner: p.id });
           this.events.push({ e: 'lob', cell });
           // Ghosts slow down once it's a duel so they don't decide it.
-          p.cooldown = G.LOB_COOLDOWN * (this.players.filter(q => q.life === 'alive').length <= 2 ? 2 : 1);
+          p.cooldown = this.settings.lobs * (this.players.filter(q => q.life === 'alive').length <= 2 ? 2 : 1);
         }
         p.holding = 0;
       }
@@ -217,8 +228,8 @@ export class Room {
 
   private place(cell: number, owner: number, ghost: boolean) {
     this.bombs.push({
-      id: this.nextId++, cell, owner, ghost, fuse: ghost ? G.LOB_FUSE : G.FUSE, range: ghost ? G.LOB_BLAST : G.BLAST,
-      pass: this.players.filter(p => p.life === 'alive' && G.overlaps(p, cell)).map(p => p.id),
+      id: this.nextId++, cell, owner, ghost, fuse: ghost ? G.LOB_FUSE : this.settings.fuse, range: ghost ? G.LOB_BLAST : this.settings.blast,
+      pass: this.players.filter(p => p.life === 'alive' && this.grid.overlaps(p, cell)).map(p => p.id),
     });
     this.events.push({ e: 'drop', cell });
   }
@@ -229,9 +240,9 @@ export class Room {
     const snap = {
       t: 'snap' as const, time: this.time, clock: this.now(), phase: this.phase, left: this.left, host: this.host, winner: this.winner,
       champion: this.champion, players, bombs: this.bombs.map(({ owner, ...b }) => b), lobs: this.lobs.map(({ owner, ...l }) => l),
-      flames: this.flames.flatMap(f => f.cells), events: this.events, ...(this.mapDirty ? { map: this.map } : {}), ...(this.musicDirty ? { music: this.music } : {}),
+      flames: this.flames.flatMap(f => f.cells), events: this.events, ...(this.mapDirty ? { map: { w: this.grid.W, h: this.grid.H, cells: this.map } } : {}), ...(this.settingsDirty ? { settings: this.settings } : {}), ...(this.musicDirty ? { music: this.music } : {}),
     };
     for (const p of this.players) p.send?.(JSON.stringify({ ...snap, ack: p.ack } satisfies G.Snapshot));
-    this.events = []; this.mapDirty = this.musicDirty = false;
+    this.events = []; this.mapDirty = this.musicDirty = this.settingsDirty = false;
   }
 }

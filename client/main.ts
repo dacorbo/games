@@ -9,6 +9,7 @@ const load = (k: string) => { try { return sessionStorage.getItem(k) ?? ''; } ca
 const save = (k: string, v: string) => { try { sessionStorage.setItem(k, v); } catch { /* private mode */ } };
 
 let ws: WebSocket | null = null, myId = 0, code = '', token = '', name = load('name'), joined = false, retries = 0;
+let grid = G.makeGrid(0, 0), settings = G.defaults();
 let map: number[] = [], snaps: { at: number; s: G.Snapshot }[] = [], snap: G.Snapshot | null = null;
 let seq = 0, pending: { seq: number; dx: number; dy: number }[] = [], body: G.Body | null = null, bodyLife: G.Life = 'spectator';
 let err = { x: 0, y: 0 }, offset = Infinity, shake = 0, lastPhase = '';
@@ -61,7 +62,7 @@ function receive(m: G.ServerMsg) {
   if (m.t === 'error') { if (joined) { const s = ws; exit(m.text); s?.close(); } $('error').textContent = m.text; return; }
   if (m.t === 'joined') {
     A.resetClock(); for (let i = 0; i < 8; i++) setTimeout(() => { if (ws === sock) sync(); }, i * 120);
-    joined = true; retries = 0; myId = m.id; code = m.code; token = m.token; seq = 0; pending = []; snaps = []; snap = null; offset = Infinity; body = null; lastPhase = '';
+    joined = true; retries = 0; myId = m.id; code = m.code; token = m.token; seq = 0; pending = []; snaps = []; snap = null; offset = Infinity; body = null; lastPhase = ''; settingsKey = '';
     save('token:' + code, token);
     history.replaceState(null, '', '#' + code);
     $('code').textContent = $('bigcode').textContent = code; $('error').textContent = '';
@@ -70,7 +71,11 @@ function receive(m: G.ServerMsg) {
     return;
   }
   const now = performance.now() / 1000;
-  if (m.map) map = m.map;
+  if (m.map) {
+    map = m.map.cells;
+    if (grid.W !== m.map.w || grid.H !== m.map.h) grid = G.makeGrid(m.map.w, m.map.h);
+  }
+  if (m.settings) settings = m.settings;
   if (m.music) A.setCues(m.music);
   // The smallest delay seen is the best estimate of the clock difference.
   offset = Math.min(offset + 0.0002, now - m.time);
@@ -97,13 +102,13 @@ function reconcile(m: G.Snapshot) {
   bodyLife = me.life;
 }
 function move(b: G.Body, dx: number, dy: number, life: G.Life, s: G.Snapshot) {
-  if (life === 'alive') G.moveTank(b, dx, dy, myId, map, s.bombs);
-  else G.moveGhost(b, dx, dy);
+  if (life === 'alive') grid.moveTank(b, dx, dy, myId, map, s.bombs, settings.speed);
+  else grid.moveGhost(b, dx, dy);
 }
 
 const BINDS: Record<string, string> = { KeyW: 'u', ArrowUp: 'u', KeyS: 'd', ArrowDown: 'd', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', Space: 'a' };
 addEventListener('keydown', e => {
-  if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && document.body.dataset.screen === 'game') mute();
+  if (e.code === 'KeyM' && !(e.target instanceof HTMLSelectElement) && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && document.body.dataset.screen === 'game') mute();
   const k = BINDS[e.code];
   if (!k || document.body.dataset.screen !== 'game' || snap?.phase === 'lobby' || snap?.phase === 'ended') return;
   e.preventDefault();
@@ -127,7 +132,16 @@ function tick() {
 
 // ---- panels ----
 const text = (el: HTMLElement, s: string) => { if (el.textContent !== s) el.textContent = s; };
-let rosterKey = '';
+let rosterKey = '', settingsKey = '';
+const selects = G.KEYS.map(key => {
+  const label = document.createElement('label'), select = document.createElement('select');
+  select.append(...G.SETTINGS[key].options.map(([v, name]) => new Option(name, String(v))));
+  select.onchange = () => ws?.send(JSON.stringify({ t: 'set', key, value: Number(select.value) } satisfies G.ClientMsg));
+  label.append(G.SETTINGS[key].label, select);
+  $('settings').append(label);
+  return { key, select };
+});
+$('reset').onclick = () => ws?.send(JSON.stringify({ t: 'reset' } satisfies G.ClientMsg));
 function hud(s: G.Snapshot) {
   document.body.dataset.phase = s.phase;
   const me = s.players.find(p => p.id === myId);
@@ -147,19 +161,27 @@ function hud(s: G.Snapshot) {
     }));
   }
   const isHost = s.host === myId;
+  // Redrawn only on a real change, so a choice doesn't flicker back while it is on its way to the server.
+  const chosen = JSON.stringify([settings, isHost, s.phase]);
+  if (chosen !== settingsKey) {
+    settingsKey = chosen;
+    for (const { key, select } of selects) { select.value = String(settings[key]); select.disabled = !isHost; }
+    $('reset').hidden = !isHost;
+    $<HTMLButtonElement>('reset').disabled = G.KEYS.every(k => settings[k] === G.SETTINGS[k].value);
+  }
   $('start').hidden = !isHost;
   text($('start'), s.players.length > 1 ? 'Start' : 'Practice alone');
-  text($('wait'), isHost ? `First to ${G.WIN_SCORE} rounds wins` : 'Waiting for the admin to start');
+  text($('wait'), isHost ? `First to ${settings.wins} ${settings.wins === 1 ? 'round' : 'rounds'} wins` : 'Waiting for the admin to start');
   const win = s.players.find(p => p.id === s.winner);
   text($('banner'), s.phase === 'countdown' ? String(Math.max(1, t))
     : s.phase === 'over' ? (win ? `${win.name} wins ${s.champion ? 'the game!' : 'the round'}` : s.champion ? 'Boom! Practice over' : 'Draw!')
-    : s.phase === 'play' && s.left > G.ROUND_TIME - 0.8 ? 'DIG!' : '');
+    : s.phase === 'play' && s.left > settings.time - 0.8 ? 'DIG!' : '');
   text($('champ'), win ? `${win.name} wins the game!` : 'Game over');
   $('endbtns').hidden = !isHost;
   text($('endwait'), isHost ? 'New game goes back to the lobby' : 'Waiting for the admin to pick rematch or new game');
   text($('hint'), s.phase === 'lobby' || s.phase === 'ended' || !me ? '' : me.life === 'alive' ? 'WASD or arrows to drive. Space drops a bomb. Get out of the marked squares!'
     : me.life === 'ghost' ? (me.cooldown > 0 ? `Next lob in ${Math.ceil(me.cooldown)}` : 'You are a ghost. Drive around the rim, hold Space to aim, release to lob.')
-    : me.life === 'dying' ? 'You blew up. Coming back as a ghost…' : 'You are in next round.');
+    : me.life === 'dying' ? settings.lobs ? 'You blew up. Coming back as a ghost…' : 'You blew up.' : 'You are in next round.');
   if (s.phase !== lastPhase) { lastPhase = s.phase; if (s.phase === 'countdown') { $('feed').replaceChildren(); booms = []; bits = []; } }
 }
 const invite = async (b: HTMLElement) => {
@@ -181,7 +203,7 @@ $('leave').onclick = () => { ws?.send('{"t":"leave"}'); history.replaceState(nul
 $('start').onclick = () => { ws?.send('{"t":"start"}'); $('start').blur(); };
 
 // ---- events ----
-const pan = (c: number) => (G.center(c).x / G.W) * 2 - 1;
+const pan = (c: number) => (grid.center(c).x / grid.W) * 2 - 1;
 function onEvent(e: G.GameEvent, now: number, clock: number) {
   if (e.e === 'drop' || e.e === 'lob') A.effect(e.e, clock, pan(e.cell));
   else if (e.e === 'join') A.effect('join', clock);
@@ -190,7 +212,7 @@ function onEvent(e: G.GameEvent, now: number, clock: number) {
     if (!reduced) shake = 0.25;
     A.effect('boom', clock, pan(e.cells[0]), e.boxes.length);
     for (const c of e.boxes) for (let i = 0; i < 6; i++) {
-      const p = G.center(c), a = Math.random() * 7, v = 1 + Math.random() * 3;
+      const p = grid.center(c), a = Math.random() * 7, v = 1 + Math.random() * 3;
       bits.push({ ...p, vx: Math.cos(a) * v, vy: Math.sin(a) * v, at: now, r: 0.08 + Math.random() * 0.14 });
     }
   } else {
@@ -244,7 +266,7 @@ function bomb(x: number, y: number, fuse: number, ghost: boolean, scale = 1) {
   g.fillStyle = hot ? '#e2402b' : ghost ? '#8fd9cf' : '#26211c'; g.beginPath(); g.arc(0, 0, ghost ? 0.22 : 0.3, 0, 7); g.fill();
   g.strokeStyle = '#f0d3a3aa'; g.lineWidth = 0.04; g.stroke();
   box(-0.3, -0.05, 0.6, 0.1, '#f0d3a3');
-  g.strokeStyle = '#f2c230'; g.lineWidth = 0.06; g.beginPath(); g.arc(0, 0, 0.38, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (fuse / (ghost ? G.LOB_FUSE : G.FUSE))); g.stroke();
+  g.strokeStyle = '#f2c230'; g.lineWidth = 0.06; g.beginPath(); g.arc(0, 0, 0.38, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (fuse / (ghost ? G.LOB_FUSE : settings.fuse))); g.stroke();
   g.restore();
 }
 
@@ -254,23 +276,23 @@ function draw(now: number, dt: number) {
   if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, pw, ph);
   if (!snap || !map.length) return;
-  const k = Math.min(pw / (G.W + 4.4), ph / (G.H + 4.4));
+  const k = Math.min(pw / (grid.W + 4.4), ph / (grid.H + 4.4));
   shake = Math.max(0, shake - dt);
-  g.setTransform(k, 0, 0, k, (pw - G.W * k) / 2 + (Math.random() - 0.5) * shake * k * 0.8, (ph - G.H * k) / 2 + (Math.random() - 0.5) * shake * k * 0.8);
+  g.setTransform(k, 0, 0, k, (pw - grid.W * k) / 2 + (Math.random() - 0.5) * shake * k * 0.8, (ph - grid.H * k) / 2 + (Math.random() - 0.5) * shake * k * 0.8);
 
-  g.strokeStyle = '#f0d3a355'; g.lineWidth = 0.06; g.setLineDash([0.3, 0.3]); g.strokeRect(-G.RIM, -G.RIM, G.W + 2 * G.RIM, G.H + 2 * G.RIM); g.setLineDash([]);
-  box(-0.3, -0.3, G.W + 0.6, G.H + 0.6, '#2a2a2a');
-  box(0, 0, G.W, G.H, '#0b0b0b');
-  for (let i = 0; i <= G.W; i++) box(i - 0.015, 0, 0.03, G.H, '#ffffff12');
-  for (let i = 0; i <= G.H; i++) box(0, i - 0.015, G.W, 0.03, '#ffffff12');
+  g.strokeStyle = '#f0d3a355'; g.lineWidth = 0.06; g.setLineDash([0.3, 0.3]); g.strokeRect(-G.RIM, -G.RIM, grid.W + 2 * G.RIM, grid.H + 2 * G.RIM); g.setLineDash([]);
+  box(-0.3, -0.3, grid.W + 0.6, grid.H + 0.6, '#2a2a2a');
+  box(0, 0, grid.W, grid.H, '#0b0b0b');
+  for (let i = 0; i <= grid.W; i++) box(i - 0.015, 0, 0.03, grid.H, '#ffffff12');
+  for (let i = 0; i <= grid.H; i++) box(0, i - 0.015, grid.W, 0.03, '#ffffff12');
 
-  for (const b of snap.bombs) for (const c of G.blast(map, b.cell, b.range).cells) {
-    const p = G.center(c);
-    box(p.x - 0.5, p.y - 0.5, 1, 1, `rgba(226,64,43,${0.35 + (1 - b.fuse / G.FUSE) * 0.4})`);
+  for (const b of snap.bombs) for (const c of grid.blast(map, b.cell, b.range).cells) {
+    const p = grid.center(c);
+    box(p.x - 0.5, p.y - 0.5, 1, 1, `rgba(226,64,43,${0.35 + (1 - b.fuse / settings.fuse) * 0.4})`);
   }
   map.forEach((v, c) => {
     if (v === G.FLOOR) return;
-    const x = c % G.W, y = Math.floor(c / G.W);
+    const x = c % grid.W, y = Math.floor(c / grid.W);
     if (v === G.BOX) {
       // Drawn a little smaller than its square, so neighbors don't quite touch.
       g.save(); g.translate(x + BRICK_GAP, y + BRICK_GAP); g.scale(1 - 2 * BRICK_GAP, 1 - 2 * BRICK_GAP);
@@ -293,11 +315,11 @@ function draw(now: number, dt: number) {
   booms = booms.filter(b => now - b.at < 0.4);
   for (const b of booms) {
     const a = 1 - (now - b.at) / 0.4;
-    for (const c of b.cells) { const p = G.center(c), s = 0.5 * (0.6 + a * 0.4); box(p.x - s, p.y - s, s * 2, s * 2, `rgba(242,138,36,${a})`); box(p.x - s / 2, p.y - s / 2, s, s, `rgba(255,243,200,${a})`); }
+    for (const c of b.cells) { const p = grid.center(c), s = 0.5 * (0.6 + a * 0.4); box(p.x - s, p.y - s, s * 2, s * 2, `rgba(242,138,36,${a})`); box(p.x - s / 2, p.y - s / 2, s, s, `rgba(255,243,200,${a})`); }
   }
   bits = bits.filter(b => now - b.at < 0.7);
   for (const b of bits) { b.x += b.vx * dt; b.y += b.vy * dt; box(b.x - b.r, b.y - b.r, b.r * 2, b.r * 2, `rgba(176,83,66,${1 - (now - b.at) / 0.7})`); }
-  for (const b of snap.bombs) { const p = G.center(b.cell); bomb(p.x, p.y, b.fuse, b.ghost); }
+  for (const b of snap.bombs) { const p = grid.center(b.cell); bomb(p.x, p.y, b.fuse, b.ghost); }
 
   // Everyone else is drawn slightly in the past, blended between two known positions.
   const t = now - offset - 0.1;
@@ -314,14 +336,14 @@ function draw(now: number, dt: number) {
     tank(p, jump ? b.x : a.x + (b.x - a.x) * f, jump ? b.y : a.y + (b.y - a.y) * f, b.angle, now);
   }
   for (const l of snap.lobs) {
-    const to = G.center(l.cell), u = 1 - l.left / G.LOB_FLIGHT;
+    const to = grid.center(l.cell), u = 1 - l.left / G.LOB_FLIGHT;
     g.strokeStyle = '#e2402b'; g.lineWidth = 0.1; g.strokeRect(to.x - 0.45, to.y - 0.45, 0.9, 0.9);
     bomb(l.from.x + (to.x - l.from.x) * u, l.from.y + (to.y - l.from.y) * u - Math.sin(u * Math.PI) * 2, G.LOB_FUSE, true, 1 + Math.sin(u * Math.PI) * 0.5);
   }
   const me = snap.players.find(p => p.id === myId);
   if (me?.life === 'ghost' && me.charge && body) {
-    const c = G.lobTarget(body, me.charge, map);
-    if (c >= 0) { const p = G.center(c); g.strokeStyle = '#fff'; g.lineWidth = 0.1; g.beginPath(); g.arc(p.x, p.y, 0.4, 0, 7); g.stroke(); }
+    const c = grid.lobTarget(body, me.charge, map);
+    if (c >= 0) { const p = grid.center(c); g.strokeStyle = '#fff'; g.lineWidth = 0.1; g.beginPath(); g.arc(p.x, p.y, 0.4, 0, 7); g.stroke(); }
   }
 }
 

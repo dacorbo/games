@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { randomInt, randomUUID } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { TICK, type ServerMsg } from '../shared/game.ts';
+import { TICK, allowed, defaults, type ServerMsg } from '../shared/game.ts';
 import { Room, clock, type Player } from './room.ts';
 import { LIMITS, Window, visitor } from './limits.ts';
 
@@ -92,6 +92,8 @@ wss.on('connection', (ws, req) => {
     } else if (me && room && sockets.get(me) === ws) {
       if (m.t === 'sync' && Number.isFinite(m.at)) ws.send(JSON.stringify({ t: 'sync', at: m.at, clock: clock() } satisfies ServerMsg));
       else if (m.t === 'start') room.start(me);
+      else if (m.t === 'set') { if (allowed(m.key, m.value)) room.configure(me, { [m.key]: m.value }); }
+      else if (m.t === 'reset') room.configure(me, defaults());
       else if (m.t === 'lobby') room.toLobby(me);
       else if (m.t === 'leave') { sockets.delete(me); room.leave(me, true); me = undefined; ws.close(); }
       else if (m.t === 'input' && Number.isSafeInteger(m.seq)) {
