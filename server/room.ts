@@ -20,8 +20,8 @@ export class Room {
   lobs: Lob[] = [];
   flames: { cells: number[]; ttl: number; owner: number }[] = [];
   phase: G.Phase = 'lobby';
-  left = 0; settle = 0; time = 0; host = 0; winner = 0; champion = false; empty = 0;
-  roundSize = 0;
+  left = 0; settle = 0; time = 0; host = 0; winner = 0; empty = 0;
+  size = 0; // players who started this game
   music: M.Cue[] = [];
   private level = 0; // how intense the battle music is
   private musicDirty = true;
@@ -45,7 +45,7 @@ export class Room {
     const used = this.players.map(p => p.color);
     const color = [0, 1, 2, 3, 4, 5, 6, 7].find(c => !used.includes(c))!;
     const p: Player = {
-      id: this.nextId++, name, color, token, send, x: 0, y: 0, angle: 0, life: 'spectator', score: 0, cooldown: 0,
+      id: this.nextId++, name, color, token, send, x: 0, y: 0, angle: 0, life: 'spectator', cooldown: 0,
       charge: 0, connected: true, gone: 0, dying: 0, queue: [], ack: 0, credit: 0, held: false, holding: 0,
     };
     this.players.push(p);
@@ -61,8 +61,7 @@ export class Room {
 
   start(p: Player) {
     if (p.id !== this.host || (this.phase !== 'lobby' && this.phase !== 'ended')) return;
-    for (const q of this.players) q.score = 0;
-    this.newRound();
+    this.newGame();
   }
 
   /** Only in the lobby, so the rules never change mid-game. */
@@ -75,10 +74,10 @@ export class Room {
   /** After a game, or partway through to quit it early for everyone. */
   toLobby(p: Player) {
     if (p.id !== this.host || this.phase === 'lobby') return;
-    for (const q of this.players) Object.assign(q, { score: 0, life: 'spectator', queue: [], holding: 0, charge: 0, held: false });
+    for (const q of this.players) Object.assign(q, { life: 'spectator', queue: [], holding: 0, charge: 0, held: false });
     this.bombs = []; this.lobs = []; this.flames = [];
     if (this.phase !== 'ended') this.cue('lobby'); // once ended, lobby music is already on
-    this.phase = 'lobby'; this.champion = false; this.winner = 0;
+    this.phase = 'lobby'; this.winner = 0;
   }
 
   input(p: Player, i: Input) {
@@ -88,7 +87,7 @@ export class Room {
     if (p.queue.length > 12) p.queue.shift();
   }
 
-  newRound() {
+  private newGame() {
     const active = this.players.filter(p => p.connected);
     if (!active.length) { this.phase = 'lobby'; this.cue('lobby'); return; }
     const { grid, map, spawns } = G.generate(active.length, this.settings);
@@ -98,8 +97,8 @@ export class Room {
     active.forEach((p, i) => Object.assign(p, this.grid.center(spawns[i]), {
       life: 'alive', angle: -Math.PI / 2, cooldown: 0, charge: 0, holding: 0, held: false, queue: [], credit: 0,
     }));
-    this.roundSize = active.length;
-    this.phase = 'countdown'; this.left = 3; this.settle = 0; this.winner = 0; this.champion = false;
+    this.size = active.length;
+    this.phase = 'countdown'; this.left = 3; this.settle = 0; this.winner = 0;
     this.level = 0;
     const c = this.cue('countdown');
     this.cue('battle', c.start + 3, c.seed);
@@ -134,10 +133,7 @@ export class Room {
     if (this.phase !== 'lobby') this.left = Math.max(0, this.left - dt);
     if (this.phase === 'countdown' && this.left === 0) { this.phase = 'play'; this.left = this.settings.time; }
     else if (this.phase === 'play') this.play(dt);
-    else if (this.phase === 'over' && this.left === 0) {
-      if (this.champion) this.phase = 'ended';
-      else this.newRound();
-    }
+    else if (this.phase === 'over' && this.left === 0) this.phase = 'ended';
     if (++this.ticks % 2 === 0) this.broadcast();
   }
 
@@ -188,16 +184,15 @@ export class Room {
 
     const alive = this.players.filter(p => p.life === 'alive');
     if (this.left < 30) this.intensify(2);
-    else if (alive.length === 2 && this.roundSize > 2) this.intensify(1);
+    else if (alive.length === 2 && this.size > 2) this.intensify(1);
     // A short settle lets simultaneous deaths count as a draw. Solo practice ends only on death.
-    if (alive.length <= (this.roundSize > 1 ? 1 : 0)) this.settle += dt;
+    if (alive.length <= (this.size > 1 ? 1 : 0)) this.settle += dt;
     if (this.settle > 1 || this.left === 0) {
       this.phase = 'over'; this.left = 4;
       const w = this.settle > 1 && alive.length === 1 ? alive[0] : undefined;
-      if (w) { this.winner = w.id; w.score++; this.champion = w.score >= this.settings.wins; }
-      if (this.roundSize === 1) this.champion = true; // practice is a single round
-      const c = this.cue(!w ? 'draw' : this.champion ? 'champ' : 'win');
-      if (this.champion) this.cue('lobby', c.start + 4);
+      if (w) this.winner = w.id;
+      const c = this.cue(w ? 'champ' : 'draw');
+      this.cue('lobby', c.start + 4);
     }
   }
 
@@ -238,11 +233,11 @@ export class Room {
   }
 
   private broadcast() {
-    const players: G.PlayerView[] = this.players.map(({ id, name, color, x, y, angle, life, score, cooldown, charge, connected }) =>
-      ({ id, name, color, x, y, angle, life, score, cooldown, charge, connected }));
+    const players: G.PlayerView[] = this.players.map(({ id, name, color, x, y, angle, life, cooldown, charge, connected }) =>
+      ({ id, name, color, x, y, angle, life, cooldown, charge, connected }));
     const snap = {
       t: 'snap' as const, time: this.time, clock: this.now(), phase: this.phase, left: this.left, host: this.host, winner: this.winner,
-      champion: this.champion, players, bombs: this.bombs.map(({ owner, ...b }) => b), lobs: this.lobs.map(({ owner, ...l }) => l),
+      solo: this.size === 1, players, bombs: this.bombs.map(({ owner, ...b }) => b), lobs: this.lobs.map(({ owner, ...l }) => l),
       flames: this.flames.flatMap(f => f.cells), events: this.events, ...(this.mapDirty ? { map: { w: this.grid.W, h: this.grid.H, cells: this.map } } : {}), ...(this.settingsDirty ? { settings: this.settings } : {}), ...(this.musicDirty ? { music: this.music } : {}),
     };
     for (const p of this.players) p.send?.(JSON.stringify({ ...snap, ack: p.ack } satisfies G.Snapshot));

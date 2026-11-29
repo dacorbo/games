@@ -147,16 +147,15 @@ function hud(s: G.Snapshot) {
   const me = s.players.find(p => p.id === myId);
   const t = Math.ceil(s.left);
   text($('clock'), s.phase === 'play' ? `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` : '');
-  const key = JSON.stringify(s.players.map(p => [p.id, p.name, p.score, p.life, p.connected, s.host]));
+  const key = JSON.stringify(s.players.map(p => [p.id, p.name, p.life, p.connected, s.host]));
   if (key !== rosterKey) {
     rosterKey = key;
     $('roster').replaceChildren(...s.players.map(p => {
-      const li = document.createElement('li'), i = document.createElement('i'), n = document.createElement('span'), b = document.createElement('b');
+      const li = document.createElement('li'), i = document.createElement('i'), n = document.createElement('span');
       i.style.background = COLORS[p.color];
       n.textContent = p.name + (p.id === myId ? ' (you)' : '') + (!p.connected ? ' (away)' : p.life === 'ghost' ? ' (ghost)' : '');
-      b.textContent = String(p.score);
       li.className = p.life === 'alive' || s.phase === 'lobby' ? '' : 'out';
-      li.append(i, n, b);
+      li.append(i, n);
       return li;
     }));
   }
@@ -174,17 +173,17 @@ function hud(s: G.Snapshot) {
   }
   $('start').hidden = !isHost;
   text($('start'), s.players.length > 1 ? 'Start' : 'Practice alone');
-  text($('wait'), isHost ? `First to ${settings.wins} ${settings.wins === 1 ? 'round' : 'rounds'} wins` : 'Waiting for the admin to start');
+  text($('wait'), isHost ? 'Last tank standing wins' : 'Waiting for the admin to start');
   const win = s.players.find(p => p.id === s.winner);
   text($('banner'), s.phase === 'countdown' ? String(Math.max(1, t))
-    : s.phase === 'over' ? (win ? `${win.name} wins ${s.champion ? 'the game!' : 'the round'}` : s.champion ? 'Boom! Practice over' : 'Draw!')
+    : s.phase === 'over' ? (win ? `${win.name} wins!` : s.solo ? 'Boom! Practice over' : 'Draw!')
     : s.phase === 'play' && s.left > settings.time - 0.8 ? 'DIG!' : '');
-  text($('champ'), win ? `${win.name} wins the game!` : 'Game over');
+  text($('champ'), win ? `${win.name} wins!` : s.solo ? 'Practice over' : 'Draw!');
   $('endbtns').hidden = !isHost;
   text($('endwait'), isHost ? 'New game goes back to the lobby' : 'Waiting for the admin to pick rematch or new game');
   text($('hint'), s.phase === 'lobby' || s.phase === 'ended' || !me ? '' : me.life === 'alive' ? 'WASD or arrows to drive. Space drops a bomb. Get out of the marked squares!'
     : me.life === 'ghost' ? (me.cooldown > 0 ? `Next lob in ${Math.ceil(me.cooldown)}` : 'You are a ghost. Drive around the rim, hold Space to aim, release to lob.')
-    : me.life === 'dying' ? settings.lobs ? 'You blew up. Coming back as a ghost…' : 'You blew up.' : 'You are in next round.');
+    : me.life === 'dying' ? settings.lobs ? 'You blew up. Coming back as a ghost…' : 'You blew up.' : 'You are in the next game.');
   if (s.phase !== lastPhase) { lastPhase = s.phase; if (s.phase === 'countdown') { $('feed').replaceChildren(); booms = []; bits = []; } }
 }
 const invite = async (b: HTMLElement) => {

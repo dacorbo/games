@@ -60,15 +60,18 @@ test('dead players become ghosts on the rim and can lob without breaking boxes',
   assert.equal(room.map.filter(v => v === G.BOX).length, boxes);
 });
 
-test('last tank wins the round, then a new map starts', () => {
+test('last tank wins and the game ends, with a new map on rematch', () => {
   const { room, ps, go } = setup(2);
   const old = room.map;
   go(ps[0], 0, 0, true);
   run(room, G.defaults().fuse + 1.5);
   assert.equal(room.phase, 'over');
   assert.equal(room.winner, ps[1].id);
-  assert.equal(ps[1].score, 1);
   run(room, 4.1);
+  assert.equal(room.phase, 'ended');
+  run(room, 10);
+  assert.equal(room.phase, 'ended');
+  room.start(ps[0]);
   assert.equal(room.phase, 'countdown');
   assert.notDeepEqual(room.map, old);
 });
@@ -112,12 +115,10 @@ test('only the admin can start, rematch, or go back to the lobby', () => {
     if (room.phase === 'play' && ps[0].life === 'alive') go(ps[0], 0, 0, room.bombs.length === 0);
     room.tick();
   }
-  assert.equal(ps[1].score, G.defaults().wins);
   room.start(ps[1]); room.toLobby(ps[1]);
   assert.equal(room.phase, 'ended');
   room.start(ps[0]);
   assert.equal(room.phase, 'countdown');
-  assert.equal(ps[1].score, 0);
 });
 
 test('every mix of map settings gives a full game a fair map', () => {
@@ -149,7 +150,7 @@ test('only the admin changes settings, only in the lobby, and only to listed val
   for (const [k, v] of [['size', 4], ['size', '0'], ['speed', 99], ['__proto__', 1], ['toString', 0], [null, 0]]) assert.ok(!G.allowed(k, v));
 });
 
-test('with ghosts off, the dead sit out the round', () => {
+test('with ghosts off, the dead sit out the rest of the game', () => {
   const room = new Room('TEST'), ps = [0, 1, 2].map(i => room.join('p' + i, 't' + i, () => {}) as Player);
   room.configure(ps[0], { lobs: 0, fuse: 2, time: 60 });
   room.start(ps[0]);
@@ -166,10 +167,10 @@ test('with ghosts off, the dead sit out the round', () => {
 test('only the admin can quit a game early, and the next game starts clean', () => {
   for (const when of ['countdown', 'play', 'over']) {
     const { room, ps, go } = setup(2);
-    ps[0].score = 1;
     go(ps[0], 0, 0, true);
     assert.equal(room.bombs.length, 1);
-    if (when !== 'play') while (room.phase as string !== when) room.tick();
+    if (when === 'over') while (room.phase as string !== when) room.tick();
+    if (when === 'countdown') { room.toLobby(ps[0]); room.start(ps[0]); }
     room.toLobby(ps[1]);
     assert.equal(room.phase, when);
     room.toLobby(ps[0]);
@@ -182,7 +183,7 @@ test('only the admin can quit a game early, and the next game starts clean', () 
     assert.equal(room.settings.size, 3);
     room.start(ps[0]);
     assert.equal(room.phase, 'countdown');
-    assert.deepEqual(ps.map(p => [p.score, p.life]), [[0, 'alive'], [0, 'alive']]);
+    assert.deepEqual(ps.map(p => p.life), ['alive', 'alive']);
   }
 });
 
@@ -196,4 +197,12 @@ test('a tank can drop ten bombs back to back, one per square, and no more', () =
     go(ps[0], 0, 0, true); go(ps[0], 0, 0, false);
     assert.equal(room.bombs.length, Math.min(i + 1, 10));
   }
+});
+
+test('a draw ends the game too', () => {
+  const { room } = setup(2);
+  room.left = 0.01;
+  run(room, 4.2);
+  assert.equal(room.phase, 'ended');
+  assert.equal(room.winner, 0);
 });
