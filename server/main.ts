@@ -112,6 +112,6 @@ setInterval(() => {
 }, 4);
 
 http.listen(port, () => {
-  console.log(`Short Fuse: http://localhost:${port}`);
+  console.log(`Boom Party: http://localhost:${port}`);
   for (const a of Object.values(networkInterfaces()).flat()) if (a?.family === 'IPv4' && !a.internal) console.log(`  on network: http://${a.address}:${port}`);
 });

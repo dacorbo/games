@@ -1,6 +1,6 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# Short Fuse
+# Boom Party
 
 A multiplayer tank game: bomb your way out of your corner of a random brick-walled map and blow up everyone else. The server runs the game; browsers only send inputs and draw.
 
