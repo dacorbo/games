@@ -7,6 +7,14 @@ const COLORS = ['#e2402b', '#3fa7e0', '#f2c230', '#b06be0', '#ff8ab5', '#8ed04b'
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const load = (k: string) => { try { return sessionStorage.getItem(k) ?? ''; } catch { return ''; } };
 const save = (k: string, v: string) => { try { sessionStorage.setItem(k, v); } catch { /* private mode */ } };
+// Settings this player picked as admin. They carry over to the next game they create.
+const loadPicks = (): Partial<G.Settings> => {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem('settings') ?? '{}');
+    return Object.fromEntries(Object.entries(raw ?? {}).filter(([k, v]) => G.allowed(k, v)));
+  } catch { return {}; }
+};
+const savePicks = (p: Partial<G.Settings>) => { try { localStorage.setItem('settings', JSON.stringify(p)); } catch { /* private mode */ } };
 
 let ws: WebSocket | null = null, myId = 0, code = '', token = '', name = load('name'), joined = false, retries = 0;
 let grid = G.makeGrid(0, 0), settings = G.defaults();
@@ -62,6 +70,8 @@ function receive(m: G.ServerMsg) {
   if (m.t === 'error') { if (joined) { const s = ws; exit(m.text); s?.close(); } $('error').textContent = m.text; return; }
   if (m.t === 'joined') {
     A.resetClock(); for (let i = 0; i < 8; i++) setTimeout(() => { if (ws === sock) sync(); }, i * 120);
+    // No code yet means we just created this game. Joining or reconnecting keeps the game's own settings.
+    if (!code) for (const [key, value] of Object.entries(loadPicks())) sock?.send(JSON.stringify({ t: 'set', key: key as keyof G.Settings, value } satisfies G.ClientMsg));
     joined = true; retries = 0; myId = m.id; code = m.code; token = m.token; seq = 0; pending = []; snaps = []; snap = null; offset = Infinity; body = null; lastPhase = ''; settingsKey = '';
     save('token:' + code, token);
     history.replaceState(null, '', '#' + code);
@@ -136,12 +146,16 @@ let rosterKey = '', settingsKey = '';
 const selects = G.KEYS.map(key => {
   const label = document.createElement('label'), select = document.createElement('select');
   select.append(...G.SETTINGS[key].options.map(([v, name]) => new Option(name, String(v))));
-  select.onchange = () => ws?.send(JSON.stringify({ t: 'set', key, value: Number(select.value) } satisfies G.ClientMsg));
+  select.onchange = () => {
+    const value = Number(select.value);
+    savePicks({ ...loadPicks(), [key]: value });
+    ws?.send(JSON.stringify({ t: 'set', key, value } satisfies G.ClientMsg));
+  };
   label.append(G.SETTINGS[key].label, select);
   $('settings').append(label);
   return { key, select };
 });
-$('reset').onclick = () => ws?.send(JSON.stringify({ t: 'reset' } satisfies G.ClientMsg));
+$('reset').onclick = () => { savePicks({}); ws?.send(JSON.stringify({ t: 'reset' } satisfies G.ClientMsg)); };
 function hud(s: G.Snapshot) {
   document.body.dataset.phase = s.phase;
   const me = s.players.find(p => p.id === myId);
