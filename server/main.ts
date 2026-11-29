@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { randomInt, randomUUID } from 'node:crypto';
+import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { TICK, allowed, defaults, type ServerMsg } from '../shared/game.ts';
@@ -12,10 +12,18 @@ const dist = new URL('../dist/', import.meta.url);
 const files: Record<string, [string, string]> = {
   '/': ['index.html', 'text/html; charset=utf-8'], '/main.js': ['main.js', 'text/javascript'], '/main.css': ['main.css', 'text/css'],
 };
+// Cloudflare overrides no-cache on scripts and styles, so their addresses change whenever their contents do.
+async function page(html: string) {
+  for (const name of ['main.js', 'main.css']) {
+    const v = createHash('sha256').update(await readFile(new URL(name, dist))).digest('hex').slice(0, 12);
+    html = html.replace(`"${name}"`, `"${name}?v=${v}"`);
+  }
+  return html;
+}
 const http = createServer(async (req, res) => {
   const f = files[(req.url ?? '/').split('?')[0]];
   if (!f) { res.writeHead(404).end('Not found'); return; }
-  try { const body = await readFile(new URL(f[0], dist)); res.writeHead(200, { 'content-type': f[1], 'cache-control': 'no-cache' }).end(body); }
+  try { const raw = await readFile(new URL(f[0], dist)), body = f[0] === 'index.html' ? await page(String(raw)) : raw; res.writeHead(200, { 'content-type': f[1], 'cache-control': 'no-cache' }).end(body); }
   catch { res.writeHead(500).end('Run npm run build first'); }
 });
 
