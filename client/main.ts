@@ -1,0 +1,336 @@
+import './style.css';
+import * as G from '../shared/game.ts';
+import * as A from './audio.ts';
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const COLORS = ['#e2402b', '#3fa7e0', '#f2c230', '#b06be0', '#ff8ab5', '#8ed04b', '#f5f1e6', '#f08a24'];
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const load = (k: string) => { try { return sessionStorage.getItem(k) ?? ''; } catch { return ''; } };
+const save = (k: string, v: string) => { try { sessionStorage.setItem(k, v); } catch { /* private mode */ } };
+
+let ws: WebSocket | null = null, myId = 0, code = '', token = '', name = load('name'), joined = false, retries = 0;
+let map: number[] = [], snaps: { at: number; s: G.Snapshot }[] = [], snap: G.Snapshot | null = null;
+let seq = 0, pending: { seq: number; dx: number; dy: number }[] = [], body: G.Body | null = null, bodyLife: G.Life = 'spectator';
+let err = { x: 0, y: 0 }, offset = Infinity, shake = 0, lastPhase = '';
+let booms: { cells: number[]; at: number }[] = [], bits: { x: number; y: number; vx: number; vy: number; at: number; r: number }[] = [];
+const keys = new Set<string>();
+let tapped = false;
+
+$<HTMLInputElement>('name').value = name;
+$<HTMLInputElement>('room').value = location.hash.slice(1, 4).toUpperCase();
+$('form').onsubmit = e => { e.preventDefault(); enter($<HTMLInputElement>('room').value.trim().toUpperCase(), true); };
+$('create').onclick = () => enter('', false);
+function enter(to: string, joining: boolean) {
+  if (!$<HTMLInputElement>('name').reportValidity()) return;
+  if (joining && to.length !== 3) { $('error').textContent = 'Enter the 3-character game code.'; $('room').focus(); return; }
+  $('error').textContent = '';
+  name = $<HTMLInputElement>('name').value.trim();
+  code = to;
+  save('name', name);
+  token = load('token:' + code);
+  A.startAudio();
+  connect();
+}
+
+function connect() {
+  const prev = ws; ws = null; prev?.close();
+  const sock = (ws = new WebSocket(location.origin.replace(/^http/, 'ws')));
+  sock.onopen = () => sock.send(JSON.stringify({ t: 'join', name, code, token } satisfies G.ClientMsg));
+  sock.onmessage = e => { if (sock === ws) receive(JSON.parse(e.data)); };
+  sock.onclose = e => {
+    if (sock !== ws) return;
+    if (!joined) { if (!$('error').textContent) $('error').textContent = "Can't reach the server. Try again."; return; }
+    if (e.code === 4001) return exit('You opened this game in another tab.');
+    if (++retries > 12) return exit('Lost the connection.');
+    $('banner').textContent = 'Reconnecting…';
+    setTimeout(connect, 1000);
+  };
+}
+function exit(text: string) {
+  A.stopMusic();
+  joined = false; ws = null; snap = null; snaps = []; body = null;
+  $('error').textContent = text; document.body.dataset.screen = 'join';
+}
+
+const sync = () => { if (joined && ws?.readyState === 1) ws.send(JSON.stringify({ t: 'sync', at: performance.now() / 1000 } satisfies G.ClientMsg)); };
+setInterval(sync, 2000);
+
+function receive(m: G.ServerMsg) {
+  const sock = ws;
+  if (m.t === 'sync') { A.clockSample(m.at, m.clock); return; }
+  if (m.t === 'error') { if (joined) { const s = ws; exit(m.text); s?.close(); } $('error').textContent = m.text; return; }
+  if (m.t === 'joined') {
+    A.resetClock(); for (let i = 0; i < 8; i++) setTimeout(() => { if (ws === sock) sync(); }, i * 120);
+    joined = true; retries = 0; myId = m.id; code = m.code; token = m.token; seq = 0; pending = []; snaps = []; snap = null; offset = Infinity; body = null; lastPhase = '';
+    save('token:' + code, token);
+    history.replaceState(null, '', '#' + code);
+    $('code').textContent = $('bigcode').textContent = code; $('error').textContent = '';
+    document.body.dataset.screen = 'game';
+    (document.activeElement as HTMLElement)?.blur();
+    return;
+  }
+  const now = performance.now() / 1000;
+  if (m.map) map = m.map;
+  if (m.music) A.setCues(m.music);
+  // The smallest delay seen is the best estimate of the clock difference.
+  offset = Math.min(offset + 0.0002, now - m.time);
+  snap = m;
+  snaps.push({ at: m.time, s: m });
+  if (snaps.length > 30) snaps.shift();
+  for (const e of m.events) onEvent(e, now, m.clock);
+  reconcile(m);
+  hud(m);
+}
+
+function reconcile(m: G.Snapshot) {
+  const me = m.players.find(p => p.id === myId);
+  if (!me || (me.life !== 'alive' && me.life !== 'ghost')) { body = null; pending = []; return; }
+  const before = body;
+  body = { x: me.x, y: me.y, angle: me.angle };
+  pending = pending.filter(i => i.seq > m.ack);
+  if (m.phase === 'play') for (const i of pending) move(body, i.dx, i.dy, me.life, m);
+  else pending = [];
+  if (before && bodyLife === me.life) {
+    err.x += before.x - body.x; err.y += before.y - body.y;
+    if (Math.hypot(err.x, err.y) > 1.5) err = { x: 0, y: 0 };
+  } else err = { x: 0, y: 0 };
+  bodyLife = me.life;
+}
+function move(b: G.Body, dx: number, dy: number, life: G.Life, s: G.Snapshot) {
+  if (life === 'alive') G.moveTank(b, dx, dy, myId, map, s.bombs);
+  else G.moveGhost(b, dx, dy);
+}
+
+const BINDS: Record<string, string> = { KeyW: 'u', ArrowUp: 'u', KeyS: 'd', ArrowDown: 'd', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', Space: 'a' };
+addEventListener('keydown', e => {
+  if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && document.body.dataset.screen === 'game') mute();
+  const k = BINDS[e.code];
+  if (!k || document.body.dataset.screen !== 'game' || snap?.phase === 'lobby' || snap?.phase === 'ended') return;
+  e.preventDefault();
+  if (!e.repeat && k === 'a') tapped = true;
+  keys.add(k);
+});
+addEventListener('keyup', e => keys.delete(BINDS[e.code]));
+addEventListener('blur', () => keys.clear());
+
+function tick() {
+  if (!snap || snap.phase !== 'play' || ws?.readyState !== 1) { tapped = false; return; }
+  const dx = +keys.has('r') - +keys.has('l'), dy = +keys.has('d') - +keys.has('u');
+  const a = keys.has('a') || tapped;
+  tapped = false;
+  ws.send(JSON.stringify({ t: 'input', seq: ++seq, dx, dy, a } satisfies G.ClientMsg));
+  if (!body) return;
+  pending.push({ seq, dx, dy });
+  if (pending.length > 120) pending.shift();
+  move(body, dx, dy, bodyLife, snap);
+}
+
+// ---- panels ----
+const text = (el: HTMLElement, s: string) => { if (el.textContent !== s) el.textContent = s; };
+let rosterKey = '';
+function hud(s: G.Snapshot) {
+  document.body.dataset.phase = s.phase;
+  const me = s.players.find(p => p.id === myId);
+  const t = Math.ceil(s.left);
+  text($('clock'), s.phase === 'play' ? `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` : '');
+  const key = JSON.stringify(s.players.map(p => [p.id, p.name, p.score, p.life, p.connected, s.host]));
+  if (key !== rosterKey) {
+    rosterKey = key;
+    $('roster').replaceChildren(...s.players.map(p => {
+      const li = document.createElement('li'), i = document.createElement('i'), n = document.createElement('span'), b = document.createElement('b');
+      i.style.background = COLORS[p.color];
+      n.textContent = p.name + (p.id === myId ? ' (you)' : '') + (!p.connected ? ' (away)' : p.life === 'ghost' ? ' (ghost)' : '');
+      b.textContent = String(p.score);
+      li.className = p.life === 'alive' || s.phase === 'lobby' ? '' : 'out';
+      li.append(i, n, b);
+      return li;
+    }));
+  }
+  const isHost = s.host === myId;
+  $('start').hidden = !isHost;
+  text($('start'), s.players.length > 1 ? 'Start' : 'Practice alone');
+  text($('wait'), isHost ? `First to ${G.WIN_SCORE} rounds wins` : 'Waiting for the admin to start');
+  const win = s.players.find(p => p.id === s.winner);
+  text($('banner'), s.phase === 'countdown' ? String(Math.max(1, t))
+    : s.phase === 'over' ? (win ? `${win.name} wins ${s.champion ? 'the game!' : 'the round'}` : s.champion ? 'Boom! Practice over' : 'Draw!')
+    : s.phase === 'play' && s.left > G.ROUND_TIME - 0.8 ? 'DIG!' : '');
+  text($('champ'), win ? `${win.name} wins the game!` : 'Game over');
+  $('endbtns').hidden = !isHost;
+  text($('endwait'), isHost ? 'New game goes back to the lobby' : 'Waiting for the admin to pick rematch or new game');
+  text($('hint'), s.phase === 'lobby' || s.phase === 'ended' || !me ? '' : me.life === 'alive' ? 'WASD or arrows to drive. Space drops a bomb. Get out of the marked squares!'
+    : me.life === 'ghost' ? (me.cooldown > 0 ? `Next lob in ${Math.ceil(me.cooldown)}` : 'You are a ghost. Drive around the rim, hold Space to aim, release to lob.')
+    : me.life === 'dying' ? 'You blew up. Coming back as a ghost…' : 'You are in next round.');
+  if (s.phase !== lastPhase) { lastPhase = s.phase; if (s.phase === 'countdown') { $('feed').replaceChildren(); booms = []; bits = []; } }
+}
+const invite = async (b: HTMLElement) => {
+  const old = b.innerHTML;
+  try { await navigator.clipboard.writeText(location.href); b.textContent = 'Copied'; }
+  catch { prompt('Copy this link', location.href); return; } // clipboard needs https off localhost
+  setTimeout(() => (b.innerHTML = old), 1200);
+};
+function mute() { A.toggleMute(); showMute(); }
+function showMute() { $('mute').textContent = A.isMuted() ? 'Sound off' : 'Sound on'; $('mute').setAttribute('aria-pressed', String(A.isMuted())); }
+showMute();
+$('mute').onclick = () => { $('mute').blur(); mute(); };
+addEventListener('click', e => { if ((e.target as Element).closest?.('button')) A.click(); });
+$('copy').onclick = () => invite($('copy'));
+$('share').onclick = () => { $('share').blur(); prompt('Invite link', location.href); };
+$('rematch').onclick = () => { ws?.send('{"t":"start"}'); $('rematch').blur(); };
+$('new').onclick = () => ws?.send('{"t":"lobby"}');
+$('leave').onclick = () => { ws?.send('{"t":"leave"}'); history.replaceState(null, '', location.pathname); exit(''); };
+$('start').onclick = () => { ws?.send('{"t":"start"}'); $('start').blur(); };
+
+// ---- events ----
+const pan = (c: number) => (G.center(c).x / G.W) * 2 - 1;
+function onEvent(e: G.GameEvent, now: number, clock: number) {
+  if (e.e === 'drop' || e.e === 'lob') A.effect(e.e, clock, pan(e.cell));
+  else if (e.e === 'join') A.effect('join', clock);
+  else if (e.e === 'boom') {
+    booms.push({ cells: e.cells, at: now });
+    if (!reduced) shake = 0.25;
+    A.effect('boom', clock, pan(e.cells[0]), e.boxes.length);
+    for (const c of e.boxes) for (let i = 0; i < 6; i++) {
+      const p = G.center(c), a = Math.random() * 7, v = 1 + Math.random() * 3;
+      bits.push({ ...p, vx: Math.cos(a) * v, vy: Math.sin(a) * v, at: now, r: 0.08 + Math.random() * 0.14 });
+    }
+  } else {
+    A.effect(e.id === myId ? 'mydeath' : 'dead', clock);
+    const find = (id: number) => snap?.players.find(p => p.id === id)?.name ?? 'Someone';
+    const p = document.createElement('p');
+    p.textContent = e.id === e.by ? `${find(e.id)} blew themselves up` : `${find(e.by)} got ${find(e.id)}`;
+    $('feed').prepend(p);
+    while ($('feed').children.length > 6) $('feed').lastChild!.remove();
+  }
+}
+
+// ---- drawing ----
+const BRICK_GAP = 0.05; // empty space on each side of a brick wall, in squares
+const cv = $<HTMLCanvasElement>('c'), g = cv.getContext('2d')!;
+const box = (x: number, y: number, w: number, h: number, c: string) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+// Stable per-cell variety without storing anything.
+const hash = (c: number) => { const v = Math.sin(c * 127.1 + 3.7) * 43758.5; return v - Math.floor(v); };
+
+function tank(p: G.PlayerView, x: number, y: number, angle: number, now: number) {
+  const ghost = p.life === 'ghost';
+  g.save();
+  g.translate(x, y + (ghost ? Math.sin(now * 3 + p.id) * 0.08 : 0));
+  g.globalAlpha = ghost ? 0.6 : 1;
+  g.save(); g.rotate(angle);
+  box(-0.38, -0.34, 0.76, 0.78, '#0005');
+  for (const s of [-0.38, 0.2]) {
+    box(-0.4, s, 0.8, 0.18, '#4a4238');
+    for (let i = 0; i < 5; i++) box(-0.36 + i * 0.16, s, 0.05, 0.18, '#766a5b');
+  }
+  box(-0.33, -0.24, 0.66, 0.48, COLORS[p.color]);
+  box(-0.33, 0.14, 0.66, 0.1, '#0003');
+  box(0.2, -0.24, 0.07, 0.48, '#fff5');
+  g.fillStyle = COLORS[p.color]; g.strokeStyle = '#1d1712'; g.lineWidth = 0.05;
+  g.beginPath(); g.arc(-0.06, 0, 0.19, 0, 7); g.fill(); g.stroke();
+  // a rear bomb rack instead of a gun
+  g.fillStyle = '#1d1712'; g.beginPath(); g.arc(-0.06, 0, 0.09, 0, 7); g.fill();
+  g.restore();
+  g.globalAlpha = p.connected ? 1 : 0.5;
+  // Canvas spaces letters badly at sub-pixel font sizes, so set the label in real pixels.
+  const px = g.getTransform().a;
+  g.scale(1 / px, 1 / px);
+  g.font = `700 ${Math.max(12, px * 0.48)}px "Courier Prime"`; g.textAlign = 'center'; g.lineWidth = 4; g.lineJoin = 'round'; g.strokeStyle = '#1d1712'; g.fillStyle = '#fff';
+  g.strokeText(p.name, 0, -0.55 * px); g.fillText(p.name, 0, -0.55 * px);
+  g.restore();
+}
+function bomb(x: number, y: number, fuse: number, ghost: boolean, scale = 1) {
+  const hot = Math.sin((fuse * fuse * -6 + fuse * 2) * 4) > 0.2 || fuse < 0.2;
+  g.save(); g.translate(x, y); g.scale(scale, scale);
+  g.fillStyle = '#0005'; g.beginPath(); g.ellipse(0.04, 0.2, 0.3, 0.16, 0, 0, 7); g.fill();
+  g.fillStyle = hot ? '#e2402b' : ghost ? '#8fd9cf' : '#26211c'; g.beginPath(); g.arc(0, 0, ghost ? 0.22 : 0.3, 0, 7); g.fill();
+  g.strokeStyle = '#f0d3a3aa'; g.lineWidth = 0.04; g.stroke();
+  box(-0.3, -0.05, 0.6, 0.1, '#f0d3a3');
+  g.strokeStyle = '#f2c230'; g.lineWidth = 0.06; g.beginPath(); g.arc(0, 0, 0.38, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (fuse / (ghost ? G.LOB_FUSE : G.FUSE))); g.stroke();
+  g.restore();
+}
+
+function draw(now: number, dt: number) {
+  const r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+  const pw = Math.round(r.width * dpr), ph = Math.round(r.height * dpr);
+  if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, pw, ph);
+  if (!snap || !map.length) return;
+  const k = Math.min(pw / (G.W + 4.4), ph / (G.H + 4.4));
+  shake = Math.max(0, shake - dt);
+  g.setTransform(k, 0, 0, k, (pw - G.W * k) / 2 + (Math.random() - 0.5) * shake * k * 0.8, (ph - G.H * k) / 2 + (Math.random() - 0.5) * shake * k * 0.8);
+
+  g.strokeStyle = '#f0d3a355'; g.lineWidth = 0.06; g.setLineDash([0.3, 0.3]); g.strokeRect(-G.RIM, -G.RIM, G.W + 2 * G.RIM, G.H + 2 * G.RIM); g.setLineDash([]);
+  box(-0.3, -0.3, G.W + 0.6, G.H + 0.6, '#2a2a2a');
+  box(0, 0, G.W, G.H, '#0b0b0b');
+  for (let i = 0; i <= G.W; i++) box(i - 0.015, 0, 0.03, G.H, '#ffffff12');
+  for (let i = 0; i <= G.H; i++) box(0, i - 0.015, G.W, 0.03, '#ffffff12');
+
+  for (const b of snap.bombs) for (const c of G.blast(map, b.cell, b.range).cells) {
+    const p = G.center(c);
+    box(p.x - 0.5, p.y - 0.5, 1, 1, `rgba(226,64,43,${0.35 + (1 - b.fuse / G.FUSE) * 0.4})`);
+  }
+  map.forEach((v, c) => {
+    if (v === G.FLOOR) return;
+    const x = c % G.W, y = Math.floor(c / G.W);
+    if (v === G.BOX) {
+      // Drawn a little smaller than its square, so neighbors don't quite touch.
+      g.save(); g.translate(x + BRICK_GAP, y + BRICK_GAP); g.scale(1 - 2 * BRICK_GAP, 1 - 2 * BRICK_GAP);
+      box(0, 0, 1, 1, '#c3ad95');
+      // Odd courses shift by half a brick, leaving half bricks at the ends.
+      for (let r = 0; r < 4; r++) for (let i = r % 2 ? -0.25 : 0; i < 1; i += 0.5) {
+        const l = Math.max(0, i + (i < 0 ? 0 : 0.02)), e = Math.min(1, i + 0.48 + (i + 0.5 > 1 ? 0.02 : 0));
+        const shade = hash(Math.round((x + i) * 4) + (y * 4 + r) * 131);
+        box(l, r * 0.25 + 0.02, e - l, 0.21, ['#a5483a', '#b05342', '#963f34'][Math.floor(shade * 3)]);
+        box(l, r * 0.25 + 0.19, e - l, 0.04, '#0003');
+      }
+      box(0, 0.88, 1, 0.12, '#0006');
+      g.restore();
+    } else {
+      box(x, y, 1, 1, '#2b3034');
+      box(x + 0.04, y + 0.04, 0.92, 0.8, '#737d83'); box(x + 0.14, y + 0.14, 0.72, 0.6, '#59636a');
+      for (const [a, b] of [[0.09, 0.09], [0.83, 0.09], [0.09, 0.73], [0.83, 0.73]]) box(x + a, y + b, 0.08, 0.08, '#c6ced2');
+    }
+  });
+  booms = booms.filter(b => now - b.at < 0.4);
+  for (const b of booms) {
+    const a = 1 - (now - b.at) / 0.4;
+    for (const c of b.cells) { const p = G.center(c), s = 0.5 * (0.6 + a * 0.4); box(p.x - s, p.y - s, s * 2, s * 2, `rgba(242,138,36,${a})`); box(p.x - s / 2, p.y - s / 2, s, s, `rgba(255,243,200,${a})`); }
+  }
+  bits = bits.filter(b => now - b.at < 0.7);
+  for (const b of bits) { b.x += b.vx * dt; b.y += b.vy * dt; box(b.x - b.r, b.y - b.r, b.r * 2, b.r * 2, `rgba(176,83,66,${1 - (now - b.at) / 0.7})`); }
+  for (const b of snap.bombs) { const p = G.center(b.cell); bomb(p.x, p.y, b.fuse, b.ghost); }
+
+  // Everyone else is drawn slightly in the past, blended between two known positions.
+  const t = now - offset - 0.1;
+  let i = snaps.length - 1;
+  while (i > 0 && snaps[i].at > t) i--;
+  const A = snaps[i].s, B = (snaps[i + 1] ?? snaps[i]).s;
+  const f = B.time > A.time ? Math.max(0, Math.min(1, (t - A.time) / (B.time - A.time))) : 0;
+  err.x *= Math.exp(-dt * 14); err.y *= Math.exp(-dt * 14);
+  for (const p of snap.players) {
+    if (p.life === 'spectator' || p.life === 'dying') continue;
+    if (p.id === myId && body) { tank(p, body.x + err.x, body.y + err.y, body.angle, now); continue; }
+    const a = A.players.find(q => q.id === p.id) ?? p, b = B.players.find(q => q.id === p.id) ?? a;
+    const jump = a.life !== b.life || Math.hypot(a.x - b.x, a.y - b.y) > 2;
+    tank(p, jump ? b.x : a.x + (b.x - a.x) * f, jump ? b.y : a.y + (b.y - a.y) * f, b.angle, now);
+  }
+  for (const l of snap.lobs) {
+    const to = G.center(l.cell), u = 1 - l.left / G.LOB_FLIGHT;
+    g.strokeStyle = '#e2402b'; g.lineWidth = 0.1; g.strokeRect(to.x - 0.45, to.y - 0.45, 0.9, 0.9);
+    bomb(l.from.x + (to.x - l.from.x) * u, l.from.y + (to.y - l.from.y) * u - Math.sin(u * Math.PI) * 2, G.LOB_FUSE, true, 1 + Math.sin(u * Math.PI) * 0.5);
+  }
+  const me = snap.players.find(p => p.id === myId);
+  if (me?.life === 'ghost' && me.charge && body) {
+    const c = G.lobTarget(body, me.charge, map);
+    if (c >= 0) { const p = G.center(c); g.strokeStyle = '#fff'; g.lineWidth = 0.1; g.beginPath(); g.arc(p.x, p.y, 0.4, 0, 7); g.stroke(); }
+  }
+}
+
+let last = performance.now(), owed = 0;
+function frame(ms: number) {
+  const dt = Math.min(0.1, Math.max(0, (ms - last) / 1000));
+  last = ms; owed += dt;
+  for (; owed >= G.TICK; owed -= G.TICK) tick();
+  draw(performance.now() / 1000, dt);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);

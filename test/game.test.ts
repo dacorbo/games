@@ -1,0 +1,121 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as G from '../shared/game.ts';
+import { Room, type Player } from '../server/room.ts';
+
+test('random maps: starts are sealed, escapable, and diggable to each other', () => {
+  for (let n = 1; n <= 8; n++) for (let k = 0; k < 60; k++) {
+    const { map, spawns } = G.generate(n);
+    assert.equal(new Set(spawns).size, n);
+    assert.ok(map.filter(v => v === G.BOX).length > 2 * map.filter(v => v === G.FIXED).length);
+    const all = G.flood(spawns[0], c => map[c] !== G.FIXED);
+    for (const s of spawns) {
+      const pocket = G.flood(s, c => map[c] === G.FLOOR);
+      assert.ok(Math.max(...pocket.values()) > G.BLAST);
+      assert.ok(all.has(s));
+      for (const o of spawns) assert.equal(pocket.has(o), o === s);
+    }
+  }
+});
+
+function setup(n: number) {
+  const room = new Room('TEST'), ps: Player[] = [];
+  for (let i = 0; i < n; i++) ps.push(room.join('p' + i, 't' + i, () => {}) as Player);
+  room.start(ps[0]);
+  while (room.phase !== 'play') room.tick();
+  let seq = 0;
+  const go = (p: Player, dx: number, dy: number, a: boolean, ticks = 1) => {
+    for (let i = 0; i < ticks; i++) { room.input(p, { seq: ++seq, dx, dy, a }); room.tick(); }
+  };
+  return { room, ps, go };
+}
+const run = (room: Room, s: number) => { for (let i = 0; i < s * 60; i++) room.tick(); };
+
+test('a bomb breaks boxes, spares steel, and kills its owner', () => {
+  const { room, ps, go } = setup(3);
+  const before = [...room.map];
+  const { boxes } = G.blast(room.map, G.cellOf(ps[0].x, ps[0].y), G.BLAST);
+  assert.ok(boxes.length);
+  go(ps[0], 0, 0, true);
+  run(room, G.FUSE + 0.1);
+  for (const c of boxes) assert.equal(room.map[c], G.FLOOR);
+  before.forEach((v, c) => { if (v === G.FIXED) assert.equal(room.map[c], G.FIXED); });
+  assert.equal(ps[0].life, 'dying');
+  assert.equal(room.phase, 'play');
+});
+
+test('dead players become ghosts on the rim and can lob without breaking boxes', () => {
+  const { room, ps, go } = setup(4);
+  go(ps[0], 0, 0, true);
+  run(room, G.FUSE + 3);
+  assert.equal(ps[0].life, 'ghost');
+  const boxes = room.map.filter(v => v === G.BOX).length;
+  go(ps[0], 0, 0, false);
+  for (let i = 0; i < 400 && G.lobTarget(ps[0], 0.5, room.map) < 0; i++) go(ps[0], 1, 1, false);
+  go(ps[0], 0, 0, true, 30);
+  go(ps[0], 0, 0, false);
+  assert.equal(room.lobs.length, 1);
+  assert.ok(ps[0].cooldown > 5);
+  run(room, 3);
+  assert.equal(room.map.filter(v => v === G.BOX).length, boxes);
+});
+
+test('last tank wins the round, then a new map starts', () => {
+  const { room, ps, go } = setup(2);
+  const old = room.map;
+  go(ps[0], 0, 0, true);
+  run(room, G.FUSE + 1.5);
+  assert.equal(room.phase, 'over');
+  assert.equal(room.winner, ps[1].id);
+  assert.equal(ps[1].score, 1);
+  run(room, 4.1);
+  assert.equal(room.phase, 'countdown');
+  assert.notDeepEqual(room.map, old);
+});
+
+test('flooding inputs cannot make a tank faster than real time', () => {
+  const { room, ps } = setup(2);
+  let seq = 0;
+  const p = ps[0];
+  for (let t = 0; t < 120; t++) { for (let k = 0; k < 10; k++) room.input(p, { seq: ++seq, dx: 0, dy: 0, a: false }); room.tick(); }
+  assert.ok(p.ack <= seq);
+  let applied = 0;
+  (room as any).apply = () => applied++;
+  for (let t = 0; t < 120; t++) { for (let k = 0; k < 10; k++) room.input(p, { seq: ++seq, dx: 0, dy: 0, a: false }); room.tick(); }
+  assert.ok(applied <= 132, String(applied));
+});
+
+test('tanks never end up inside a wall', () => {
+  const { room, ps, go } = setup(2);
+  for (let i = 0; i < 300; i++) {
+    go(ps[0], Math.floor(Math.random() * 3) - 1, Math.floor(Math.random() * 3) - 1, false, 8);
+    room.left = 99;
+    room.map.forEach((v, c) => { if (v !== G.FLOOR) assert.ok(!G.overlaps(ps[0], c)); });
+  }
+});
+
+test('a disconnected player can return with their token; others cannot take the seat', () => {
+  const { room, ps } = setup(2);
+  room.leave(ps[0]);
+  run(room, 1);
+  assert.equal(room.host, ps[0].id);
+  assert.equal(room.join('p0', 't0', () => {}), ps[0]);
+  assert.equal(ps[0].life, 'alive');
+  room.leave(ps[0]); run(room, 15.1);
+  assert.ok(!room.players.includes(ps[0]));
+  assert.equal(room.host, ps[1].id);
+});
+
+test('only the admin can start, rematch, or go back to the lobby', () => {
+  const { room, ps, go } = setup(2);
+  while (room.phase as string !== 'ended') {
+    if (room.phase === 'play' && ps[0].life === 'alive') go(ps[0], 0, 0, room.bombs.length === 0);
+    room.tick();
+  }
+  assert.equal(ps[1].score, G.WIN_SCORE);
+  room.start(ps[1]); room.toLobby(ps[1]);
+  assert.equal(room.phase, 'ended');
+  room.start(ps[0]);
+  assert.equal(room.phase, 'countdown');
+  assert.equal(ps[1].score, 0);
+});

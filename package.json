@@ -1,0 +1,25 @@
+{
+  "name": "short-fuse",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "esbuild client/main.ts --bundle --minify --outdir=dist --loader:.woff2=dataurl --loader:.woff=empty && cp client/index.html dist/",
+    "start": "npm run build && node server/main.ts",
+    "check": "tsc --noEmit",
+    "test": "node --test test/*.test.ts"
+  },
+  "dependencies": {
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "@fontsource/courier-prime": "^5.3.0",
+    "@fontsource/stardos-stencil": "^5.3.0",
+    "@types/node": "^26.6.11",
+    "@types/ws": "^8.18.2",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}

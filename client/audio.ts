@@ -1,0 +1,211 @@
+// Plays the shared soundtrack and the sound effects, locked to the server's clock.
+import * as M from '../shared/music.ts';
+
+const AHEAD = 0.3, HIDDEN_AHEAD = 2.5; // hidden tabs wake about once a second, so they queue further ahead
+let ctx: AudioContext | null = null, master: GainNode, music: GainNode, fx: GainNode, room: DelayNode;
+let noise: AudioBuffer, crunch: AudioBuffer, waves: Record<string, PeriodicWave>;
+let cues: M.Cue[] = [];
+const buses = new Map<string, { cue: M.Cue; gain: GainNode; next: number; until: number }>();
+const key = (c: M.Cue) => `${c.mode},${c.seed},${c.start}`;
+let muted = false;
+try { muted = localStorage.getItem('muted') === '1'; } catch { /* private mode */ }
+
+// ---- clock: server seconds = local seconds + offset ----
+const local = () => performance.now() / 1000;
+let samples: { rtt: number; off: number }[] = [], offset: number | null = null, lag: number | null = null;
+export const resetClock = () => { samples = []; };
+export function clockSample(sent: number, server: number) {
+  const now = local(), rtt = now - sent;
+  samples.push({ rtt, off: server - (sent + now) / 2 });
+  if (samples.length > 12) samples.shift();
+  // The quickest round trip had the least queueing, so its midpoint is the most trustworthy.
+  const best = samples.reduce((a, b) => (b.rtt < a.rtt ? b : a)).off;
+  offset = offset === null || Math.abs(best - offset) > 0.03 ? best : offset + (best - offset) * 0.3;
+}
+/** Local seconds to audio time, counting the delay before the speakers actually sound. */
+function measure() {
+  if (!ctx) return;
+  const ts = ctx.getOutputTimestamp?.(), now = local();
+  let v = ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0) - now;
+  if (ts?.contextTime && ts.performanceTime && Math.abs(now - ts.performanceTime / 1000) < 1) v = ts.contextTime - ts.performanceTime / 1000;
+  lag = lag === null || Math.abs(v - lag) > 0.05 ? v : lag + (v - lag) * 0.1;
+}
+const audioTime = (server: number) => (offset === null || lag === null ? null : server - offset + lag);
+const serverNow = () => local() + (offset ?? 0);
+
+// ---- setup ----
+export function startAudio() {
+  try {
+    if (!ctx) { ctx = new AudioContext({ latencyHint: 'interactive' }); build(ctx); setInterval(pump, 50); }
+    void ctx.resume();
+  } catch { ctx = null; }
+}
+for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { if (ctx && ctx.state !== 'running') void ctx.resume(); });
+document.addEventListener('visibilitychange', () => pump());
+
+function build(c: AudioContext) {
+  const squash = c.createDynamicsCompressor();
+  squash.threshold.value = -14; squash.ratio.value = 8; squash.attack.value = 0.003; squash.release.value = 0.12;
+  master = c.createGain(); master.gain.value = muted ? 0 : 0.8; master.connect(squash).connect(c.destination);
+  music = c.createGain(); music.gain.value = 0.5; music.connect(master);
+  fx = c.createGain(); fx.gain.value = 0.8; fx.connect(master);
+  // One short echo gives the thin chip voices some space.
+  room = c.createDelay(1); room.delayTime.value = 0.19;
+  const back = c.createGain(), wet = c.createGain(); back.gain.value = 0.3; wet.gain.value = 0.22;
+  room.connect(back).connect(room); room.connect(wet).connect(music);
+  const make = (hold: number) => {
+    const b = c.createBuffer(1, c.sampleRate, c.sampleRate), d = b.getChannelData(0);
+    for (let i = 0, v = 0; i < d.length; i++) { if (i % hold === 0) v = Math.random() < 0.5 ? -1 : 1; d[i] = v; }
+    return b;
+  };
+  noise = make(2); crunch = make(Math.round(c.sampleRate / 3000));
+  const pulse = (duty: number) => {
+    const n = 24, im = new Float32Array(n), re = new Float32Array(n);
+    for (let h = 1; h < n; h++) { re[h] = (2 / (h * Math.PI)) * Math.sin(2 * Math.PI * h * duty); im[h] = (2 / (h * Math.PI)) * (1 - Math.cos(2 * Math.PI * h * duty)); }
+    return c.createPeriodicWave(re, im);
+  };
+  waves = { p12: pulse(0.125), p25: pulse(0.25), p50: pulse(0.5) };
+}
+
+export const isMuted = () => muted;
+export function toggleMute() {
+  muted = !muted;
+  try { localStorage.setItem('muted', muted ? '1' : '0'); } catch { /* private mode */ }
+  if (ctx) master.gain.setTargetAtTime(muted ? 0 : 0.8, ctx.currentTime, 0.02);
+}
+
+// ---- voices ----
+const hz = (n: number) => 440 * 2 ** ((n - 69) / 12);
+type Tone = { wave: string; from: number; to?: number; t: number; len: number; vol: number; out: AudioNode; hold?: boolean; vibrato?: boolean };
+function tone({ wave, from, to, t, len, vol, out, hold, vibrato }: Tone) {
+  const c = ctx!, o = c.createOscillator(), g = c.createGain();
+  if (waves[wave]) o.setPeriodicWave(waves[wave]); else o.type = wave as OscillatorType;
+  o.frequency.setValueAtTime(from, t);
+  if (to) o.frequency.exponentialRampToValueAtTime(to, t + len);
+  if (vibrato && len > 0.25) {
+    const l = c.createOscillator(), a = c.createGain();
+    l.frequency.value = 6; a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(14, t + len);
+    l.connect(a).connect(o.detune); l.start(t); l.stop(t + len);
+  }
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.004);
+  if (hold) g.gain.setValueAtTime(vol * 0.8, t + Math.max(0.005, len - 0.03));
+  g.gain.exponentialRampToValueAtTime(0.001, t + Math.max(0.02, len));
+  o.connect(g).connect(out); o.start(t); o.stop(t + Math.max(0.02, len) + 0.01);
+  o.onended = () => { o.disconnect(); g.disconnect(); };
+  return g;
+}
+function hiss(buf: AudioBuffer, t: number, len: number, vol: number, out: AudioNode, filter?: [BiquadFilterType, number, number?]) {
+  const c = ctx!, n = c.createBufferSource(), g = c.createGain();
+  n.buffer = buf; n.loop = true;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+  if (filter) {
+    const f = c.createBiquadFilter();
+    f.type = filter[0]; f.frequency.setValueAtTime(filter[1], t);
+    if (filter[2]) f.frequency.exponentialRampToValueAtTime(filter[2], t + len);
+    n.connect(f).connect(g);
+  } else n.connect(g);
+  g.connect(out); n.start(t, Math.random() * 0.5); n.stop(t + len);
+  n.onended = () => { n.disconnect(); g.disconnect(); };
+}
+function play(x: M.Note, t: number, step: number, out: AudioNode) {
+  const len = x.d * step, f = hz(x.n);
+  switch (x.v) {
+    case 'lead': tone({ wave: 'p25', from: f, t, len, vol: x.g * 0.3, out, hold: true, vibrato: true }).connect(room); break;
+    case 'harm': tone({ wave: 'p50', from: f, t, len, vol: x.g * 0.22, out, hold: true }); break;
+    case 'arp': tone({ wave: 'p12', from: f, t, len, vol: x.g * 0.3, out }).connect(room); break;
+    case 'bass': tone({ wave: 'triangle', from: f, t, len, vol: x.g * 0.7, out, hold: true }); tone({ wave: 'p50', from: f, t, len, vol: x.g * 0.1, out }); break;
+    case 'bell':
+      tone({ wave: 'sine', from: f, t, len: len + 0.25, vol: x.g * 0.4, out }).connect(room);
+      tone({ wave: 'sine', from: f * 4, t, len: 0.09, vol: x.g * 0.12, out }); break;
+    case 'kick': tone({ wave: 'triangle', from: 170, to: 38, t, len: 0.16, vol: x.g * 0.95, out }); break;
+    case 'snare': hiss(noise, t, 0.13, x.g * 0.35, out, ['highpass', 1200]); tone({ wave: 'triangle', from: hz(x.n) * 1.5, to: 80, t, len: 0.08, vol: x.g * 0.4, out }); break;
+    case 'hat': hiss(noise, t, 0.02 + 0.04 * x.d, x.g * 0.22, out, ['highpass', 7000]); break;
+    case 'tom': tone({ wave: 'triangle', from: f, to: f / 3, t, len: 0.16, vol: x.g * 0.8, out }); break;
+    case 'crash': hiss(noise, t, len, x.g * 0.3, out, ['highpass', 4000]); break;
+    case 'riser': tone({ wave: 'p12', from: f, to: f * 8, t, len, vol: x.g * 0.1, out, hold: true }); break;
+  }
+}
+
+// ---- music ----
+export function setCues(c: M.Cue[]) { cues = c; pump(); }
+export function stopMusic() {
+  cues = []; resetClock(); offset = null;
+  if (ctx) for (const [k, b] of buses) { fade(b.gain, ctx.currentTime); buses.delete(k); }
+}
+function fade(g: GainNode, t: number) {
+  g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, 0.008);
+  setTimeout(() => g.disconnect(), Math.max(0, t - ctx!.currentTime) * 1000 + 300);
+}
+function pump() {
+  if (!ctx || ctx.state !== 'running') { lag = null; return; }
+  measure();
+  if (offset === null) return;
+  const now = serverNow(), live = new Set<string>();
+  const horizon = now + (document.hidden ? HIDDEN_AHEAD : AHEAD) + (ctx.outputLatency || 0);
+  cues.forEach((cue, i) => {
+    const end = cues[i + 1]?.start ?? Infinity;
+    if (cue.start > horizon || end <= now) return;
+    const id = key(cue);
+    live.add(id);
+    let b = buses.get(id);
+    if (!b) {
+      const gain = ctx!.createGain(); gain.connect(music);
+      b = { cue, gain, next: Math.max(0, Math.floor((now - cue.start) / M.stepLen(cue.mode))), until: Infinity };
+      buses.set(id, b);
+    }
+    // Notes may already be queued past the point where the next cue takes over.
+    if (b.until !== end) {
+      b.until = end;
+      b.gain.gain.cancelScheduledValues(0); b.gain.gain.setValueAtTime(1, ctx!.currentTime);
+      if (end < Infinity) b.gain.gain.setTargetAtTime(0, Math.max(ctx!.currentTime, audioTime(end)! - 0.005), 0.008);
+    }
+    const step = M.stepLen(cue.mode);
+    // Long gaps (sleep, suspended audio) are skipped, never caught up.
+    b.next = Math.max(b.next, Math.floor((now - cue.start) / step) - 1);
+    for (; M.stepTime(cue, b.next) < Math.min(horizon, end - 0.001); b.next++) {
+      const t = audioTime(M.stepTime(cue, b.next))!;
+      if (t < ctx!.currentTime - 0.04) continue;
+      for (const n of M.notes(cue, b.next)) play(n, Math.max(t, ctx!.currentTime), step, b.gain);
+    }
+  });
+  for (const [k, b] of buses) if (!live.has(k)) { fade(b.gain, ctx.currentTime); buses.delete(k); }
+}
+
+// ---- effects ----
+export type Fx = 'drop' | 'boom' | 'dead' | 'mydeath' | 'lob' | 'join';
+/** Plays at the same instant everywhere: a moment after server time `clock`. `x` is -1 left to 1 right. */
+export function effect(name: Fx, clock: number, x = 0, size = 0) {
+  if (!ctx || ctx.state !== 'running') return;
+  if (lag === null) measure();
+  const at = clock + M.LEAD, t = Math.max(audioTime(at) ?? 0, ctx.currentTime);
+  const out = ctx.createStereoPanner(), cue = M.cueAt(cues, at), n = (i: number) => hz(M.chordTone(cue, at, i));
+  out.pan.value = x * 0.6; out.connect(fx);
+  setTimeout(() => out.disconnect(), 3000);
+  switch (name) {
+    case 'drop':
+      tone({ wave: 'p25', from: n(4), t, len: 0.06, vol: 0.22, out });
+      tone({ wave: 'p25', from: n(2), to: n(0), t: t + 0.05, len: 0.1, vol: 0.22, out }); break;
+    case 'boom':
+      hiss(crunch, t, 0.6 + size * 0.03, 0.5, out, ['lowpass', 5000, 200]);
+      tone({ wave: 'triangle', from: 190, to: 28, t, len: 0.5, vol: 0.9, out });
+      tone({ wave: 'p50', from: 110, to: 30, t, len: 0.25, vol: 0.2, out });
+      for (let i = 0; i < Math.min(5, size); i++) tone({ wave: 'p12', from: n(6 - i), t: t + 0.12 + i * 0.045, len: 0.05, vol: 0.1, out });
+      // Pull the music back under the blast for a moment.
+      music.gain.cancelScheduledValues(t); music.gain.setTargetAtTime(0.26, t, 0.01); music.gain.setTargetAtTime(0.5, t + 0.12, 0.12); break;
+    case 'dead':
+      for (let i = 0; i < 6; i++) tone({ wave: 'p25', from: n(8 - i), t: t + i * 0.07, len: 0.08, vol: 0.2, out }); break;
+    case 'mydeath':
+      for (let i = 0; i < 9; i++) tone({ wave: 'p50', from: n(9) / 2 ** (i / 6), t: t + i * 0.06, len: 0.07, vol: 0.26, out });
+      tone({ wave: 'triangle', from: 220, to: 40, t: t + 0.54, len: 0.7, vol: 0.5, out, vibrato: true }); break;
+    case 'lob':
+      tone({ wave: 'p12', from: n(7) * 2, to: n(1), t, len: 0.85, vol: 0.16, out, hold: true, vibrato: true }); break;
+    case 'join':
+      [0, 1, 2, 3].forEach(i => tone({ wave: 'p25', from: n(i + 3), t: t + i * 0.07, len: 0.12, vol: 0.2, out })); break;
+  }
+}
+/** Button blip: only the person who clicked hears it. */
+export function click() {
+  if (!ctx || ctx.state !== 'running') return;
+  const cue = M.cueAt(cues, serverNow()), t = ctx.currentTime;
+  [3, 5].forEach((i, k) => tone({ wave: 'p25', from: hz(M.chordTone(cue, serverNow(), i)), t: t + k * 0.05, len: 0.08, vol: 0.16, out: fx }));
+}
