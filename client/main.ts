@@ -161,6 +161,9 @@ function hud(s: G.Snapshot) {
     }));
   }
   const isHost = s.host === myId;
+  const canQuit = isHost && s.phase !== 'lobby' && s.phase !== 'ended';
+  $('quit').hidden = !canQuit;
+  if (!canQuit) armQuit(false);
   // Redrawn only on a real change, so a choice doesn't flicker back while it is on its way to the server.
   const chosen = JSON.stringify([settings, isHost, s.phase]);
   if (chosen !== settingsKey) {
@@ -200,6 +203,18 @@ $('share').onclick = () => { $('share').blur(); prompt('Invite link', location.h
 $('rematch').onclick = () => { ws?.send('{"t":"start"}'); $('rematch').blur(); };
 $('new').onclick = () => ws?.send('{"t":"lobby"}');
 $('leave').onclick = () => { ws?.send('{"t":"leave"}'); history.replaceState(null, '', location.pathname); exit(''); };
+// Quitting ends the game for everyone, so it takes a second click.
+let quitTimer = 0;
+function armQuit(on: boolean) {
+  clearTimeout(quitTimer);
+  quitTimer = on ? window.setTimeout(armQuit, 3000, false) : 0;
+  text($('quit'), on ? 'End for everyone?' : 'Quit game');
+}
+$('quit').onclick = () => {
+  $('quit').blur(); // so Space keeps dropping bombs
+  if (quitTimer) ws?.send('{"t":"lobby"}');
+  armQuit(!quitTimer);
+};
 $('start').onclick = () => { ws?.send('{"t":"start"}'); $('start').blur(); };
 
 // ---- events ----

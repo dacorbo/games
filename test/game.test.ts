@@ -162,3 +162,26 @@ test('with ghosts off, the dead sit out the round', () => {
   assert.equal(ps[0].life, 'spectator');
   assert.equal(room.phase, 'play');
 });
+
+test('only the admin can quit a game early, and the next game starts clean', () => {
+  for (const when of ['countdown', 'play', 'over']) {
+    const { room, ps, go } = setup(2);
+    ps[0].score = 1;
+    go(ps[0], 0, 0, true);
+    assert.equal(room.bombs.length, 1);
+    if (when !== 'play') while (room.phase as string !== when) room.tick();
+    room.toLobby(ps[1]);
+    assert.equal(room.phase, when);
+    room.toLobby(ps[0]);
+    assert.equal(room.phase, 'lobby');
+    assert.equal(room.music.at(-1)!.mode, 'lobby');
+    assert.deepEqual([room.bombs, room.lobs, room.flames], [[], [], []]);
+    run(room, 10);
+    assert.equal(room.phase, 'lobby');
+    room.configure(ps[0], { size: 3 });
+    assert.equal(room.settings.size, 3);
+    room.start(ps[0]);
+    assert.equal(room.phase, 'countdown');
+    assert.deepEqual(ps.map(p => [p.score, p.life]), [[0, 'alive'], [0, 'alive']]);
+  }
+});

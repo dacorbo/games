@@ -72,9 +72,12 @@ export class Room {
     this.settingsDirty = true;
   }
 
+  /** After a game, or partway through to quit it early for everyone. */
   toLobby(p: Player) {
-    if (p.id !== this.host || this.phase !== 'ended') return;
-    for (const q of this.players) q.score = 0;
+    if (p.id !== this.host || this.phase === 'lobby') return;
+    for (const q of this.players) Object.assign(q, { score: 0, life: 'spectator', queue: [], holding: 0, charge: 0, held: false });
+    this.bombs = []; this.lobs = []; this.flames = [];
+    if (this.phase !== 'ended') this.cue('lobby'); // once ended, lobby music is already on
     this.phase = 'lobby'; this.champion = false; this.winner = 0;
   }
 

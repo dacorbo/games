@@ -58,7 +58,7 @@ export type ClientMsg =
   | { t: 'start' } // admin: begin, or rematch once the game has ended
   | { t: 'set'; key: keyof Settings; value: number } // admin: change a setting in the lobby
   | { t: 'reset' } // admin: default settings
-  | { t: 'lobby' } // admin: back to the lobby for a new game
+  | { t: 'lobby' } // admin: back to the lobby, quitting any game in progress
   | { t: 'sync'; at: number } // measures the clock difference
   | { t: 'leave' };
 
