@@ -12,6 +12,7 @@ import { repoDerby } from './repo-derby/client.ts';
 import { shortCircuit } from './short-circuit/client.ts';
 import { dustToDust } from './dust-to-dust/client.ts';
 import { backseatDrivers } from './backseat-drivers/client.ts';
+import { handMeDowns } from './hand-me-downs/client.ts';
 
 /** In the order they appear on the game shelf. */
-export const games: ClientGame[] = [boomParty, divotDerby, sealedBid, offBeat, switchboard, stoolPigeon, peckingOrder, nightShift, deadWeight, repoDerby, shortCircuit, dustToDust, backseatDrivers];
+export const games: ClientGame[] = [boomParty, divotDerby, sealedBid, offBeat, switchboard, stoolPigeon, peckingOrder, nightShift, deadWeight, repoDerby, shortCircuit, dustToDust, backseatDrivers, handMeDowns];

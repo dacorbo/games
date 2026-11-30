@@ -186,3 +186,16 @@ Two to a car, racing through fog. The driver can barely see out, and the navigat
 - Spectators ride in the people's car furthest back and get its driver's view, never a map, so a second screen can't help anyone.
 - The driver's browser runs its own car ahead of the server on that piece of road (`predict.ts`), so anything that moves a car belongs in `physics.ts`.
 - Tracks are one data file each. See [adding a track](games/backseat-drivers/tracks/README.md). Rules and the host's options (`SETTINGS`) are in `games/backseat-drivers/rules.ts`.
+
+## Hand-Me-Downs
+
+<img src="games/hand-me-downs/icon.svg" width="64" height="64" alt="">
+
+Race a lap in a bathtub, a hearse or a shopping cart, then everyone swaps. Last place picks first and the winner gets what's left.
+
+- W or up is gas, S or down brakes, A/D or arrows steer. Hold Space in a corner to drift and let go to boost. H honks. In the garage, arrows and Space or a click choose a ride.
+- Controller: RT or A gas, LT or B brake, left stick steers, RB or X drifts, Y honks. Touch: drag on the left to steer; the gas is always on.
+- Damage stays with the ride, and only some is mended between laps. You score one point for each driver you beat plus one, and last scores nothing, so coming last on purpose or wrecking everything loses to just racing. `match.test.ts` plays whole matches to check that stays true.
+- Robots fill the road, drive for anyone who drops out, and give up their seats to newcomers. Alone, there are always three.
+- Each browser runs the race ahead of the server to hide lag (`predict.ts`), so anything that moves a ride belongs in `physics.ts`.
+- Rides are in `rides.ts` and how they look in `models.ts`. Tracks are one data file each. See [adding a track](games/hand-me-downs/tracks/README.md). The host's options (`SETTINGS`) are in `rules.ts`.
