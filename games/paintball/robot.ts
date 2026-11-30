@@ -3,7 +3,7 @@ import * as G from './rules.ts';
 import * as K from './protocol.ts';
 import { fits, eyeOf, type Body } from './physics.ts';
 import { guideOf, nodeAt, pathSteps, scratch, Walker, type Guide, type Scratch, type Way } from './nav.ts';
-import { sees } from './world.ts';
+import { baseAt, sees } from './world.ts';
 import type { PaintballMatch, Player } from './match.ts';
 import type { Step } from './inbox.ts';
 import { angle as spin, clamp } from '../../kit/math.ts';
@@ -29,7 +29,7 @@ const LEARN = 4, SEEK = 1;
 type Spot = { x: number; y: number; z: number };
 
 /** Whether someone is in plain sight, whichever way they are facing. */
-export const plain = (m: PaintballMatch, p: Player, o: Player) => [1.5, 0.9].some(h => sees(m.world, p.body.x, eyeOf(p.body), p.body.z, o.body.x, o.body.y + (o.body.crouch ? h * 0.66 : h), o.body.z));
+export const plain = (m: PaintballMatch, p: Player, o: Player) => !baseAt(m.world, p.body.x, p.body.y, p.body.z) && !baseAt(m.world, o.body.x, o.body.y, o.body.z) && [1.5, 0.9].some(h => sees(m.world, p.body.x, eyeOf(p.body), p.body.z, o.body.x, o.body.y + (o.body.crouch ? h * 0.66 : h), o.body.z));
 
 /** Finds ways a bit at a time, in turn with the rest of the crew. */
 class Feet extends Walker {
@@ -224,7 +224,7 @@ export class Crew {
         if (!who || !r) return;
         const b = who.body, node = r.feet!.wanted;
         this.space ??= scratch(this.guide.nav);
-        this.search = { it: pathSteps(this.guide.nav, nodeAt(this.guide.nav, b.x, b.y, b.z), node, this.space), r, node, life: who.life };
+        this.search = { it: pathSteps(this.guide.nav, nodeAt(this.guide.nav, b.x, b.y, b.z), node, this.space, who.body.side), r, node, life: who.life };
       }
       const s = this.search, q = s.it.next();
       if (!q.done) continue;

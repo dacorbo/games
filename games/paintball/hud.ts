@@ -22,7 +22,7 @@ type Line = { key: number; me: boolean; by: Who; on: Who | null; x: number };
 type Score = { score: number; team: number; color: string };
 const Score = ({ cls, side: s }: { cls: string; side: Score | null }) =>
   s && h('span', { class: cls, style: { background: s.color, color: s.team < 0 ? (dark(s.color) ? '#fff' : '#20283a') : undefined }, 'aria-label': G.TEAM_NAMES[s.team] }, h(Badge, { team: s.team }), s.team < 0 ? s.score : h('em', null, s.score));
-type Slot = { name: string; n: number | null; on: boolean };
+type Slot = { key: number; name: string; n: number | null; on: boolean };
 type Bar = { slots: Slot[]; streak: number };
 type Board = { groups: { label: string; color?: string; rows: (Who & { id: number; me: boolean; away: boolean; nums: (string | number)[] })[] }[]; hill: boolean };
 /** Both teams in one table, so that their columns line up. */
@@ -37,8 +37,18 @@ export type State = {
   /** Who is being watched, by a spectator. 0 is the whole field. */
   watching: number; auto: boolean;
   scores: boolean;
+  /** In a base. */
+  safe: boolean;
+  /** Out, and watching whoever did it. */
+  cam: boolean;
+  /** The gun chosen so far, while there is a choice. */
+  pick: G.Gun | null;
   settings: G.Settings;
 };
+
+/** The guns, to choose one of for this life. */
+export const Guns = ({ on, choose }: { on: G.Gun; choose: (g: G.Gun) => void }) => h('div', { class: 'pb-guns', role: 'group', 'aria-label': 'Your gun for this life' }, G.GUNS.map((g, i) =>
+  h('button', { type: 'button', class: i === on ? 'on' : '', 'aria-pressed': i === on, onClick: () => choose(i as G.Gun) }, h('b', null, h('kbd', null, i + 1), g.name), h('span', null, ['Fast, holds 20', 'Long range, holds 5'][i]))));
 
 export class Hud {
   readonly root = el('div', 'pb-hud');
@@ -58,8 +68,8 @@ export class Hud {
   private signal: AbortSignal;
   private myId: number;
   /** In the order they are drawn over each other. */
-  private top; private status; private feed; private health; private bar; private big; private sub; private note; private board;
-  constructor(stage: HTMLElement, signal: AbortSignal, people: () => readonly Person[], myId: number) {
+  private picks; private top; private status; private feed; private health; private bar; private big; private sub; private note; private board;
+  constructor(stage: HTMLElement, signal: AbortSignal, people: () => readonly Person[], myId: number, choose: (g: G.Gun) => void) {
     this.people = people; this.myId = myId; this.signal = signal;
     this.splash.className = 'pb-splash'; this.splash.hidden = true;
     for (const e of [this.scope, this.splash, this.cross, this.tagBox, this.mark]) e.ariaHidden = 'true';
@@ -73,11 +83,12 @@ export class Hud {
     this.root.append(this.ammo);
     this.health = this.part<{ left: number; of: number }>('pb-health', m => Array.from({ length: m.of }, (_, i) => h('i', { class: i < m.left ? '' : 'e' })));
     this.bar = this.part<Bar>('pb-bar', m => [
-      m.slots.map((s, i) => h('div', { key: i, class: `${s.on ? 'on ' : ''}${s.n === 0 ? 'none' : ''}` }, h('kbd', null, i + 1), s.name, s.n ? h('b', null, `×${s.n}`) : null)),
+      m.slots.map((s, i) => h('div', { key: i, class: `${s.on ? 'on ' : ''}${s.n === 0 ? 'none' : ''}` }, h('kbd', null, s.key), s.name, s.n ? h('b', null, `×${s.n}`) : null)),
       h('p', { key: 'streak' }, m.streak ? `${m.streak} in a row` : ''),
     ]);
     this.big = this.part<string>('pb-big', s => s);
     this.sub = this.part<{ words: string; by?: Who }>('pb-sub', m => [m.words, m.by && h(Who, m.by)]);
+    this.picks = this.part<G.Gun>('pb-pick', on => h(Guns, { on, choose }));
     this.note = this.part<string>('pb-note', s => s);
     this.board = this.part<Board>('pb-board', m => h(Table, m));
     this.status.root.role = 'status'; this.feed.root.ariaLive = 'off';
@@ -142,7 +153,7 @@ export class Hud {
       this.ammo.classList.toggle('low', s.ammo <= g.hopper / 5 || s.reload > 0);
     }
     const kit = own.kit ?? { streak: 0, grenades: 0, sentries: 0 }, count = [null, null, kit.grenades, kit.sentries];
-    this.bar.show(mine ? { slots: G.ITEMS.map((name, i) => ({ name, n: count[i], on: i === s.item })), streak: kit.streak } : null);
+    this.bar.show(mine ? { slots: G.ITEMS.map((name, i) => ({ name, n: count[i], on: i === s.item, key: i + 1 })).filter((_, i) => i > G.SNIPER || i === s.gun), streak: kit.streak } : null);
     const health = { left: s.settings.hits - (me?.hurt ?? 0), of: s.settings.hits };
     if (this.health.show(mine && health.of > 1 ? health : null)) this.health.root.ariaLabel = `${health.left} of ${health.of} hits left`;
     // The middle of the screen.
@@ -157,8 +168,9 @@ export class Hud {
     this.big.show(big || null);
     this.big.root.className = `pb-big ${v.phase}${!s.alive && v.phase === 'play' ? ' back' : ''}`;
     this.sub.show(sub.words ? sub : null);
+    this.picks.show(!s.spectating && v.phase !== 'over' ? s.pick : null);
     this.board.show(s.scores || v.phase === 'over' ? this.rows(s) : null);
-    this.root.classList.toggle('over', v.phase === 'over');
+    this.root.classList.toggle('over', v.phase === 'over'); this.root.classList.toggle('cam', s.cam);
   }
   private line(s: State, me: K.PlayerView | undefined): string {
     const { v } = s, goal = G.goalOf(s.settings);
@@ -170,6 +182,7 @@ export class Hud {
       if (h.by === null) return 'Nobody holds the hill';
       return h.state === 'held' ? `${who} ${who === 'You' ? 'hold' : 'holds'} the hill` : `${who} held the hill`;
     }
+    if (s.safe) return 'Safe: no paint gets in or out';
     if (s.own.shield && me && s.alive) return 'Protected until you shoot';
     return goal ? `First to ${goal}` : '';
   }

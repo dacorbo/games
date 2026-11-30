@@ -37,6 +37,8 @@ export class Input {
   gun: Gun = MARKER;
   /** How many of each item there are. Guns never run out. */
   stock = [1, 1, 0, 0];
+  /** Another gun can be chosen, and while `only` nothing but a gun. */
+  choosing = true; only = false;
   /** Whether they want to look down the gun. */
   zoom = false;
   /** Slows all aim while zoomed in, so the view turns as far across the screen as ever. */
@@ -197,9 +199,12 @@ export class Input {
     return { b, side, fwd, yaw: this.yaw, pitch: this.pitch, dx, go };
   }
   /** Selects something, if they have it. The sights come down. */
-  pick(i: Item) { if (!this.stock[i]) return; if (this.item !== i) this.zoomed = false; this.item = i; if (isGun(i)) this.gun = i; }
+  pick(i: Item) { if (isGun(i) && !this.choosing) i = this.gun; if (!this.has(i)) return; if (this.item !== i) this.zoomed = false; this.item = i; if (isGun(i)) this.gun = i; }
   /** The next thing they have. */
-  private swap() { let i = this.item; do i = (i + 1) % ITEMS.length as Item; while (!this.stock[i]); this.pick(i); }
+  private swap() { let i = this.item; do i = (i + 1) % ITEMS.length as Item; while (!this.has(i)); this.pick(i); }
+  private has(i: Item) { return isGun(i) ? this.choosing || i === this.gun : !this.only && this.stock[i] > 0; }
+  /** The gun they have, whatever they chose. */
+  own(g: Gun) { if (isGun(this.item) && this.item !== g) { this.item = g; this.zoomed = false; } this.gun = g; }
   /** What they carry now. Back to the gun when the last of something is gone. */
   carry(grenades: number, sentries: number) { this.stock[GRENADE] = grenades; this.stock[SENTRY] = sentries; if (!this.stock[this.item]) this.pick(this.gun); }
   lower() { this.zoomed = this.sighting = this.sighted = this.zoom = false; }

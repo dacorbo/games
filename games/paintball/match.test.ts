@@ -179,7 +179,7 @@ test('a splat: hit, out, score, feed, wait, back with a shield that shooting end
   assert.deepEqual([seen.outs, seen.p, seen.f & K.ALIVE], [1, undefined, 0]);
   const own = m.viewFor(2);
   assert.deepEqual([own.me, own.by], [undefined, 1]);
-  assert.ok(own.back! > 150 && own.back! <= 180);
+  assert.ok(own.back! > 270 && own.back! <= 300);
   go({}, own.back! - 1); assert.ok(!p.alive);
   go(); assert.ok(p.alive); assert.equal(p.life, 2);
   assert.ok(m.view().events.some(e => e.e === 'back' && e.on === 2));
@@ -424,7 +424,7 @@ test('a shooter gone for good: their paint still flies, and counts for their tea
   go({ [a]: { b: K.FIRE, yaw: -Math.PI / 2 } });
   remove(a); go({}, 20);
   assert.ok(!m.find(b)!.alive); assert.deepEqual(m.tally, [1, 0]);
-  go({}, 200); assert.ok(m.find(b)!.alive);
+  go({}, 320); assert.ok(m.find(b)!.alive);
 });
 
 test('a team that is gone ends the match for those still here, one only disconnected does not', () => {

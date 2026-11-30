@@ -32,13 +32,15 @@ export type Flag = { x: number; y: number; z: number; c: string; hill?: boolean 
 export type Zone = { x: number; y: number; z: number; w: number; d: number; h: number };
 /** Side 0 is red's, 1 is blue's. */
 export type Spawn = { x: number; y: number; z: number; yaw: number; side: 0 | 1 };
+/** A side's spawn building, as the middle of its walls. Only they may go in, and no paint gets in or out. Without teams it is open to all. */
+export type Base = { side: 0 | 1; x0: number; z0: number; x1: number; z1: number; y0: number; y1: number };
 export type Palette = { sky: string; fog: string; ground: string; sun: string; hemiSky: string; hemiGround: string };
 /** Beyond the fence, for looks: trees of scale k, and clouds. */
 export type Backdrop = { trees: { x: number; z: number; k: number }[]; clouds: { x: number; y: number; z: number; k: number }[] };
 export type WorldData = {
   name: string; w: number; d: number;
   terrain: Terrain; boxes: Box[]; ladders: Ladder[]; water: Water[]; lamps: Lamp[]; flags: Flag[];
-  zone: Zone; spawns: Spawn[]; palette: Palette; backdrop: Backdrop;
+  zone: Zone; spawns: Spawn[]; bases: Base[]; palette: Palette; backdrop: Backdrop;
 };
 /** Boxes by the one metre column they touch: ids[start[c]] to ids[start[c + 1] - 1]. `b` holds x0 y0 z0 x1 y1 z1 for each, and decoration isn't in it. */
 type Grid = { start: Int32Array; ids: Int32Array; b: Float64Array; see: Uint8Array };
@@ -173,5 +175,24 @@ export function ladderAt(w: World, x: number, y: number, z: number, half: number
 export function wadeDepth(w: World, x: number, y: number, z: number): number {
   for (const q of w.water) if (x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1 && y < q.y && groundAt(w, x, z) < q.y && y > q.y - 1.5) return q.y - y;
   return 0;
+}
+/** The base these feet are in, if any. */
+export const baseAt = (w: World, x: number, y: number, z: number): Base | undefined => w.bases.find(q => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1 && y > q.y0 - 0.5 && y < q.y1);
+/** How far along a line, 0 to 1, it first goes into or out of a base. Infinity if it doesn't. */
+export function crosses(w: World, x: number, y: number, z: number, dx: number, dy: number, dz: number): number {
+  let best = Infinity;
+  for (const q of w.bases) {
+    let a = -Infinity, e = Infinity;
+    for (const [o, d, lo, hi] of [[x, dx, q.x0, q.x1], [y, dy, q.y0, q.y1], [z, dz, q.z0, q.z1]]) {
+      if (!d) { if (o <= lo || o >= hi) e = -Infinity; continue; }
+      const p = (lo - o) / d, r = (hi - o) / d;
+      a = Math.max(a, Math.min(p, r)); e = Math.min(e, Math.max(p, r));
+    }
+    if (a >= e) continue;
+    const t = a >= 0 ? a : e;
+    // Starting on the very edge and heading away isn't crossing it.
+    if (t >= 0 && t <= 1 && !(t === e && e < 1e-9)) best = Math.min(best, t);
+  }
+  return best;
 }
 export const inZone = (q: Zone, x: number, y: number, z: number) => Math.abs(x - q.x) <= q.w / 2 && Math.abs(z - q.z) <= q.d / 2 && y > q.y - 0.5 && y < q.y + q.h;

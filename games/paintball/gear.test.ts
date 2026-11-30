@@ -26,18 +26,13 @@ function setup(change: Partial<G.Settings> = {}, w = yard(), n = 2) {
 }
 const use = (item: G.Item) => K.USE | K.holding(item);
 
-test('the sniper is faster, flatter and slower to fire, and each gun keeps its own ammo and wait', () => {
+test('the sniper is faster, flatter and slower to fire, and a gun is for life', () => {
   const w = yard(), drop = (gun: G.Gun) => { const b = P.shot(0, 1.65, 0, E, 0, 1, 1, gun); let n = 0; while (b.x < 20) { P.stepBall(w, b); n++; } return { n, y: b.y }; };
   const a = drop(G.MARKER), b = drop(G.SNIPER);
   assert.ok(b.n < a.n / 2 && 1.65 - b.y < (1.65 - a.y) / 4);
-  const m = P.newMarker(), snipe = { ...K.IDLE, b: K.FIRE | K.holding(G.SNIPER) }, at: number[] = [];
-  P.trigger(m, { ...K.IDLE, b: K.FIRE });
-  for (let i = 0; i < 400 && at.length < 2; i++) if (P.trigger(m, snipe)) at.push(i);
-  assert.deepEqual([at[0], at[1] - at[0], m.ammo, m.spare], [G.SWAP_TICKS, G.GUNS[G.SNIPER].fire, 3, G.HOPPER - 1]);
-  // Away and back again is no quicker than waiting.
-  for (let i = 0; i < 5; i++) P.trigger(m, K.IDLE);
-  assert.ok(m.gun === G.MARKER);
-  P.trigger(m, snipe); assert.equal(m.cool, G.GUNS[G.SNIPER].fire - 6);
+  const m = P.newMarker(G.SNIPER), at: number[] = [];
+  for (let i = 0; i < 400 && at.length < 2; i++) if (P.trigger(m, { ...K.IDLE, b: K.FIRE })) at.push(i);
+  assert.deepEqual([m.gun, at[1] - at[0], m.ammo], [G.SNIPER, G.GUNS[G.SNIPER].fire, 3]);
 });
 
 test('five in a row earn a grenade, forty a sentry, and being splatted costs only the streak', () => {

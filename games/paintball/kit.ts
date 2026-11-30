@@ -1,5 +1,5 @@
 // Pieces maps are built from. x, z is a piece's middle and y its bottom unless said otherwise, and w, d its size along x and z.
-import { CAP, indexWorld, type Box, type Flag, type Ladder, type Lamp, type Palette, type Spawn, type Water, type World, type Zone } from './world.ts';
+import { CAP, indexWorld, type Base, type Box, type Flag, type Ladder, type Lamp, type Palette, type Spawn, type Water, type World, type Zone } from './world.ts';
 
 export const C = { red: '#f0503c', blue: '#2f7de0', yellow: '#ffcf3f', cream: '#f4ecd6', wood: '#c98d4d', dark: '#a96f38', stone: '#b9b4a8', stone2: '#a19c92', dirt: '#c9a468', ink: '#2d3142', leaf: '#3f9148', leaf2: '#4faa52', leaf3: '#66bd5c', trunk: '#8c5a35', steel: '#8d97a8', floor: '#b58955', green: '#3f9148', grass: '#78bd4e', grass2: '#83c957' };
 export const SUNNY: Palette = { sky: '#7fd0f2', fog: '#a5def2', ground: C.grass, sun: '#fff0cf', hemiSky: '#e4f6ff', hemiGround: '#8aa05a' };
@@ -72,6 +72,8 @@ export type KitOptions = {
 };
 
 export const FLOOR = 3, RISE = 0.5, RUN = 0.6, STAIR_W = 1.3, STAIR_L = 3;
+/** How long and how deep a base is. */
+export const BASE_L = 9, BASE_W = 5.2;
 
 export class Kit {
   readonly o: KitOptions;
@@ -81,6 +83,7 @@ export class Kit {
   readonly lamps: Lamp[] = [];
   readonly flags: Flag[] = [];
   readonly spawns: Spawn[] = [];
+  readonly bases: Base[] = [];
   private hill: Zone | null = null;
   private h: Float64Array;
   private dug: (string | undefined)[];
@@ -354,6 +357,19 @@ export class Kit {
   /** Side 0 red, 1 blue. Faces the middle of the map unless told otherwise. */
   spawn(side: 0 | 1, x: number, z: number, yaw = yawTo(x, z, 0, 0), y = this.height(x, z)) { this.spawns.push({ x, y, z, yaw, side }); }
 
+  /** A side's spawn building, with eight places to come in. It is long across the way it faces, with two doors there and one at each end. Needs level ground. */
+  base(side: 0 | 1, x: number, z: number, front: Side) {
+    const c = side ? C.blue : C.red, across = front === 'n' || front === 's', [w, d] = across ? [BASE_L, BASE_W] : [BASE_W, BASE_L], ops: Partial<Record<Side, Opening[]>> = {};
+    for (const s of ['n', 's', 'e', 'w'] as const) ops[s] = s === front ? [door(-2.6), win(0, 1.2), door(2.6)] : s === FACING[front] ? [win(-2.4), win(2.4)] : [door()];
+    this.house(x, z, w, d, { ...ops, c: side ? '#a9d2e8' : '#f0b8a0', rc: c, inner: false });
+    this.deco(w - 0.8, 0.05, d - 0.8, C.cream, x, 2.96, z);
+    for (const i of [-1, 1]) this.lamp(x + (across ? i * 2.4 : 0), 2.7, z + (across ? 0 : i * 2.4), 6);
+    const [i, j] = OUT[front];
+    this.deco(across ? 1.6 : 0.06, 0.5, across ? 0.06 : 1.6, c, x + i * (w / 2 + 0.03), 2.4, z + j * (d / 2 + 0.03));
+    this.bases.push({ side, x0: x - w / 2 + 0.2, z0: z - d / 2 + 0.2, x1: x + w / 2 - 0.2, z1: z + d / 2 - 0.2, y0: 0, y1: FLOOR });
+    for (const a of [-3.1, -1.05, 1.05, 3.1]) for (const b of [-1.05, 1.05]) this.spawn(side, x + (across ? a : b), z + (across ? b : a), yawOf(front));
+  }
+
   // ---- Finishing
 
   private colour(x: number, z: number) { const g = this.o.ground ?? [C.grass, C.grass2]; return this.o.paint?.(x, z) || g[(Math.floor(x / 4) + Math.floor(z / 4)) & 1]; }
@@ -390,7 +406,7 @@ export class Kit {
     }
     const clouds = [];
     for (let i = 0; i < 10; i++) { const a = (i + this.rnd(0, 0.7)) * 0.628; clouds.push({ x: Math.cos(a) * 85, y: 26 + this.rnd(0, 12), z: Math.sin(a) * 85, k: this.rnd(1.1, 1.7) }); }
-    return indexWorld({ name, w, d, terrain: { w, d, h: this.h, cap, soil: soils }, boxes: this.boxes, ladders: this.ladders, water: this.waters, lamps: this.lamps, flags: this.flags, zone: this.hill, spawns: this.spawns, palette, backdrop: { trees, clouds } });
+    return indexWorld({ name, w, d, terrain: { w, d, h: this.h, cap, soil: soils }, boxes: this.boxes, ladders: this.ladders, water: this.waters, lamps: this.lamps, flags: this.flags, zone: this.hill, spawns: this.spawns, bases: this.bases, palette, backdrop: { trees, clouds } });
   }
   /** Rectangles of columns that share a key. */
   private merge(key: (c: number) => string | undefined, put: (x0: number, z0: number, x1: number, z1: number, k: string) => void) {

@@ -11,7 +11,7 @@ export const SETTINGS = {
   minutes: { label: 'Match length', value: 5, options: [[3, '3 min'], [5, '5 min'], [8, '8 min'], [10, '10 min']] },
   goal: { label: 'Score to win', value: 0, options: [[0, 'No limit'], [10, '10'], [25, '25'], [50, '50']] },
   hits: { label: 'Hits to splat', value: 1, options: [[1, '1'], [2, '2'], [3, '3']] },
-  respawn: { label: 'Respawn', value: 3, options: [[2, '2 sec'], [3, '3 sec'], [5, '5 sec']] },
+  respawn: { label: 'Respawn', value: 5, options: [[2, '2 sec'], [3, '3 sec'], [5, '5 sec']] },
   robots: { label: 'Robots', value: -1, options: [[-1, '3, only when alone'], [0, 'None'], [1, '1'], [2, '2'], [3, '3'], [5, '5'], [7, '7']] },
   skill: { label: 'Robots are', value: 1, options: [[0, 'Easy'], [1, 'Normal'], [2, 'Hard']] },
   friendly: { label: 'Friendly fire', value: 0, options: [[0, 'Off'], [1, 'On']] },
@@ -56,15 +56,13 @@ export const EDGE = 0.5;
 // The marker and its balls.
 export const HOPPER = 20, FIRE_TICKS = 10, RELOAD_TICKS = ticks(1.3);
 export const BALL_SPEED = 45, BALL_GRAVITY = 6, BALL_TICKS = ticks(2), BALL_R = 0.07, SPREAD = 0.008;
-/** What anyone carries. `zoom` is how many times nearer it brings things, and changes nothing but the view. */
+/** One of these is chosen for each life. `zoom` is how many times nearer it brings things, and changes nothing but the view. */
 export const GUNS = [
   { name: 'Marker', hopper: HOPPER, fire: FIRE_TICKS, reload: RELOAD_TICKS, speed: BALL_SPEED, gravity: BALL_GRAVITY, life: BALL_TICKS, spread: SPREAD, zoom: 1.4 },
   { name: 'Sniper', hopper: 5, fire: ticks(1.25), reload: ticks(1.6), speed: 110, gravity: 2, life: ticks(2.5), spread: 0, zoom: 4 },
 ] as const;
 export const MARKER = 0, SNIPER = 1;
 export type Gun = typeof MARKER | typeof SNIPER;
-/** How long changing guns takes. */
-export const SWAP_TICKS = ticks(0.4);
 
 // The hotbar, in the order of its number keys. The guns come first, so a Gun is an item too.
 export const GRENADE = 2, SENTRY = 3;

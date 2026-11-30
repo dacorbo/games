@@ -5,7 +5,7 @@ import type { Gun, Item } from './rules.ts';
 
 // ---- Browser to server
 
-/** USE throws or places what is in hand, once for each control that has it. ITEM is two bits that say what that is: not a press, so that a lost control can't lose a swap. */
+/** USE throws or places what is in hand, once for each control that has it. ITEM is two bits that say what that is: not a press, so that a lost control can't lose a choice. */
 export const JUMP = 1, CROUCH = 2, FIRE = 4, RELOAD = 8, ITEM = 48, USE = 64, BUTTONS = 127;
 export const holding = (item: Item) => item << 4;
 export const itemOf = (k: { b: number }) => (k.b & ITEM) >> 4 as Item;
@@ -158,4 +158,8 @@ export type Own = {
   shield?: number;
   /** Ticks until they come back, and who splatted them. Only while out. */
   back?: number; by?: number;
+  /** The gun they will come back with. Only while out. */
+  gun?: Gun;
+  /** They may still choose their gun, by holding the other. Left out while out, when they always may. */
+  pick?: 1;
 };

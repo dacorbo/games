@@ -14,8 +14,7 @@ export function redRockQuarry(): World {
   rocks(k);
   yard(k);
   // Red's side is the north, blue's the south.
-  for (const [x, z] of [[-30, -26], [-21.5, -25], [-14, -25], [-9, -25.5], [0, -26], [13.5, -26.5], [21, -26.5], [25.5, -19.5], [31.5, -16], [-31.5, -13]]) k.spawn(0, x, z);
-  for (const [x, z] of [[-29, 26], [-23.4, 26], [-14.5, 25.5], [-8, 26], [1, 26], [9, 26], [21, 25.5], [28.5, 24], [31.5, 18], [-15, 19.8]]) k.spawn(1, x, z);
+  k.base(0, -1, -24.6, 's'); k.base(1, 1, 24.6, 'n');
   return k.done();
 }
 
@@ -126,7 +125,7 @@ function yard(k: Kit) {
   k.house(15, 23.8, 7, 5.5, { c: C.wood, rc: C.blue, n: [door()], s: [win()], w: [door()], inner: false }); table(k, 16.6, 22.4); lockers(k, 17.7, 24.9, -1); k.crate(12.5, 25.6, 1, 0); k.deco(2.2, 0.04, 1.6, C.red, 14.8, 0.04, 23.8); k.lamp(15, 2.76, 23.8, 5);
   k.house(-13.5, 14, 7, 7, { c: C.wood, r: 'flat', e: [door()], w: [win()], stair: 'w', inner: false }); table(k, -12, 15.8); k.crate(-11, 12, 1, 0); k.lamp(-13, 2.5, 14, 5); k.rail('z', -15.22, 3, 14, 3); k.crate(-11.4, 16.2, 1.1, 3);
   for (const [x, z, w, d] of [[-13.6, -17.5, 7, 7], [15, 23.8, 7, 5.5]]) { k.deco(w - 0.8, 0.05, d - 0.8, C.cream, x, 2.96, z); k.off(0.5, 3, 0.5, IRON, x + 2, 3.2, z - 1.2); k.deco(0.8, 0.2, 0.8, C.ink, x + 2, 6.1, z - 1.2); }
-  k.pipe(24, 4.2, 9, 'x', C.steel, 0); k.pipe(2, 21.5, 9, 'x', C.steel, 0); k.pipe(-3, -22, 9, 'x', C.steel, 0); k.tower(29, -23, 4.5, C.blue, 'w');
+  k.pipe(24, 4.2, 9, 'x', C.steel, 0); k.tower(29, -23, 4.5, C.blue, 'w');
   k.cart(15, 0, 0); k.cart(-15.4, 0, 0); k.cart(27, 0, 0);
   // The crane.
   k.off(1.6, 0.5, 1.6, C.ink, 17, 0, -24); k.off(0.8, 9, 0.8, C.yellow, 17, 0.5, -24); k.off(13, 0.6, 0.6, C.yellow, 12, 9.5, -24); k.deco(1.2, 1, 1.2, IRON, 17.6, 9.3, -24); k.deco(0.1, 3, 0.1, C.ink, 7, 6.5, -24); k.off(1.6, 1.2, 1.6, K2, 7, 5.7, -24); k.deco(1.7, 0.16, 1.7, C.ink, 7, 6.4, -24);

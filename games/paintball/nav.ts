@@ -1,7 +1,7 @@
 // Works out where feet can get to, with the real limits of physics.ts. Robots find their way with it, and tests check the maps with it. It is slow work, so a match does it in slices.
 import * as G from './rules.ts';
 import * as K from './protocol.ts';
-import { type Ladder, overlaps, type World } from './world.ts';
+import { type Base, type Ladder, overlaps, type World } from './world.ts';
 import { type Body, fits } from './physics.ts';
 
 export type Move = 'walk' | 'jump' | 'drop' | 'ladder' | 'leap';
@@ -229,7 +229,7 @@ export const path = (n: Nav, from: number, to: number): Way[] | null => drain(pa
 /** Space for one search at a time, which is a lot to make for each. */
 export type Scratch = { g: Float64Array; came: Int32Array; f: Float64Array; done: Uint8Array };
 export const scratch = (n: Nav): Scratch => ({ g: new Float64Array(n.x.length), came: new Int32Array(n.x.length), f: new Float64Array(n.x.length), done: new Uint8Array(n.x.length) });
-export function* pathSteps(n: Nav, from: number, to: number, { g, came, f, done } = scratch(n)): Generator<void, Way[] | null> {
+export function* pathSteps(n: Nav, from: number, to: number, { g, came, f, done } = scratch(n), side = -1): Generator<void, Way[] | null> {
   if (from < 0 || to < 0) return null;
   g.fill(Infinity); came.fill(-1); f.fill(0); done.fill(0);
   const heap: number[] = [from];
@@ -240,6 +240,8 @@ export function* pathSteps(n: Nav, from: number, to: number, { g, came, f, done 
     if (heap.length) { heap[0] = last; for (let k = 0; ;) { let m = k; for (const c of [2 * k + 1, 2 * k + 2]) if (c < heap.length && f[heap[c]] < f[heap[m]]) m = c; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } }
     return top;
   };
+  // The other side's base, and as near as a body gets to it.
+  const shut = side < 0 ? [] : n.world.bases.filter(q => q.side !== side);
   let count = 0;
   g[from] = 0; f[from] = h(from);
   while (heap.length) {
@@ -251,6 +253,7 @@ export function* pathSteps(n: Nav, from: number, to: number, { g, came, f, done 
     for (let e = n.first[i]; e < n.first[i + 1]; e++) {
       const t = n.to[e], c = g[i] + n.cost[e];
       if (n.kind[e] === LEAP || done[t] || c >= g[t]) continue;
+      if (shut.some(q => inside(q, n, t, R))) continue;
       g[t] = c; came[t] = e; f[t] = c + h(t); push(t);
     }
   }
@@ -265,6 +268,8 @@ export function* pathSteps(n: Nav, from: number, to: number, { g, came, f, done 
   }
   return out.reverse();
 }
+
+const inside = (q: Base, n: Nav, i: number, by = 0) => n.x[i] > q.x0 - by && n.x[i] < q.x1 + by && n.z[i] > q.z0 - by && n.z[i] < q.z1 + by && n.y[i] > q.y0 - 0.5 && n.y[i] < q.y1;
 
 /** Walks a body somewhere by giving the controls for each tick, like a player would. Pass a yaw to look somewhere else on the way, and add FIRE and pitch as you please. */
 export class Walker {
@@ -330,7 +335,7 @@ function* guideSteps(w: World): Generator<void, Guide> {
   for (const s of w.spawns) starts.push(nodeAt(nav, s.x, s.y, s.z));
   const reach = yield* floodSteps(nav, starts), home = yield* floodSteps(nav, starts, true);
   const under: number[] = [], ground: number[] = [], up: number[] = [], good = new Uint8Array(nav.x.length);
-  for (let i = 0; i < nav.x.length; i++) if (reach[i] && home[i]) { good[i] = 1; if (!nav.off[i] && !nav.low[i]) (nav.y[i] < -1.3 ? under : nav.y[i] > 1.3 ? up : ground).push(i); }
+  for (let i = 0; i < nav.x.length; i++) if (reach[i] && home[i] && !w.bases.some(q => inside(q, nav, i, R))) { good[i] = 1; if (!nav.off[i] && !nav.low[i]) (nav.y[i] < -1.3 ? under : nav.y[i] > 1.3 ? up : ground).push(i); }
   return { nav, under, ground, up, good };
 }
 function* floodSteps(n: Nav, from: number[], back = false): Generator<void, Uint8Array> {

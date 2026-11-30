@@ -19,7 +19,7 @@ const far = (from: number, to: number) => { const p = N.path(nav, from, to); ass
 
 test('everything can be walked to and left again', () => assert.deepEqual(N.problems(N.check(w, { nav })), []));
 
-test('each side has at least eight spawns out in the open air, and none sees one of the other side', () => {
+test('each side has at least eight spawns on the ground, and none sees one of the other side', () => {
   for (const side of [0, 1]) assert.ok(w.spawns.filter(s => s.side === side).length >= 8);
   for (const s of w.spawns) { assert.ok(groundAt(w, s.x, s.z) === 0 && s.y === 0); assert.equal(w.spawns.filter(t => Math.hypot(t.x - s.x, t.z - s.z) < 2).length, 1); }
   for (const a of w.spawns) for (const b of w.spawns) if (a.side < b.side) for (const h of [0.5, G.EYE_LOW, G.EYE]) assert.ok(!sees(w, a.x, a.y + G.EYE, a.z, b.x, b.y + h, b.z), `${a.x}, ${a.z} sees ${b.x}, ${b.z}`);

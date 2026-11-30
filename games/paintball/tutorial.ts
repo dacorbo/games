@@ -75,7 +75,7 @@ const snipe = pic(4, 2, (k, t) => {
     g.fillStyle = '#0b0f18'; g.beginPath(); g.rect(0, 0, W, H); g.arc(W / 2, H / 2, H * 0.46, 0, 7, true); g.fill();
     k.line(W / 2 - H * 0.46, H / 2, W / 2 + H * 0.46, H / 2, '#0b0f18', 3); k.line(W / 2, H * 0.04, W / 2, H * 0.96, '#0b0f18', 3);
   } else cross(k);
-  k.key('2', 120, 420, t < 0.5); k.key('F', 120, 500, t > 0.9 && t < 1.2 || t > 3.2 && t < 3.5);
+  k.key('F', 120, 500, t > 0.9 && t < 1.2 || t > 3.2 && t < 3.5);
 });
 const throwing = pic(3.4, 2, (k, t) => {
   const gone = t > 0.9, u = Math.min(1, Math.max(0, t - 0.9) / 1.1), boom = t - 2;
@@ -168,7 +168,7 @@ export function tutorial(all: Settings): Tutorial {
       : { title: 'Everyone for themselves', text: 'You wear your own colour, and so does your paint.', picture: everyone },
     ...(s.robots ? [{ title: 'Practice', text: `Alone, you play against **${G.robotsFor(s, 1)}** ${['slow and clumsy', 'decent', 'sharp'][s.skill]} robot${G.robotsFor(s, 1) === 1 ? '' : 's'}. They see and hear only what you would. ${s.robots < 0 ? 'With two or more people they stay out of it.' : 'They play when there are more people too, and give up their places when there is no room.'}`, picture: everyone }] : [{ title: 'Practice', text: 'Alone and with no robots, the field is yours to look around and shoot at until time is up.', picture: walk }]),
     ...(hills ? [{ title: 'Hold the hill', text: `Stand inside the yellow outline by the flag. Each second ${side} hold it alone is a point. While anyone else is in it too, nobody scores. The marker on your screen shows the way and who has it.`, picture: hill(team) }] : []),
-    { title: 'Getting splatted', text: `${s.hits === 1 ? '**One hit** and you’re splatted' : `**${s.hits} hits** and you’re splatted`}. You’re back ${s.respawn} seconds later, somewhere out of sight, and nothing can hurt you for ${G.SHIELD} seconds or until you shoot.`, picture: out(s.respawn, s.hits) },
+    { title: 'Getting splatted', text: `${s.hits === 1 ? '**One hit** and you’re splatted' : `**${s.hits} hits** and you’re splatted`}. You’re back ${s.respawn} seconds later, after watching whoever got you, in ${team ? 'your base. Only your team can go in, and' : 'one of the two bases, where nobody can be hurt and'} no paint gets in or out. Once you leave, nothing can hurt you for ${G.SHIELD} seconds or until you shoot.`, picture: out(s.respawn, s.hits) },
   ];
   return {
     goal: hills ? `Hold the hill for as many seconds as you can. ${team ? 'Every second one team has it alone scores a point' : 'Every second you have it alone is a point'}. ${goal ? `First to **${goal}**, or the most` : 'The most'} after ${s.minutes} minutes wins.` : `Splat ${team ? 'the other team' : 'everyone'} with paintballs. ${goal ? `First to **${goal}** splats, or the most` : 'The most splats'} after ${s.minutes} minutes wins.`,
@@ -177,10 +177,11 @@ export function tutorial(all: Settings): Tutorial {
       { title: 'Playing', steps: [
         { title: 'Get about', text: 'Click the game and the mouse looks around. Walk with [W] [A] [S] [D]. Press [Esc] to get your mouse back and to change how fast you look.', picture: walk },
         { title: 'Splat someone', text: 'Hold the mouse button to fire. Paintballs take time to arrive and drop a little on the way, so aim ahead of someone running and a touch high far away.', picture: shoot },
+        { title: 'Choose a gun', text: 'Before a match, and each time you’re out, choose the **marker** or the **sniper** with [1] and [2]. You carry only that one. You can change your mind until you first leave your base or fire.', picture: snipe },
         { title: 'Watch your hopper', text: `It holds ${G.HOPPER}. You can see the paint left in it. Press [R] behind cover, since filling it takes over a second.`, picture: reload },
-        { title: 'Zoom in and snipe', text: `Hold the right mouse button or press [F] to zoom in. The marker zooms a little. Press [2] or [Q] for the **sniper**, which zooms in **${G.GUNS[G.SNIPER].zoom} times**. Its paint flies faster, farther and straighter, but it holds ${G.GUNS[G.SNIPER].hopper} and fires about once a second.`, picture: snipe },
+        { title: 'Zoom in and snipe', text: `Hold the right mouse button or press [F] to zoom in. The marker zooms a little. The **sniper** zooms in **${G.GUNS[G.SNIPER].zoom} times**. Its paint flies faster, farther and straighter, but it holds ${G.GUNS[G.SNIPER].hopper} and fires about once a second.`, picture: snipe },
         { title: 'Earn grenades', text: `Every **${G.GRENADE_STREAK}** splats without being splatted earn a grenade, and you can save them up. Press [3], then right-click or fire to throw one. It goes off after a moment and splats any enemy near it who isn’t behind something. You keep your grenades when you’re splatted, but your streak starts again.`, picture: throwing },
-        { title: 'Earn a sentry', text: `**${G.SENTRY_STREAK}** in a row earn a sentry. Press [4], look where it should guard, and right-click or fire to put it down. It shoots enemies up to ${G.SENTRY_RANGE} metres in front of it, but only turns 40 degrees. It stays until the match ends or you leave, and its splats add to your streak while you’re in play.`, picture: guard },
+        { title: 'Earn a sentry', text: `**${G.SENTRY_STREAK}** in a row earn a sentry. Press [4], look where it should guard, and right-click or fire to put it down, anywhere but in a base. It shoots enemies up to ${G.SENTRY_RANGE} metres in front of it, but only turns 40 degrees. It stays until the match ends or you leave, and its splats add to your streak while you’re in play.`, picture: guard },
         { title: 'Keep your head down', text: 'Crouch with [C] or [Shift] and most cover hides you. You move slower and make no footsteps.', picture: duck },
       ] },
       { title: 'The field', steps: [

@@ -16,7 +16,7 @@ export function oldTown(): World {
   houses(k);
   yards(k);
   // Red's side is the west and blue's the east, and each is the other turned half round.
-  for (const [x, z] of [[-30, -25], [-26, -16.5], [-31, -20.8], [-30.5, -6], [-24.4, 13.6], [-30.5, 14], [-25.5, 18.5], [-30.5, 25.5], [-20.5, 24], [-20, -24.5]]) { k.spawn(0, x, z); k.spawn(1, -x, -z); }
+  k.base(0, -23, -24.6, 's'); k.base(1, 23, 24.6, 'n');
   return k.done();
 }
 
@@ -158,11 +158,11 @@ function yards(k: Kit) {
   for (const s of [-1, 1]) {
     const at = (x: number, z: number): [number, number] => [x * s, z * s];
     for (const [x, z, n] of [[-10.6, 8.2, 1.4], [-13, -9, 1.3], [-25, 11.5, 1.4], [-26.3, 11.8, 1.1], [-12.5, -24, 1.4], [-4, 11.2, 1.2], [-9, -10.2, 1.1]]) k.crate(...at(x, z), n, 0);
-    k.cover(...at(-11.6, 4), 1, 3, s > 0 ? C.red : C.blue, 1.3, 0); k.cover(...at(-5, -10.6), 3, 0.8, s > 0 ? C.blue : C.red, 1.3, 0); k.cover(...at(-27, -22), 3, 0.8, s > 0 ? C.blue : C.red, 1.3, 0); k.cover(...at(-20, 9.2), 3, 0.7, C.yellow, 1.3, 0);
+    k.cover(...at(-11.6, 4), 1, 3, s > 0 ? C.red : C.blue, 1.3, 0); k.cover(...at(-5, -10.6), 3, 0.8, s > 0 ? C.blue : C.red, 1.3, 0); k.cover(...at(-29.8, -22.6), 3, 0.8, s > 0 ? C.blue : C.red, 1.3, 0); k.cover(...at(-20, 9.2), 3, 0.7, C.yellow, 1.3, 0);
     k.tree(...at(-29.5, -13), 1.2, 0); k.tree(...at(-29, 16.6), 1.2, 0); k.tree(...at(-12.6, 25), 1.2, 0); k.tree(...at(-23.5, 25.5), 1, 0); k.tree(...at(-15, -25.5), 0.9, 0);
     k.bush(...at(-28, 4), 1, 0); k.bush(...at(-24, 22.5), 1, 0); k.bush(...at(-24, -11), 1, 0); k.bush(...at(-10.6, -24.6), 1, 0); k.bush(...at(-29.8, -19.5), 1, 0);
     // Garden walls break up the long views along the fence.
-    hedge(k, ...at(-11, 25.4), 1, 4.4); hedge(k, ...at(-25, 4.4), 3, 0.9); k.off(0.5, 1.9, 4, C.stone, ...at3(s, -25.6, -20)); k.deco(0.7, 0.2, 4.2, C.cream, -25.6 * s, 1.9, -20 * s);
+    hedge(k, ...at(-11, 25.4), 1, 4.4); hedge(k, ...at(-25, 4.4), 3, 0.9); k.off(0.5, 1.9, 4, C.stone, ...at3(s, -25.6, -17.6)); k.deco(0.7, 0.2, 4.2, C.cream, -25.6 * s, 1.9, -17.6 * s);
     // Street lamps and benches.
     for (const [x, z] of [[-10.4, 1.8], [10.4, 10.4], [-21.5, 10.4]]) { k.off(0.22, 3.2, 0.22, C.ink, x * s, 0, z * s); k.deco(0.5, 0.4, 0.5, '#fff0b0', x * s, 3.2, z * s, { glow: true }); k.deco(0.62, 0.14, 0.62, C.ink, x * s, 3.6, z * s); }
     for (const [x, z] of [[-9.2, 10.6], [2.6, 8.4]]) { k.off(2, 0.5, 0.6, C.wood, x * s, 0, z * s); k.off(2, 0.6, 0.14, C.dark, x * s, 0.5, (z + 0.23) * s); }

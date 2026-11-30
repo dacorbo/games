@@ -2,14 +2,14 @@
 import * as G from './rules.ts';
 import * as K from './protocol.ts';
 import { TICK } from '../../shared/protocol.ts';
-import { groundAt, ladderAt, overlaps, segment, slide, wadeDepth, type World } from './world.ts';
+import { crosses, groundAt, ladderAt, overlaps, segment, slide, wadeDepth, type World } from './world.ts';
 
 /** x, y, z is the middle of the feet. Plain numbers, so JSON carries it exactly and `{ ...body }` copies it. */
-export type Body = { x: number; y: number; z: number; vx: number; vy: number; vz: number; crouch: boolean; ground: boolean; climb: boolean; wade: boolean };
-/** The gun in hand: ticks until it can fire again, and until its hopper is full. `spare` and `rest` are the other gun's ammo and cool. */
-export type Marker = { gun: G.Gun; ammo: number; cool: number; reload: number; spare: number; rest: number };
-export const newBody = (x: number, y: number, z: number): Body => ({ x, y, z, vx: 0, vy: 0, vz: 0, crouch: false, ground: false, climb: false, wade: false });
-export const newMarker = (gun: G.Gun = G.MARKER): Marker => ({ gun, ammo: G.GUNS[gun].hopper, cool: 0, reload: 0, spare: G.GUNS[1 - gun].hopper, rest: 0 });
+export type Body = { x: number; y: number; z: number; vx: number; vy: number; vz: number; crouch: boolean; ground: boolean; climb: boolean; wade: boolean; /** Whose bases they may go into, or -1 for any. */ side: number };
+/** The gun they came in with: ticks until it can fire again, and until its hopper is full. */
+export type Marker = { gun: G.Gun; ammo: number; cool: number; reload: number };
+export const newBody = (x: number, y: number, z: number, side = G.SOLO): Body => ({ x, y, z, vx: 0, vy: 0, vz: 0, crouch: false, ground: false, climb: false, wade: false, side });
+export const newMarker = (gun: G.Gun = G.MARKER): Marker => ({ gun, ammo: G.GUNS[gun].hopper, cool: 0, reload: 0 });
 /** Whether something is a gun, rather than thrown or placed. */
 export const isGun = (i: G.Item): i is G.Gun => i <= G.SNIPER;
 export const heightOf = (b: { crouch: boolean }) => (b.crouch ? G.LOW : G.TALL);
@@ -17,7 +17,21 @@ export const eyeOf = (b: { y: number; crouch: boolean }) => b.y + (b.crouch ? G.
 const R = G.HALF;
 export const fits = (w: World, x: number, y: number, z: number, h = G.TALL) => !overlaps(w, x - R, y, z - R, x + R, y + h, z + R);
 
-const move = (w: World, b: Body, axis: 0 | 1 | 2, d: number, h: number) => slide(w, axis, d, b.x - R, b.y, b.z - R, b.x + R, b.y + h, b.z + R);
+const move = (w: World, b: Body, axis: 0 | 1 | 2, d: number, h: number) => {
+  const got = slide(w, axis, d, b.x - R, b.y, b.z - R, b.x + R, b.y + h, b.z + R);
+  return axis === 1 || b.side < 0 ? got : kept(w, b, axis, got, h);
+};
+/** How far of that they get before the other side's base, which is solid to them. */
+function kept(w: World, b: Body, axis: 0 | 2, d: number, h: number) {
+  for (const q of w.bases) {
+    if (q.side === b.side || b.y >= q.y1 || b.y + h <= q.y0) continue;
+    const [at, lo, hi, off, l, r] = axis === 0 ? [b.x, q.x0, q.x1, b.z, q.z0, q.z1] : [b.z, q.z0, q.z1, b.x, q.x0, q.x1];
+    if (off + R <= l + 1e-6 || off - R >= r - 1e-6) continue;
+    if (d > 0) { const gap = lo - at - R; if (gap >= -1e-6 && gap < d) d = Math.max(0, gap); }
+    else if (d < 0) { const gap = hi - at + R; if (gap <= 1e-6 && gap > d) d = Math.min(0, gap); }
+  }
+  return d;
+}
 /** Slides along x or z, up a step if one is in the way. */
 function walk(w: World, b: Body, axis: 0 | 2, d: number, h: number, step: boolean) {
   const got = move(w, b, axis, d, h), key = axis === 0 ? 'x' : 'z', was = b[key];
@@ -94,6 +108,7 @@ export function unstick(w: World, b: Body): void {
   const h = heightOf(b);
   const at = (x: number, y: number, z: number) => {
     if (Math.abs(x) > w.w / 2 - G.EDGE || Math.abs(z) > w.d / 2 - G.EDGE || !fits(w, x, y, z, h)) return false;
+    if (b.side >= 0 && w.bases.some(q => q.side !== b.side && x + R > q.x0 && x - R < q.x1 && z + R > q.z0 && z - R < q.z1 && y < q.y1 && y + h > q.y0)) return false;
     b.x = x; b.y = y; b.z = z; b.vy = 0;
     return true;
   };
@@ -105,14 +120,7 @@ const WAYS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -
 /** Runs the marker for one tick. True if a ball leaves it now, and then `fire` makes the ball. Call after step(). */
 export function trigger(m: Marker, k: K.Control): boolean {
   if (m.cool > 0) m.cool--;
-  if (m.rest > 0) m.rest--;
   const item = K.itemOf(k);
-  if (isGun(item) && item !== m.gun) {
-    // Each gun keeps its own ammo and wait, so swapping is no way round either. A reload is given up.
-    m.gun = item; m.reload = 0;
-    [m.ammo, m.spare] = [m.spare, m.ammo];
-    [m.cool, m.rest] = [Math.max(m.rest, G.SWAP_TICKS), m.cool];
-  }
   const g = G.GUNS[m.gun];
   if (m.reload > 0 && --m.reload === 0) m.ammo = g.hopper;
   if (!m.reload && m.ammo < g.hopper && (m.ammo === 0 || k.b & K.RELOAD)) m.reload = g.reload;
@@ -138,18 +146,20 @@ export function shot(x: number, y: number, z: number, yaw0: number, pitch0: numb
 export type Target = { id: number; x: number; y: number; z: number; crouch: boolean };
 /** `on` is who it hit, or null for the world. `box` as in world.ts Hit. For a player the normal faces back along the flight. */
 export type Impact = { x: number; y: number; z: number; nx: number; ny: number; nz: number; on: number | null; box: number };
-/** Flies a ball one tick. 'gone' once its time is up. Pass only targets it may hit, so never whoever fired it. */
+/** Flies a ball one tick. 'gone' once its time is up or it meets the edge of a base. Pass only targets it may hit, so never whoever fired it. */
 export function stepBall(w: World, b: Ball, targets: Iterable<Target> = []): Impact | 'gone' | null {
   const ox = b.x, oy = b.y, oz = b.z;
   b.vy -= b.g * TICK;
   b.x += b.vx * TICK; b.y += b.vy * TICK; b.z += b.vz * TICK;
   const dx = b.x - ox, dy = b.y - oy, dz = b.z - oz, l = Math.sqrt(dx * dx + dy * dy + dz * dz), hit = segment(w, ox, oy, oz, b.x, b.y, b.z);
-  let best = hit ? hit.dist / l : 1, on: number | null = null;
+  const edge = crosses(w, ox, oy, oz, dx, dy, dz), wall = hit ? hit.dist / l : 1, popped = edge < wall || edge === 1 && !hit;
+  let best = popped ? edge : wall, on: number | null = null;
   for (const t of targets) {
     const f = meets(ox, oy, oz, dx, dy, dz, t);
-    if (f !== null && (f < best || on === null && !hit && f <= best)) { best = f; on = t.id; }
+    if (f !== null && (f < best || on === null && !hit && !popped && f <= best)) { best = f; on = t.id; }
   }
   if (on !== null) { b.x = ox + dx * best; b.y = oy + dy * best; b.z = oz + dz * best; return { x: b.x, y: b.y, z: b.z, nx: -dx / l, ny: -dy / l, nz: -dz / l, on, box: -1 }; }
+  if (popped) { b.x = ox + dx * edge; b.y = oy + dy * edge; b.z = oz + dz * edge; return 'gone'; }
   if (hit) { b.x = hit.x; b.y = hit.y; b.z = hit.z; return { x: hit.x, y: hit.y, z: hit.z, nx: hit.nx, ny: hit.ny, nz: hit.nz, on: null, box: hit.box }; }
   return --b.t <= 0 ? 'gone' : null;
 }

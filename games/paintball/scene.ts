@@ -1,6 +1,7 @@
 // Draws the field with three.js: one mesh for the map, one for everything that moves, one for paint.
 import { BufferAttribute, BufferGeometry, BoxGeometry, Color, DirectionalLight, DoubleSide, DynamicDrawUsage, Fog, HemisphereLight, InstancedBufferAttribute, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, PCFShadowMap, PerspectiveCamera, Scene, WebGLRenderer, type Material } from 'three';
 import { decoNear, rgb, lightAt, sunny, SUN, type Baked } from './bake.ts';
+import { TEAM_COLORS } from './rules.ts';
 import { squares } from './splat.ts';
 import { still } from '../../kit/canvas/motion.ts';
 import { Rig, type Frame } from './rig.ts';
@@ -202,6 +203,10 @@ export class Field {
     this.nearSun.color.set(p.sun); this.nearSky.color.set(p.hemiSky); this.nearSky.groundColor.set(p.hemiGround);
     const r = Math.max(w.w, w.d) / 2 + 12, c = this.sun.shadow.camera;
     c.left = c.bottom = -r; c.right = c.top = r; c.near = 1; c.far = 170; c.updateProjectionMatrix();
+    for (const q of w.bases) {
+      const m = new Mesh(new BoxGeometry(q.x1 - q.x0, q.y1 - q.y0 - 0.04, q.z1 - q.z0), new MeshBasicMaterial({ color: TEAM_COLORS[q.side], transparent: true, opacity: 0.2, side: DoubleSide, depthWrite: false }));
+      m.position.set((q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2, (q.z0 + q.z1) / 2); this.extras.push(m);
+    }
     if (w.water.length) { const m = new Mesh(pool(w), this.ripples); m.receiveShadow = true; this.extras.push(m); }
     const white = new MeshBasicMaterial({ color: '#fff', fog: false });
     for (const q of w.backdrop.clouds) for (const [cw, dx, dy] of [[13, 0, 0], [7, 1, 2.6]]) {

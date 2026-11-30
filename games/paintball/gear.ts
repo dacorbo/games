@@ -2,7 +2,7 @@
 import * as G from './rules.ts';
 import type * as K from './protocol.ts';
 import * as P from './physics.ts';
-import { cast, overlaps, sees, segment, type World } from './world.ts';
+import { baseAt, cast, crosses, overlaps, sees, segment, type World } from './world.ts';
 import { TICK } from '../../shared/protocol.ts';
 import { angle as spin, clamp } from '../../kit/math.ts';
 
@@ -20,7 +20,10 @@ export function toss(b: P.Body, k: K.Control, id: number, by: number): Nade {
 export function stepNade(w: World, n: Nade): boolean {
   n.vy -= G.NADE_GRAVITY * TICK;
   const x = n.x + n.vx * TICK, y = n.y + n.vy * TICK, z = n.z + n.vz * TICK, hit = segment(w, n.x, n.y, n.z, x, y, z);
-  if (!hit) { n.x = x; n.y = y; n.z = z; }
+  const edge = crosses(w, n.x, n.y, n.z, x - n.x, y - n.y, z - n.z);
+  // Off the edge of a base it just drops.
+  if (edge <= 1 && (!hit || edge * Math.hypot(x - n.x, y - n.y, z - n.z) < hit.dist)) { n.vx *= -0.3; n.vz *= -0.3; n.vy = Math.min(n.vy, 0); }
+  else if (!hit) { n.x = x; n.y = y; n.z = z; }
   else {
     // Just off what it hit, so that it starts the next tick outside.
     n.x = hit.x + hit.nx * 0.02; n.y = hit.y + hit.ny * 0.02; n.z = hit.z + hit.nz * 0.02;
@@ -50,6 +53,7 @@ export function placeFor(w: World, b: P.Body, yaw: number): { x: number; y: numb
   const x = b.x - Math.sin(yaw) * 1.2, z = b.z - Math.cos(yaw) * 1.2, eye = P.eyeOf(b);
   if (Math.abs(x) > w.w / 2 - G.EDGE || Math.abs(z) > w.d / 2 - G.EDGE || !sees(w, b.x, eye, b.z, x, eye, z)) return null;
   const floor = cast(w, x, eye, z, 0, -1, 0, eye - b.y + 1);
+  if (baseAt(w, x, b.y, z) || baseAt(w, b.x, b.y, b.z)) return null;
   if (!floor || Math.abs(floor.y - b.y) > 0.8) return null;
   const y = floor.y + 0.02;
   // Its feet may overhang a small step, but not be inside one.

@@ -6,14 +6,14 @@ import * as P from './physics.ts';
 import * as S from './sounds.ts';
 import { placeFor } from './gear.ts';
 import { bake, type Baked } from './bake.ts';
-import { Hud } from './hud.ts';
+import { Guns, Hud } from './hud.ts';
 import { FOV, Input, SENS, type Prefs } from './input.ts';
 import { colorOf, paintColor } from './look.ts';
 import { OUT_FOR, POSE, cloth, fighter, grenade, hands, sentry, type Hold, type Pose } from './models.ts';
 import { Predictor } from './predict.ts';
 import { Field } from './scene.ts';
 import { worldOf } from './maps/index.ts';
-import { cast, groundAt, sees, wadeDepth, type World } from './world.ts';
+import { baseAt, cast, groundAt, sees, wadeDepth, type World } from './world.ts';
 import { TICK } from '../../shared/protocol.ts';
 import { replay, replaying } from '../../shared/client/replay.ts';
 import { Timeline } from '../../shared/client/timeline.ts';
@@ -33,6 +33,10 @@ import { effect, type Kit } from '../../shared/client/audio.ts';
 const BEHIND = 0.1;
 /** Baked maps, kept for rematches. */
 const baked = new Map<number, Baked>();
+/** How long you see yourself fall before you watch whoever did it. */
+const FALL_FOR = 0.6;
+/** How long after being splatted a body is as it stays lying. */
+const LYING = OUT_FOR - 0.3;
 const CONTROLS = {
   keys: [['Move', 'W A S D'], ['Fire', 'Click'], ['Jump', 'Space'], ['Crouch', 'C or Shift'], ['Reload', 'R'], ['Zoom, throw, place', 'Right click or F'], ['Hotbar', '1 to 4, or Q'], ['Scores', 'Tab'], ['Menu', 'Esc']],
   pad: [['Fire', 'RT'], ['Jump', 'A'], ['Crouch', 'B'], ['Reload', 'X'], ['Zoom, throw, place', 'LT'], ['Next item', 'LB'], ['Scores', 'Y']],
@@ -54,7 +58,7 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
   const zones = { look: zone('look', 'Look around'), move: zone('move', 'Move'), fire: zone('fire', 'Fire', 'Fire'), jump: zone('jump', 'Jump', 'Jump'), duck: zone('duck', 'Crouch', 'Crouch'), reload: zone('reload', 'Reload', 'Reload'), zoom: zone('zoom', 'Zoom', 'Zoom'), swap: zone('swap', 'Next item', 'Swap') };
   const box = el('div', 'pb-box', canvas);
   ctx.stage.append(box);
-  const hud = new Hud(ctx.stage, signal, ctx.players, myId);
+  const hud = new Hud(ctx.stage, signal, ctx.players, myId, g => choose(g));
   const gear = button('pb-gear', () => input.openMenu(), drawn('', '<svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M3 5h18v3H3zm0 6h18v3H3zm0 6h18v3H3z"/></svg>'));
   gear.ariaLabel = 'Settings';
   if (!spectating) ctx.stage.append(...Object.values(zones), gear);
@@ -62,10 +66,11 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
   const play = () => { input.resume(); canvas.focus({ preventScroll: true }); };
   const slider = (name: string, at: number, [min, max]: [number, number], step: number, shown: string, set: (n: number) => void) =>
     h('label', null, name, h('input', { type: 'range', min, max, step, value: at, onInput: (e: InputEvent) => set(+(e.currentTarget as HTMLInputElement).value) }), h('output', null, shown));
-  type Menu = { device: Device; waiting: boolean; people: number; robots: number; prefs: Prefs };
-  const menu = mount<Menu>(ctx.stage, signal, ({ device: d, waiting, people, robots, prefs: p }) => [
+  type Menu = { device: Device; waiting: boolean; people: number; robots: number; prefs: Prefs; pick: G.Gun | null };
+  const menu = mount<Menu>(ctx.stage, signal, ({ device: d, waiting, people, robots, prefs: p, pick }) => [
     h('h2', null, 'Paintball'),
     people === 1 && h('p', { class: 'pb-practice' }, robots ? `Practice against ${robots === 1 ? 'a robot' : `${robots} robots`}. Anyone who joins can play too.` : 'Practice alone: look around and shoot anything.'),
+    pick !== null && h(Guns, { on: pick, choose: g => choose(g) }),
     h(Button, { cls: 'go', act: play, children: waiting ? 'One moment…' : forDevice({ keys: 'Click to play', pad: 'Press A to play', touch: 'Tap to play' }, d) }),
     slider('Look speed', p.sens, SENS, 0.05, p.sens.toFixed(2), sens => input.set({ sens })),
     slider('Field of view', p.fov, FOV, 1, String(p.fov), fov => input.set({ fov })),
@@ -76,10 +81,13 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
   const playing = () => !spectating && document.body.dataset.phase === 'match' && !!world;
   const input = new Input(canvas, zones, playing, () => cover(), signal);
   canvas.onclick = () => { if (playing() && !input.active) input.resume(); };
+  /** Whether there is a gun to choose. */
+  const pickable = () => !spectating && !!snap && snap.phase !== 'over' && (!!own.pick || own.back !== undefined);
+  const choose = (g: G.Gun) => { if (pickable()) { input.pick(g); cover(); } };
   let soundedSens = input.prefs.sens;
   function cover() {
     const on = playing() && !input.active, opened = on && menu.root.hidden, all = snap?.players ?? [], robots = all.filter(p => isRobot(p.id)).length;
-    menu.show(on ? { device: device(), waiting: input.waiting, people: all.length - robots, robots, prefs: input.prefs } : null);
+    menu.show(on ? { device: device(), waiting: input.waiting, people: all.length - robots, robots, prefs: input.prefs, pick: pickable() ? input.gun : null } : null);
     if (opened) { input.stand(); if (device() !== 'touch') menu.root.querySelector<HTMLElement>('.go')!.focus({ preventScroll: true }); }
     show(gear, !on && playing());
     if (soundedSens !== input.prefs.sens && !on) hud.say(`Look speed ${input.prefs.sens.toFixed(1)}`, performance.now() / 1000);
@@ -94,7 +102,9 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
   const climb = new Climb();
   let zoom = 0, eyeY = G.EYE, dip = 0, kick = 0, bob = 0, draw = 0, lagX = 0, lagY = 0, wasGround = true, fallV = 0, dry = 0, stepped = 0, boardOn = false;
   const cam = { x: 0, y: 12, z: 0, yaw: 0, pitch: -0.3 }, me = { x: 0, y: 0, z: 0 }, camLight = new Float32Array([0, 0, 0, 1]), v3 = { x: 0, y: 0, z: 0 };
-  let cameAt: K.Vec | null = null, camNext = 0, diedAt = 0, killer = 0;
+  let cameAt: K.Vec | null = null, camNext = 0, diedAt = 0, killer = 0, placed = false;
+  /** Who is watched while out: their id, or 0. `fallen` is where they lie, or were last seen, and stays even if they come back first. */
+  let chased = 0, fallen: { x: number; y: number; z: number; vy: number; floor: number; yaw: number; pitch: number; crouch: number; at: number; paint: string; c: string; team: number; body: boolean; from: number } | null = null;
   const clock = () => (snap ? snap.clock + performance.now() / 1000 - arrived : 0);
   const tickNow = () => (performance.now() / 1000 - offset) / TICK;
   const player = (id: number) => snap?.players.find(p => p.id === id);
@@ -165,9 +175,13 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
     for (const e of v.events) if (e.id > seen) { seen = e.id; event(e, v, now); }
     // Balls we fired but the server never did.
     for (const b of balls) if (!b.b && b.seq <= o.ack) b.spent = true;
+    if (o.me) { if (held !== null && held !== o.me.gun) { draw = 1; kick = 0; tell(S.swap); } held = o.me.gun; } else held = null;
+    input.choosing = pickable(); input.only = !o.me || v.phase === 'ready';
+    if (o.me && !o.pick) input.own(o.me.gun);
+    else if (first && o.gun !== undefined) input.own(o.gun);
     if (fresh && o.me) arrive(v, first);
-    if (!o.me && !dead && ahead.life < 0) { dead = true; diedAt = now; killer = o.by ?? 0; input.stand(); }
-    if (o.me) dead = false;
+    if (!o.me && !dead && ahead.life < 0) { dead = true; diedAt = now; killer = o.by ?? 0; chased = 0; fallen = null; input.stand(); input.pick(input.gun); }
+    if (o.me) { dead = false; chased = 0; fallen = null; }
     if (v.phase === 'ready' && Math.ceil(v.left) < beeped) { beeped = Math.ceil(v.left); tell(S.tick); }
     if (was?.phase === 'ready' && v.phase === 'play') tell(S.go);
     if (was?.phase === 'play' && v.phase === 'over') tell(S.over);
@@ -175,6 +189,7 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
     for (const id of bodies.keys()) if (!v.players.some(p => p.id === id)) bodies.delete(id);
     ctx.marks(new Map(v.players.map(p => [p.id, { out: !(p.f & K.ALIVE), note: String(p.score) }])));
   }
+  let held: G.Gun | null = null;
   let kit = { streak: 0, grenades: 0, sentries: 0 };
   function earned(o: K.Own, tells: boolean, now: number) {
     if (!o.kit) return;
@@ -190,7 +205,8 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
     // Our own controls have already turned the server's idea of us, so the spawn itself says which way to face.
     if (cameAt) { let d = Infinity; for (const q of world!.spawns) { const l = Math.hypot(q.x - cameAt[0], q.y - cameAt[1], q.z - cameAt[2]); if (l < d) { d = l; input.yaw = q.yaw; } } input.pitch = 0; cameAt = null; }
     else if (p) { input.yaw = p[3]; input.pitch = p[4]; }
-    if (first) input.pick(m.gun);
+    if (first) input.own(m.gun);
+    placed = true;
     zoom = 0; eyeY = m.crouch ? G.EYE_LOW : G.EYE; climb.reset(); dip = 0; draw = 1; kick = 0; wasGround = true; dead = false; input.stand();
     hud.wipe();
     if (!first) tell(S.back);
@@ -269,6 +285,7 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
     const hit = P.stepBall(world!, b.ball, b.mine ? targets() : []);
     if (!hit) return;
     b.spent = true;
+    if (hit === 'gone' && b.ball.t > 0) burst([b.ball.x, b.ball.y, b.ball.z], [0, 0, 0], b.c, 4);
     if (hit === 'gone' || hit.on !== null || !b.mine) return;
     const at = [hit.x, hit.y, hit.z] as const, n = [hit.nx, hit.ny, hit.nz] as const;
     field.splat(b.seq * 7 + 3, at, n, b.c);
@@ -302,7 +319,7 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
     for (const b of balls) fly(b);
     if (balls.some(b => b.b < 0 || b.spent && !b.b && b.seq <= own.ack)) balls = balls.filter(b => b.b >= 0 && !(b.spent && !b.b && b.seq <= own.ack));
     if (spectating) { if (k.dx) cycle(k.dx); if (k.go) { auto = true; watching = 0; } return; }
-    const c = K.tidy(k), m = ahead.me, y = m?.y ?? 0, vy = m?.vy ?? 0, could = !!m && m.reload > 0, was = m?.gun;
+    const c = K.tidy(k), m = ahead.me, y = m?.y ?? 0, vy = m?.vy ?? 0, could = !!m && m.reload > 0;
     const ball = ahead.tick(world, c, snap.phase === 'play', myId), i = ahead.take();
     if (i) ctx.send(i);
     if (!m || snap.phase !== 'play') return;
@@ -313,8 +330,7 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
       b.dx = q * 0.2 - s * 0.6; b.dz = -s * 0.2 - q * 0.6; b.dy = -0.2 + low * 0.5;
       kick = 1; sound(m.gun === G.SNIPER ? S.snipe : S.shot, cam.x, cam.y, cam.z, 0.8);
     }
-    if (m.gun !== was) { draw = 1; kick = 0; tell(S.swap); }
-    if ((!could || m.gun !== was) && m.reload > 0) tell(S.reload(0.9));
+    if (!could && m.reload > 0) tell(S.reload(0.9));
     if (c.b & K.FIRE && m.reload > 0 && !dry) { tell(S.empty); dry = 1; } else if (!(c.b & K.FIRE) || !m.reload) dry = 0;
     if (c.b & K.USE && input.item === G.SENTRY && !placeFor(world, m, c.yaw)) { hud.say('No room for it here', performance.now() / 1000); tell(S.empty); }
     // Steps are climbed smoothly.
@@ -397,13 +413,66 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
       const v = m.ground && snap!.phase === 'play' ? Math.hypot(m.vx, m.vz) : 0;
       bob += v * dt * 1.55;
       c.x = me.x; c.y = me.y + eyeY + climb.at(clamp(acc / TICK, 0, 1)) + dip; c.z = me.z; c.yaw = input.yaw; c.pitch = input.pitch;
-    } else if (!spectating && dead && bodies.get(myId)) {
+    } else if (!spectating && dead && chase(now, dt)) {
+      // Watching whoever did it.
+    } else if (!spectating && dead && placed && bodies.get(myId)) {
       // Drawn back from where you fell, free to look around.
       const b = bodies.get(myId)!, back = Math.min(2.6, (now - diedAt) * 6), up = 1.55, s = Math.sin(input.yaw), q = Math.cos(input.yaw);
       const h = cast(w, b.x, b.y + up, b.z, s, 0, q, back + 0.25), d = Math.max(0, (h ? h.dist : back + 0.25) - 0.25);
       c.x = b.x + s * d; c.y = b.y + up; c.z = b.z + q * d; c.yaw = input.yaw; c.pitch = input.pitch;
     } else watch(now, dt);
     field.cam.position.set(c.x, c.y, c.z); field.cam.rotation.set(c.pitch, c.yaw, 0);
+  }
+  /** Once you have fallen, behind whoever splatted you, or over where they fell. False if it isn't time yet, or there is nobody to watch. */
+  function chase(now: number, dt: number) {
+    if (placed && now - diedAt < FALL_FOR) return false;
+    const cut = !chased;
+    if (cut) {
+      const known = killer !== myId && player(killer) && bodies.get(killer);
+      chased = known && (known.life >= 0 || known.shown) ? killer : placed ? myId : 0;
+      if (!chased) return false;
+      hud.wipe();
+    }
+    const p = player(chased), d = bodies.get(chased);
+    if (!fallen && d && (!p || !(p.f & K.ALIVE) || d.out >= 0)) fall(d, p, cut);
+    if (fallen) { lie(fallen, dt, cut); return true; }
+    if (d) { last = d; follow(d, dt, cut); return true; }
+    if (last) { fall(last, undefined, cut); lie(fallen!, dt, cut); }
+    return true;
+  }
+  let last: Body | null = null;
+  function fall(d: Body, p: K.PlayerView | undefined, cut: boolean) {
+    const w = world!, floor = cast(w, d.x, d.y + 0.4, d.z, 0, -1, 0, 40);
+    // From the side it is already seen from, unless a wall is in the way there.
+    const yaw = cut ? d.yaw : cam.yaw;
+    let from = yaw, room = 0;
+    for (const turned of [0, 1, -1, 2, -2, 3, -3, 4]) {
+      const a = yaw + turned * Math.PI / 4, h = cast(w, d.x, d.y + 0.4, d.z, Math.sin(a) * 0.8, 0.6, Math.cos(a) * 0.8, 3.4), far = h ? h.dist : 3.4;
+      if (far > room + 0.2) { from = a; room = far; }
+      if (room > 2.6) break;
+    }
+    // Someone who left, rather than being splatted, leaves nothing behind.
+    const body = !!p && (d.out >= 0 || !(p.f & K.AWAY));
+    fallen = { x: d.x, y: d.y, z: d.z, vy: 0, floor: floor ? d.y + 0.4 - floor.dist : d.y, yaw: d.yaw, pitch: d.pitch, crouch: d.crouch, at: d.out >= 0 ? d.out : LYING, paint: d.paint, c: colorOf(p), team: p?.team ?? G.SOLO, body, from };
+  }
+  function lie(d: NonNullable<typeof fallen>, dt: number, cut: boolean) {
+    // Nobody is left hanging in the air or on a ladder.
+    d.at = Math.min(LYING, d.at + dt);
+    if (d.y > d.floor) { d.vy += G.GRAVITY * dt; d.y = Math.max(d.floor, d.y - d.vy * dt); } else d.y = d.floor;
+    const c = cam, s = Math.sin(d.from) * 0.8, q = Math.cos(d.from) * 0.8, h = cast(world!, d.x, d.y + 0.4, d.z, s, 0.6, q, 3.4), l = Math.max(0.3, (h ? h.dist : 3.4) - 0.3);
+    const k = cut || still() ? 1 : Math.min(1, dt * 5);
+    c.x += (d.x + s * l - c.x) * k; c.y += (d.y + 0.4 + 0.6 * l - c.y) * k; c.z += (d.z + q * l - c.z) * k;
+    c.yaw += turn(d.from - c.yaw) * k; c.pitch += (-Math.atan2(0.6, 0.8) - c.pitch) * k;
+  }
+  /** Over someone's shoulder. */
+  function follow(b: Body, dt: number, cut = false) {
+    const w = world!, c = cam;
+    const s = Math.sin(b.yaw), q = Math.cos(b.yaw), up = b.crouch > 0.5 ? 1.5 : 2, cp = Math.cos(b.pitch * 0.5), dx = s * cp * 0.97 + q * 0.2, dy = 0.14 - Math.sin(b.pitch * 0.5), dz = q * cp * 0.97 - s * 0.2, l = Math.hypot(dx, dy, dz);
+    const h = cast(w, b.x, b.y + up, b.z, dx / l, dy / l, dz / l, 3.7), d = Math.max(0.3, (h ? h.dist : 3.7) - 0.3);
+    spot.x = b.x + dx / l * d; spot.y = b.y + up + dy / l * d; spot.z = b.z + dz / l * d;
+    const far = cut || Math.hypot(spot.x - c.x, spot.z - c.z) > 8, k = far ? 1 : Math.min(1, dt * 14);
+    c.x += (spot.x - c.x) * k; c.y += (spot.y - c.y) * k; c.z += (spot.z - c.z) * k;
+    c.yaw += turn(b.yaw - c.yaw) * (far ? 1 : Math.min(1, dt * 9)); c.pitch += (b.pitch * 0.7 - 0.04 - c.pitch) * (far ? 1 : Math.min(1, dt * 9));
   }
   /** Over the whole field, or behind one player. Left alone, it goes where things are happening. */
   function watch(now: number, dt: number) {
@@ -415,14 +484,8 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
     }
     if (auto && watching && now - focusAt < 0.4 && now > hopAt - 8 && up.some(p => p.id === watched)) { watching = watched; hopAt = now + 9; }
     const b = watching ? bodies.get(watching) : undefined;
-    if (b && (b.shown || b.out >= 0)) {
-      const s = Math.sin(b.yaw), q = Math.cos(b.yaw), up = b.crouch > 0.5 ? 1.5 : 2, cp = Math.cos(b.pitch * 0.5), dx = s * cp * 0.97 + q * 0.2, dy = 0.14 - Math.sin(b.pitch * 0.5), dz = q * cp * 0.97 - s * 0.2, l = Math.hypot(dx, dy, dz);
-      const h = cast(w, b.x, b.y + up, b.z, dx / l, dy / l, dz / l, 3.7), d = Math.max(0.3, (h ? h.dist : 3.7) - 0.3);
-      spot.x = b.x + dx / l * d; spot.y = b.y + up + dy / l * d; spot.z = b.z + dz / l * d;
-      const far = Math.hypot(spot.x - c.x, spot.z - c.z) > 8, k = far ? 1 : Math.min(1, dt * 14);
-      c.x += (spot.x - c.x) * k; c.y += (spot.y - c.y) * k; c.z += (spot.z - c.z) * k;
-      c.yaw += turn(b.yaw - c.yaw) * (far ? 1 : Math.min(1, dt * 9)); c.pitch += (b.pitch * 0.7 - 0.04 - c.pitch) * (far ? 1 : Math.min(1, dt * 9));
-    } else {
+    if (b && (b.shown || b.out >= 0)) follow(b, dt);
+    else {
       spin += dt * (still() ? 0 : 0.05);
       const r = Math.max(w.w, w.d) * 0.88, k = Math.max(1, (w.w / w.d) / (field.cam.aspect || 1.6));
       c.x = Math.sin(spin) * r * k; c.z = Math.cos(spin) * r * k; c.y = r * 0.82 * k; c.yaw = spin; c.pitch = -Math.atan2(c.y - 1, r * k);
@@ -435,7 +498,7 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
     let turnLight = 0;
     for (const p of snap!.players) {
       const d = body(p.id);
-      if (!d.shown && d.out < 0) continue;
+      if (!d.shown && d.out < 0 || fallen && p.id === chased && d.out >= 0) continue;
       if (now > d.next && turnLight < 3) { d.next = now + 0.12; turnLight++; field.light(d.x, d.y + 1, d.z, scratch); for (let i = 0; i < 4; i++) d.light[i] += (scratch[i] - d.light[i]) * 0.6; }
       t.light = d.light;
       const f = d.out >= 0 ? 0 : d.f;
@@ -445,6 +508,12 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
       fighter(r.reset().move(d.x, d.y, d.z).ry(d.yaw), pose);
       const g = cast(w, d.x, d.y + 0.4, d.z, 0, -1, 0, 3.4);
       if (g && d.out < 0) { const s = 1 - (g.dist - 0.4) / 3.4; field.shades.rig.reset().move(d.x, g.y + 0.012, d.z).ry(d.yaw).box(0.82 * s, 0.004, 0.62 * s, '#000'); }
+    }
+    if (fallen?.body) {
+      const d = fallen;
+      field.light(d.x, d.y + 1, d.z, scratch); t.light = scratch;
+      pose.c = d.c; pose.team = d.team; pose.stride = 0; pose.pace = 0; pose.crouch = d.crouch; pose.pitch = d.pitch; pose.climb = pose.air = false; pose.reload = -1; pose.kick = 0; pose.out = d.at; pose.paint = d.paint; pose.gun = G.MARKER;
+      fighter(r.reset().move(d.x, d.y, d.z).ry(d.yaw), pose);
     }
     const k = clamp(acc / TICK, 0, 1);
     t.light = AIR;
@@ -535,7 +604,7 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
     input.drag = 1;
     for (const p of snap!.players) {
       const d = bodies.get(p.id);
-      if (!d?.shown || d.out >= 0 || p.id === myId || spectating && p.id === watching && watching) continue;
+      if (!d?.shown || d.out >= 0 || p.id === myId || p.id === chased && !fallen || spectating && p.id === watching && watching) continue;
       const on = project(d.x, d.y + (d.crouch > 0.5 ? 1.45 : 2.02), d.z, w, h, v3), dist = v3.z;
       if (!on || v3.x < -60 || v3.x > w + 60 || v3.y < -20 || v3.y > h + 20) continue;
       const mate = spectating || !!mine && mine.team >= 0 && mine.team === p.team;
@@ -558,7 +627,7 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
       const c = hl.state === 'contested' ? '#ffcf3f' : hl.by === null ? '#f4ecd6' : teams() ? G.TEAM_COLORS[hl.by] : colorOf(player(hl.by));
       hud.hill(true, cx, cy, cx !== x || cy !== y, c, `${Math.round(Math.hypot(z.x - cam.x, z.y + 1 - cam.y, z.z - cam.z))} m`);
     } else hud.hill(false, 0, 0, false, '', '');
-    hud.update({ v: snap!, own, now, myId, spectating, gun: m?.gun ?? G.MARKER, item: input.item, scoped: alive && scoped(), ammo: m?.ammo ?? 0, reload: m?.reload ?? 0, alive, watching, auto, scores: input.scores || boardOn, settings });
+    hud.update({ v: snap!, own, now, myId, spectating, gun: m?.gun ?? G.MARKER, item: input.item, scoped: alive && scoped(), ammo: m?.ammo ?? 0, reload: m?.reload ?? 0, alive, watching, auto, scores: input.scores || boardOn, cam: !!chased, safe: !!m && !!baseAt(world!, m.x, m.y, m.z), pick: pickable() && !input.menu ? input.gun : null, settings });
     if (spectating) ctx.hint(`${watching ? `Watching ${hud.name(watching)}` : 'The whole field'}. ${forDevice({
       keys: `Left and right change who you watch${auto ? '' : ', Space lets it choose'}. B shows the scores.`,
       pad: `Left and right change who you watch${auto ? '' : ', A lets it choose'}. Y shows the scores.`,

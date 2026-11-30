@@ -1,4 +1,4 @@
-import { C, Kit, RISE, RUN, cut, door, win, yawTo, type Axis, type Opening, type Rect, type Side } from '../kit.ts';
+import { C, Kit, RISE, RUN, cut, door, win, type Axis, type Opening, type Rect, type Side } from '../kit.ts';
 
 const STONE = C.stone2, MORTAR = '#c7c0b0', CELLAR = '#8f8c88';
 /** Walls, ramparts and roof of the fort, from its middle. */
@@ -57,15 +57,15 @@ export function fortPaintball() {
     table(k, s * -14.4, s * 24);
     crate(-10.6, 25.4, 1);
     const wall = (ax: Axis, x: number, z: number, l: number, h: number) => k.wall(ax, s * x, s * z, l, h, h > 2 ? [[0, 1.7, 0, h]] : [], STONE);
-    wall('x', 26, -8, 6, 2.2); wall('z', 29, -11, 5.6, 1.4); wall('z', 23, -11, 6, 2.2);
+    wall('z', 29.6, -11, 5.6, 1.4);
     wall('x', 7, 19.6, 5, 1.5); wall('x', -5, 22, 6, 2); wall('x', -20.5, 20, 6, 2.6); wall('z', 21.5, 24.8, 8, 2.4);
     k.pipe(s * 8.5, s * 25.6, 9, 'x'); k.pipe(s * 30.6, s * -2.6, 8, 'z');
     k.tower(s * 28.5, s * -24, 4, own, side('s'));
-    crate(2.8, 19.6); crate(-3.4, 18.6, 1.4); crate(22.6, -2.6, 1.4); crate(23, 9, 1.3); crate(23.8, -15.6); crate(16, 21.6, 1.4); crate(17.2, 22.4, 1.1); crate(30, 12.6, 1.1); crate(28, -10.3, 1.1);
+    crate(2.8, 19.6); crate(-3.4, 18.6, 1.4); crate(23, 9, 1.3); crate(23.8, -15.6); crate(16, 21.6, 1.4); crate(17.2, 22.4, 1.1); crate(30, 12.6, 1.1);
     k.cover(s * 21.8, s * 7.6, 0.8, 3, own); k.cover(s * 13, s * 18.6, 3, 0.8, other); k.cover(s * 0.4, s * 26, 3, 0.8, own); k.cover(s * 23.4, s * -20.4, 3, 0.8, other);
     for (const [a, b] of [[30.4, 7.6], [20.6, -24], [-19.6, 26], [31, 26.4], [17.8, 26.6], [31.4, -16.6]]) k.tree(s * a, s * b, 1.2);
     for (const [a, b] of [[4, 22.6], [29.6, -19.4], [-8, 18.4], [23.6, -13.9], [22.3, 13.4]]) k.bush(s * a, s * b);
-    for (const [a, b] of [[31.5, 5.8], [28, -0.6], [27.2, 10.6], [25.5, -13], [31, -13.6], [26, -5.4], [31.6, -19.6], [31.5, 14.6]]) k.spawn(s > 0 ? 1 : 0, s * a, s * b, yawTo(a * s, b * s, 0, b * s * 0.5));
+    k.base(s > 0 ? 1 : 0, s * 25, s * -7, side('w'));
   }
   return k.done();
 }
