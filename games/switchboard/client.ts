@@ -27,6 +27,12 @@ function open(ctx: GameContext): GameScreen {
   const say = el('p', 'sw-say'); say.setAttribute('role', 'status');
   root.append(water, el('header', 'sw-top', el('div', 'sw-stage', stage, what), meter), rack,
     el('div', 'sw-desk', col('sw-calls', 'Your headset', idle, calls, scraps), col('sw-board', 'Your houses', houses), col('sw-book', 'Your notebook', notes)), say, cables, report);
+  // Spectators get the state of the exchange: what anyone was told is in somebody's notebook, and stays there.
+  const tallies = (['Callers waiting', 'Put through', 'Hung up', 'Wrong numbers'] as const).map(t => ({ t, n: el('b', '', '0') }));
+  if (ctx.spectating) {
+    const floor = el('div', 'sw-floor', el('div', 'sw-tallies', ...tallies.map(({ t, n }) => el('div', '', n, el('span', '', t)))), el('p', '', 'Only the operators can hear the callers and read the notebooks. Listen in.'));
+    root.querySelector('.sw-desk')!.replaceWith(floor); root.classList.add('sw-watch');
+  }
   ctx.stage.append(root);
 
   let snap: G.View | null = null, own: G.Own | null = null, picked: End | null = null, cordCount = -1, notesKey: string | null = null, seen: Set<string> | null = null, sayUntil = 0;
@@ -37,7 +43,7 @@ function open(ctx: GameContext): GameScreen {
 
   function choose(e: End) { picked = same(picked, e) ? null : e; mark(); }
   function plug(cord: number) {
-    if (!snap || snap.phase !== 'play') return;
+    if (!snap || snap.phase !== 'play' || ctx.spectating) return;
     if (!picked) return tell('Pick a caller or one of your houses first, then a cord.');
     const s = snap.cords[cord];
     if (s === 'dead') return tell(`${G.CORDS[cord]} is underwater.`);
@@ -48,7 +54,7 @@ function open(ctx: GameContext): GameScreen {
   function mark() {
     for (const kind of ['call', 'house'] as const) for (const r of rows[kind].values()) { const on = same(picked, r.end); r.box.classList.toggle('picked', on); r.main.setAttribute('aria-pressed', String(on)); }
     rack.classList.toggle('ready', !!picked);
-    ctx.hint(snap?.phase !== 'play' ? '' : picked ? 'Now pick a cord, or press its letter. Esc cancels.' : 'Pick a caller or a house, then a cord. The caller and the house must be on the same one.');
+    ctx.hint(snap?.phase !== 'play' || ctx.spectating ? '' : picked ? 'Now pick a cord, or press its letter. Esc cancels.' : 'Pick a caller or a house, then a cord. The caller and the house must be on the same one.');
   }
   addEventListener('keydown', e => {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -111,7 +117,7 @@ function open(ctx: GameContext): GameScreen {
       cordBtns = list.map((_, i) => {
         const state = el('small', ''), b = btn('sw-cord', el('i', '', G.CORDS[i][0]), el('span', '', el('b', '', G.CORDS[i]), state));
         b.style.setProperty('--cord', TINT[i]);
-        b.onclick = () => plug(i);
+        b.onclick = () => plug(i); b.disabled = ctx.spectating;
         return { b, state };
       });
       rack.replaceChildren(...cordBtns.map(c => c.b));
@@ -141,11 +147,12 @@ function open(ctx: GameContext): GameScreen {
     snap = v; own = mine;
     const left = Math.max(0, Math.ceil(v.left));
     ctx.clock(v.phase === 'intro' ? `Lines open in ${left}` : v.phase === 'play' ? `${G.hour(v.done)} (${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} to dawn)` : '');
-    text(stage, v.phase === 'intro' ? 'Read your notebook' : G.STAGES[v.stage][0]);
-    text(what, v.phase === 'intro' ? 'Nobody else can see it' : G.stageText(settings, v.stage));
+    text(stage, v.phase === 'intro' ? ctx.spectating ? 'The operators are reading their notebooks' : 'Read your notebook' : G.STAGES[v.stage][0]);
+    text(what, v.phase === 'intro' ? ctx.spectating ? 'Each has a different one' : 'Nobody else can see it' : G.stageText(settings, v.stage));
     text(level, `${Math.round(v.water)}%`); gauge.style.scale = `${v.water / G.FULL} 1`; meter.classList.toggle('high', v.water >= 65);
     water.style.height = `${v.water}%`;
     cords(v.cords);
+    [v.waiting, v.through, v.lost, v.wrong].forEach((n, i) => text(tallies[i].n, String(n)));
     sync('call', mine.calls.map(c => ({ id: c.id, cord: c.cord, label: G.CALLERS[c.caller], sub: `“${G.words(c)}”`, frac: c.left / c.full,
       secs: c.cord !== null ? (v.cords[c.cord] === 'ringing' ? 'Ringing…' : `On ${G.CORDS[c.cord]}. ${Math.ceil(c.left)}s`) : `${Math.ceil(c.left)}s` })), calls);
     sync('house', [...mine.houses].sort((a, b) => a.house - b.house).map(h => ({ id: h.house, cord: h.cord, label: G.HOUSES[h.house], sub: '', secs: '', frac: 1 })), houses);

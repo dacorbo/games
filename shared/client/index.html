@@ -3,8 +3,8 @@
 <title>Game Night</title><link rel="icon" href="data:,"><link rel="stylesheet" href="main.css"></head>
 <body data-screen="join">
 <header id="bar">
-  <b id="mark">Game Night</b><div id="clock" aria-label="Time left"></div>
-  <div id="tools"><button id="handover" hidden>Change host</button><button id="endmatch" hidden>End match</button><button id="music" title="Turn music on or off (M)"></button><button id="effects" title="Turn sound effects on or off (N)"></button><button id="share" title="Copy invite link">Code <b id="code"></b></button><button id="leave">Leave room</button></div>
+  <div id="title"><b id="mark">Game Night</b><span id="badge" hidden>Spectating</span></div><div id="clock" aria-label="Time left"></div>
+  <div id="tools"><button id="handover" hidden>Change host</button><button id="endmatch" hidden>End match</button><button id="full" hidden>Full screen</button><button id="music" title="Turn music on or off (M)"></button><button id="effects" title="Turn sound effects on or off (N)"></button><button id="share" title="Copy invite link">Code <b id="code"></b></button><button id="leave">Leave room</button></div>
 </header>
 
 <section id="join">
@@ -18,19 +18,20 @@
     </svg>
   </div>
   <form id="form">
-    <label for="name">Your name</label><input id="name" maxlength="14" required autocomplete="off" autofocus>
+    <fieldset id="mode"><legend>What would you like to do?</legend><label><input type="radio" name="mode" value="play" checked>Play</label><label><input type="radio" name="mode" value="watch">Spectate</label></fieldset>
+    <div id="who"><label for="name">Your name</label><input id="name" maxlength="14" required autocomplete="off" autofocus></div>
     <label for="room">Room code</label>
     <div class="tiles" id="tiles"><i></i><i></i><i></i><input id="room" maxlength="3" autocomplete="off" spellcheck="false" autocapitalize="characters" aria-describedby="codehelp"></div>
     <p id="codehelp">Type a friend’s code to join them, or make up your own to start a new room.</p>
     <p id="error" role="alert"></p>
-    <button class="go">Join room</button>
+    <button class="go" id="enter">Join room</button>
     <button type="button" class="go" id="create">Create room</button>
   </form>
 </section>
 
 <section id="lobby">
   <div id="party">
-    <div id="invite"><p>Room code</p><div class="tiles" id="bigcode"></div><button id="copy">Copy invite link</button></div>
+    <div id="invite"><p>Room code<span id="crowd"></span></p><div class="tiles" id="bigcode"></div><button id="copy">Copy invite link</button><button id="copywatch">Copy spectator link</button></div>
     <ul id="seats" aria-label="Players"></ul>
   </div>
   <p id="notice" role="status"></p>
@@ -47,7 +48,7 @@
   <div id="stagewrap"><div id="stage"></div><div id="banner" role="status"></div>
     <section id="end"><h2 id="champ"></h2><div id="endbtns"><button id="rematch" class="go">Rematch</button><button id="again">Change settings</button><button id="other">Choose another game</button></div><p id="endwait">Waiting for the host to choose what’s next</p></section>
   </div>
-  <aside><ol id="roster"></ol><div id="feed" aria-live="polite"></div></aside>
+  <aside><ol id="roster"></ol><p id="gamecrowd"></p><div id="feed" aria-live="polite"></div></aside>
   <p id="hint"></p>
 </main>
 <dialog id="heirs" aria-labelledby="heirshead"><h2 id="heirshead">Who should be host?</h2><p>They’ll choose games and settings, and start and end matches.</p><ul id="heirlist"></ul><button id="keephost">Cancel</button></dialog>

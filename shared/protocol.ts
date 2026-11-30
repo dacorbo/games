@@ -3,6 +3,9 @@ import type { Cue } from './music.ts';
 
 export const TICK = 1 / 60;
 export const MAX_PLAYERS = 8;
+export const MAX_SPECTATORS = 20;
+/** Stands in for a player's id on a spectator's screen. Never anyone's id, bots included. */
+export const SPECTATOR = -1000;
 export const CODE = /^[A-Z0-9]{3}$/;
 export const COLORS = ['#e2402b', '#3fa7e0', '#f2c230', '#b06be0', '#ff8ab5', '#8ed04b', '#f5f1e6', '#f08a24'];
 
@@ -27,16 +30,18 @@ export type Person = { id: number; name: string; color: number; connected: boole
 /** Sent whenever anything in it changes. `matches` counts those started. */
 export type RoomView = {
   phase: Phase; game: string; settings: Settings; host: number; players: Person[];
-  matches: number; result: string | null; music: Cue[]; clock: number;
+  spectators: number; matches: number; result: string | null; music: Cue[]; clock: number;
 };
 export type ServerMsg =
   | { t: 'room'; room: RoomView }
   | { t: 'view'; view: unknown; own: unknown } // 30 times a second while a match is on; only its game knows what is inside
   | { t: 'sync'; at: number; clock: number }
   | { t: 'joined'; id: number; code: string; token: string; created: boolean }
+  | { t: 'watching'; code: string }
   | { t: 'error'; text: string };
 export type ClientMsg =
   | { t: 'join'; name: string; code: string; token: string; back?: boolean } // no code makes one up; `back` never starts a new room
+  | { t: 'watch'; code: string; back?: boolean } // spectate a room that is already open
   | { t: 'pick'; game: string; settings?: Settings } // host: choose a game, or '' to go back to choosing
   | { t: 'set'; key: string; value: number } // host
   | { t: 'reset' } // host: default settings

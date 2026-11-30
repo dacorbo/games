@@ -259,6 +259,7 @@ export class SwitchboardMatch implements Match {
     const view: G.View = {
       clock: this.ctx.music.now(), phase: this.phase, left: this.phase === 'play' ? this.settings.length - this.time : this.left, done: this.done, stage: this.stage,
       water: this.water, waiting: this.calls.length, cords: this.cords.map((_, i) => this.cordView(i)), events: this.events, through: this.through,
+      lost: this.tally.reduce((a, t) => a + t[1], 0), wrong: this.tally.reduce((a, t) => a + t[2], 0),
       report: this.phase === 'over' ? { won: this.won, hour: G.hour(this.done), stages: this.tally, streak: this.best, fastest: this.fastest } : null,
     };
     this.events = [];

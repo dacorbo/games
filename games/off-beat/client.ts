@@ -57,7 +57,7 @@ function open(ctx: GameContext): GameScreen {
   const pan = (x: number) => (x / Math.max(1, floor.w - 1)) * 2 - 1;
 
   addEventListener('keydown', e => {
-    if (e.ctrlKey || e.metaKey || e.altKey || (e.target instanceof Element && e.target.closest('button,input,select'))) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || (e.target instanceof Element && e.target.closest('button,input,select')) || ctx.spectating) return;
     const k = KEYS[e.code], now = performance.now() / 1000;
     if (e.code === 'BracketLeft' || e.code === 'BracketRight') { setShift(shift + (e.code === 'BracketLeft' ? -0.01 : 0.01)); errors = []; say(`Beat ${ms(shift)}`, CREAM); return; }
     if (!k) return;
@@ -184,7 +184,7 @@ function open(ctx: GameContext): GameScreen {
   /** Once a beat's window shuts unused, say so, and the server needn't wait. */
   function tick() {
     const at = heard();
-    if (at === null || !snap || snap.phase !== 'play') return;
+    if (at === null || !snap || snap.phase !== 'play' || ctx.spectating) return;
     // Even while knocked out, so the server waits for them as soon as they are back.
     if (performance.now() - sent > 500) { sent = performance.now(); ctx.send(null); }
     if (me()?.life !== 'in') return;

@@ -1,12 +1,14 @@
-import { MAX_PLAYERS, TICK, allowed, cleanSettings, defaultsOf, type Person, type Phase, type ServerMsg, type Settings } from '../protocol.ts';
+import { MAX_PLAYERS, MAX_SPECTATORS, SPECTATOR, TICK, allowed, cleanSettings, defaultsOf, type Person, type Phase, type ServerMsg, type Settings } from '../protocol.ts';
 import type { Match, ServerGame } from './match.ts';
 import { Music, clock } from './music.ts';
 
 export type Player = Person & { token: string; send: ((s: string) => void) | null; gone: number };
+export type Spectator = { send: (s: string) => void; close: () => void };
 
 /** A group of players under one code. It outlives the matches they play. */
 export class Room {
   players: Player[] = [];
+  readonly spectators = new Set<Spectator>();
   phase: Phase = 'pick';
   game: ServerGame | null = null;
   match: Match | null = null;
@@ -42,6 +44,16 @@ export class Room {
     this.match?.leave(p.id);
     this.dirty = true;
   }
+
+  /** Spectators only look on: they take no seat, can't play or host, and don't keep the room open. */
+  watch(s: Spectator): string | null {
+    if (this.spectators.size >= MAX_SPECTATORS) return 'That room has too many spectators.';
+    this.spectators.add(s);
+    this.match?.watch?.();
+    this.dirty = true;
+    return null;
+  }
+  unwatch(s: Spectator) { if (this.spectators.delete(s)) this.dirty = true; }
 
   /** `picks` are the host's remembered settings, used the first time this room opens the game. */
   pick(p: Player, id: unknown, picks?: unknown) {
@@ -117,16 +129,20 @@ export class Room {
     if (this.dirty || this.music.dirty) {
       const msg = JSON.stringify({
         t: 'room', room: {
-          phase: this.phase, game: this.game?.info.id ?? '', settings: this.settings, host: this.host, matches: this.matches,
+          spectators: this.spectators.size, phase: this.phase, game: this.game?.info.id ?? '', settings: this.settings, host: this.host, matches: this.matches,
           result: this.match?.result ?? null, music: this.music.cues, clock: this.music.now(),
           players: this.players.map(({ id, name, color, connected }) => ({ id, name, color, connected })),
         },
       } satisfies ServerMsg);
       for (const p of this.players) p.send?.(msg);
+      for (const s of this.spectators) s.send(msg);
       this.dirty = this.music.dirty = false;
     }
     if (!this.match) return;
     const view = this.match.view();
     for (const p of this.players) p.send?.(JSON.stringify({ t: 'view', view, own: this.match.viewFor?.(p.id) ?? null } satisfies ServerMsg));
+    if (!this.spectators.size) return;
+    const seen = JSON.stringify({ t: 'view', view, own: this.match.viewFor?.(SPECTATOR) ?? null } satisfies ServerMsg);
+    for (const s of this.spectators) s.send(seen);
   }
 }

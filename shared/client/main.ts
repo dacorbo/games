@@ -1,6 +1,6 @@
 import './style.css';
 import { games } from '../../games/client.ts';
-import { CODE, COLORS, MAX_PLAYERS, TICK, cleanSettings, type ClientMsg, type RoomView, type ServerMsg, type Settings } from '../protocol.ts';
+import { CODE, COLORS, MAX_PLAYERS, SPECTATOR, TICK, cleanSettings, type ClientMsg, type RoomView, type ServerMsg, type Settings } from '../protocol.ts';
 import * as A from './audio.ts';
 import { menu } from './menu.ts';
 import { drawTutorial, showTutorial } from './tutorial.ts';
@@ -20,7 +20,7 @@ const loadPicks = (g: ClientGame): Settings => {
 };
 const savePicks = (g: ClientGame, p: Settings) => { try { localStorage.setItem('settings:' + g.info.id, JSON.stringify(p)); } catch { /* private mode */ } };
 
-let ws: WebSocket | null = null, myId = 0, code = '', token = '', name = loadName(), joined = false, retries = 0;
+let ws: WebSocket | null = null, myId = 0, code = '', token = '', name = loadName(), joined = false, spectating = false, retries = 0;
 let room: RoomView | null = null;
 let screen: GameScreen | null = null, closing: AbortController | null = null, marks: Parameters<GameContext['marks']>[0] = new Map();
 const send = (m: ClientMsg) => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
@@ -38,15 +38,26 @@ codeBox.oninput = showTiles;
 nameBox.value = name;
 codeBox.value = location.hash.slice(1, 4);
 showTiles();
+const modes = [...document.querySelectorAll<HTMLInputElement>('#mode input')], watchMode = () => modes[1].checked;
+function showMode() {
+  const on = watchMode();
+  $('who').hidden = $('create').hidden = nameBox.disabled = on;
+  text($('enter'), on ? 'Spectate room' : 'Join room');
+  text($('codehelp'), on ? 'Type the code of a room to watch it on this screen. You won’t take a player’s place.' : 'Type a friend’s code to join them, or make up your own to start a new room.');
+}
+modes[+new URLSearchParams(location.search).has('watch')].checked = true;
+for (const m of modes) m.onchange = () => { showMode(); text($('error'), ''); };
+showMode();
+if (watchMode()) codeBox.focus();
 $('form').onsubmit = e => { e.preventDefault(); enter(codeBox.value, true); };
 $('create').onclick = () => enter('', false);
 function enter(to: string, joining: boolean) {
   if (!nameBox.reportValidity()) return;
   if (joining && !CODE.test(to)) { $('error').textContent = 'Enter a 3-character room code.'; codeBox.focus(); return; }
   $('error').textContent = '';
-  name = nameBox.value.trim();
+  spectating = watchMode();
   code = to;
-  saveName(name);
+  if (!spectating) { name = nameBox.value.trim(); saveName(name); }
   token = load('token:' + code);
   A.startAudio();
   connect();
@@ -55,7 +66,7 @@ function enter(to: string, joining: boolean) {
 function connect() {
   const prev = ws; ws = null; prev?.close();
   const sock = (ws = new WebSocket(location.origin.replace(/^http/, 'ws')));
-  sock.onopen = () => send({ t: 'join', name, code, token, back: joined });
+  sock.onopen = () => send(spectating ? { t: 'watch', code, back: joined } : { t: 'join', name, code, token, back: joined });
   sock.onmessage = e => { if (sock === ws) receive(JSON.parse(e.data)); };
   sock.onclose = e => {
     if (sock !== ws) return;
@@ -72,7 +83,8 @@ function exit(message: string) {
   joined = false; ws = null; room = null;
   dialog.close();
   $('error').textContent = message;
-  document.body.dataset.screen = 'join';
+  document.body.dataset.screen = 'join'; delete document.body.dataset.watching;
+  if (document.fullscreenElement) void document.exitFullscreen();
   document.title = 'Game Night'; text($('mark'), 'Game Night');
   codeBox.value = location.hash.slice(1, 4); showTiles();
 }
@@ -85,14 +97,18 @@ function receive(m: ServerMsg) {
   if (m.t === 'view') screen?.view(m.view, m.own);
   else if (m.t === 'sync') A.clockSample(m.at, m.clock);
   else if (m.t === 'error') { if (joined) { exit(m.text); sock?.close(); } $('error').textContent = m.text; }
-  else if (m.t === 'joined') {
+  else if (m.t === 'joined' || m.t === 'watching') {
     A.resetClock(); for (let i = 0; i < 8; i++) setTimeout(() => { if (ws === sock) sync(); }, i * 120);
-    text($('notice'), m.created && code ? `No one was using ${m.code}, so you started a new room with it.` : '');
+    text($('notice'), m.t === 'joined' && m.created && code ? `No one was using ${m.code}, so you started a new room with it.` : '');
     text($('banner'), '');
     closeGame(); // a reconnect starts the game's screen afresh
-    joined = true; retries = 0; room = null; myId = m.id; code = m.code; token = m.token;
-    save('token:' + code, token);
-    history.replaceState(null, '', '#' + code);
+    joined = true; retries = 0; room = null; code = m.code;
+    if (m.t === 'joined') { myId = m.id; token = m.token; save('token:' + code, token); }
+    else myId = SPECTATOR;
+    history.replaceState(null, '', spectating ? watchLink() : inviteLink());
+    document.body.toggleAttribute('data-watching', spectating);
+    $('badge').hidden = !spectating; text($('badge'), `Spectating ${code}`); $('full').hidden = !spectating || !document.fullscreenEnabled;
+    text($('leave'), spectating ? 'Stop watching' : 'Leave room');
     text($('code'), code); $('bigcode').replaceChildren(...[...code].map(c => el('i', '', c)));
     $('error').textContent = '';
   } else update(m.room);
@@ -122,6 +138,8 @@ function update(next: RoomView) {
   document.title = playing ? g.info.name : 'Game Night';
   $('endmatch').hidden = !isHost() || next.phase !== 'match';
   if ($('endmatch').hidden) armEnd(false);
+  const crowd = next.spectators ? `${next.spectators} spectating` : '';
+  text($('crowd'), crowd); text($('gamecrowd'), crowd);
   seats(); shelf(); setup(); roster(); heirs();
   if (was && was.host !== next.host) {
     const news = isHost() ? 'You are the host now.' : `${host()} is the host now.`;
@@ -255,9 +273,9 @@ function openGame(g: ClientGame) {
   closeGame();
   closing = new AbortController();
   screen = g.open({
-    stage: $('stage'), myId, settings: room!.settings, signal: closing.signal,
+    stage: $('stage'), myId, spectating, settings: room!.settings, signal: closing.signal,
     players: () => room?.players ?? [],
-    send: data => send({ t: 'input', data }),
+    send: data => !spectating && send({ t: 'input', data }),
     clock: s => text($('clock'), s), hint: s => text($('hint'), s), banner: s => text($('banner'), s),
     feed,
     marks: m => { marks = m; roster(); },
@@ -266,12 +284,17 @@ function openGame(g: ClientGame) {
 let rosterKey = '';
 function roster() {
   if (!room) return;
-  const key = JSON.stringify([room.players, [...marks], myId]);
+  const key = JSON.stringify([room.players, [...marks], myId, spectating]);
   if (key === rosterKey) return;
   rosterKey = key;
   $('roster').replaceChildren(...room.players.map(p => {
     const mark = marks.get(p.id), i = el('i', ''), note = p.connected ? mark?.note : 'away';
     i.style.background = COLORS[p.color];
+    if (spectating) {
+      const li = el('li', mark?.out ? 'out' : '', i, el('span', '', p.name, el('small', '', note ?? '')));
+      li.style.setProperty('--c', COLORS[p.color]);
+      return li;
+    }
     return el('li', mark?.out ? 'out' : '', i, el('span', '', p.name + (p.id === myId ? ' (you)' : '') + (note ? ` (${note})` : '')));
   }));
 }
@@ -288,10 +311,11 @@ function frame(ms: number) {
 requestAnimationFrame(frame);
 
 // ---- toolbar ----
-const invite = async (b: HTMLElement) => {
+const inviteLink = () => `${location.origin}${location.pathname}#${code}`, watchLink = () => `${location.origin}${location.pathname}?watch#${code}`;
+const invite = async (b: HTMLElement, link = inviteLink()) => {
   const old = [...b.childNodes];
   if (b.dataset.copied) return;
-  try { await navigator.clipboard.writeText(location.href); } catch { prompt('Copy this link', location.href); return; } // clipboard needs https off localhost
+  try { await navigator.clipboard.writeText(link); } catch { prompt('Copy this link', link); return; } // clipboard needs https off localhost
   b.dataset.copied = '1'; b.replaceChildren('Copied');
   setTimeout(() => { b.replaceChildren(...old); delete b.dataset.copied; }, 1200);
 };
@@ -312,6 +336,9 @@ addEventListener('gamepadconnected', e => {
 });
 addEventListener('click', e => { if ((e.target as Element).closest?.('button')) A.click(); });
 $('copy').onclick = () => invite($('copy'));
+$('copywatch').onclick = () => invite($('copywatch'), watchLink());
+$('full').onclick = () => { $('full').blur(); void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); };
+document.addEventListener('fullscreenchange', () => text($('full'), document.fullscreenElement ? 'Exit full screen' : 'Full screen'));
 $('share').onclick = () => { $('share').blur(); void invite($('share')); };
 $('leave').onclick = () => { send({ t: 'leave' }); history.replaceState(null, '', location.pathname); exit(''); };
 // This ends the match for everyone, so it takes a second click.

@@ -5,6 +5,7 @@ Multiplayer browser games that friends play together in a room. The server runs 
 - Run: `npm install && npm start`, then open http://localhost:3000 (set `PORT` to change it). Needs Node 22.18+.
 - Test: `npm test` and `npm run check`
 - Join room joins the room with that code, or starts one if nobody is using it. Create room makes up a code.
+- Spectate on the front page (or a `?watch#CODE` link) shows a room on any screen without taking a seat: its lobby, then each match. Up to 20 at once. They see only what isn't secret, so a second tab can't be used to cheat.
 - The host chooses a game, sets it up, and can end a match, switch games, or (from the lobby) make someone else the host. Press M to turn music on or off, and N for sound effects.
 - Xbox controllers plugged in over USB work on Windows and Mac: click into the page and press any button. Outside a match the stick moves, A selects, B goes back, and LB and RB change a setting. Browsers only allow controllers on `https` or `localhost`, and each player needs their own browser.
 - Music is generated from a seed in `shared/music.ts` and played against the server's clock, so everyone hears the same thing at once.

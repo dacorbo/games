@@ -232,6 +232,7 @@ export class PeckingMatch implements Match {
     this.events = []; this.changed = false;
     return view;
   }
+  watch() { this.changed = true; }
   viewFor(id: number) { return { ack: this.find(id)?.inbox.ack ?? 0 }; }
 }
 

@@ -90,7 +90,7 @@ test('views say nothing about what anyone else holds', () => {
     for (let i = 0; i < 1600 && m.phase === 'play'; i++) {
       if (i % 12 === 0) for (const c of m.calls) if (c.cord === null) connect(c.id);
       const v = m.view();
-      assert.deepEqual(Object.keys(v).sort(), ['clock', 'cords', 'done', 'events', 'left', 'phase', 'report', 'stage', 'through', 'waiting', 'water']);
+      assert.deepEqual(Object.keys(v).sort(), ['clock', 'cords', 'done', 'events', 'left', 'lost', 'phase', 'report', 'stage', 'through', 'waiting', 'water', 'wrong']);
       assert.ok(v.cords.every(c => typeof c === 'string'));
       assert.ok(v.events.every(e => Object.keys(e).every(k => k === 'e' || (e.e === 'seats' && (k === 'id' || k === 'here')))));
       const all = owns(), once = (xs: unknown[]) => assert.equal(new Set(xs.map(x => JSON.stringify(x))).size, xs.length);

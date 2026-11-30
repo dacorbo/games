@@ -85,7 +85,7 @@ export type Phase = 'intro' | 'play' | 'over';
 export type GameEvent = { e: 'call' | 'through' | 'lost' | 'wrong' | 'stage' | 'dead' | 'moved' | 'plug' | 'pull' } | { e: 'seats'; id: number; here: boolean };
 export type Report = { won: boolean; hour: string; stages: [through: number, lost: number, wrong: number][]; streak: number; fastest: number | null };
 /** What everyone sees. Nothing here says who holds what. */
-export type View = { clock: number; phase: Phase; left: number; done: number; stage: number; water: number; waiting: number; cords: Cord[]; events: GameEvent[]; through: number; report: Report | null };
+export type View = { clock: number; phase: Phase; left: number; done: number; stage: number; water: number; waiting: number; cords: Cord[]; events: GameEvent[]; through: number; lost: number; wrong: number; report: Report | null };
 export type CallView = { id: number; caller: number; ask: Ask; split: boolean; opening: number; left: number; full: number; cord: number | null };
 /** What one operator sees. Everyone else has to be told. */
 export type Own = { calls: CallView[]; scraps: { caller: number; kin: number | null }[]; houses: { house: number; cord: number | null }[]; notes: Note[] };

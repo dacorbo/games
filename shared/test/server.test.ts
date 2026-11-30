@@ -57,6 +57,21 @@ test('bad messages and broken rooms never take the server down', { timeout: 20_0
     assert.equal(safe.ws.readyState, WebSocket.OPEN);
     assert.equal(child.exitCode, null);
     assert.equal((await go(join('Friend', 'AAA'))).reply.created, false);
+
+    const watch = (code: unknown, back = false) => go({ t: 'watch', code, back });
+    assert.equal((await watch(hostile)).reply.text, 'Room codes are 3 letters or numbers.');
+    assert.equal((await watch('??')).reply.text, 'Room codes are 3 letters or numbers.');
+    assert.equal((await watch('ZZZ')).reply.text, 'No room is using that code.');
+    assert.equal((await watch('ZZZ', true)).reply.text, 'That room has closed.');
+    const eye = await watch('aaa');
+    assert.deepEqual(eye.reply, { t: 'watching', code: 'AAA' });
+    for (const m of [{ t: 'pick', game: 'boom-party' }, join('Sneak', 'AAA'), { t: 'start' }, { t: 'host', id: 1 }, { t: 'input', data: 1 }]) eye.ws.send(JSON.stringify(m));
+    const back = new Promise<any[]>(done => { const all: any[] = []; eye.ws.on('message', d => { const r = JSON.parse(String(d)); all.push(r); if (r.t === 'sync') done(all); }); });
+    eye.ws.send(JSON.stringify({ t: 'sync', at: 1 }));
+    assert.ok((await back).every(r => r.t === 'sync' || (r.t === 'room' && r.room.phase === 'pick')));
+    eye.ws.send(JSON.stringify({ t: 'leave' }));
+    await eye.closed;
+    assert.equal(safe.ws.readyState, WebSocket.OPEN);
   } finally {
     for (const ws of opened) ws.terminate();
     child.kill();

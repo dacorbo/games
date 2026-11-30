@@ -82,7 +82,7 @@ function open(ctx: GameContext): GameScreen {
     held = k.a;
     const i: G.Input = { seq: ++seq, dx: k.dx, dy: k.dy, g: presses };
     ctx.send(i);
-    pending.push(i);
+    if (!ctx.spectating) pending.push(i); // the server never answers a spectator
     if (pending.length > 60) pending.shift();
     act(sim, i);
     ticked = performance.now() / 1000;
@@ -133,6 +133,7 @@ function open(ctx: GameContext): GameScreen {
     ctx.banner('');
     const extra = ctx.players().filter(p => p.connected).length > G.CREW;
     if (m.phase === 'over') ctx.hint(extra ? `Dead Weight fits ${G.CREW} players, so a rematch has to wait for someone to leave` : '');
+    else if (ctx.spectating) ctx.hint('');
     else if (!mine) ctx.hint('The crew is full, so you’re watching. You’re next if someone leaves.');
     else { const h = sim?.movers.find(q => q.id === myId)?.hold; ctx.hint(h ? 'Pull with WASD or arrows. Stand still to brake. Space lets go.' : 'Walk with WASD or arrows. Space grabs a rope next to the load.'); }
     intro.hidden = m.phase !== 'intro';

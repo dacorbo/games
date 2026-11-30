@@ -72,7 +72,8 @@ function open(ctx: GameContext): GameScreen {
     wasA = k.a;
     if (!snap) return;
     if (snap.phase === 'race' || snap.phase === 'grid') {
-      const run = ahead.send({ dx: k.dx, dy: k.dy, f: k.a });
+      // The server never answers a spectator, so nothing of theirs waits to be used.
+      const c = { dx: k.dx, dy: k.dy, f: k.a }, run = ctx.spectating ? { ...c, seq: 0 } : ahead.send(c);
       ctx.send({ a: 'run', ...run } satisfies G.Input);
       if (snap.phase === 'race') for (const h of ahead.tick(course, run, rules())) if (h.id === myId && h.e === 'flap') feel(h);
     }
@@ -196,7 +197,7 @@ function open(ctx: GameContext): GameScreen {
         : `${who(m.editor)} ${m.editor ? 'is redrawing the hill' : 'is out with the tractor'}${brushNow && m.editor && leftover ? `: ${G.BRUSH[brushNow][0].toLowerCase()}` : ''}`);
     }
     toolbar();
-    ctx.hint(m.phase === 'edit' ? drawing ? 'Drag to draw. Scroll, arrows or the strip below move along the hill. 1 to 7 change brush, right-click cancels.' : 'Space to cluck at them.'
+    ctx.hint(ctx.spectating ? (m.phase === 'race' && racing().filter(b => b.life === 'run').length > 1 ? `Watching ${who(watching)}. ${touch ? 'Tap the sides' : 'Left and right'} to change who you watch.` : '') : m.phase === 'edit' ? drawing ? 'Drag to draw. Scroll, arrows or the strip below move along the hill. 1 to 7 change brush, right-click cancels.' : 'Space to cluck at them.'
       : m.phase === 'race' && mine?.life === 'in' ? 'You are down. Left and right change who you watch. Space clucks.'
       : m.phase === 'race' && mine?.life !== 'run' ? 'You are in from the next lap.'
       : m.phase === 'race' || m.phase === 'grid' ? (touch ? 'Hold the sides to steer. Tap the middle to flap.' : 'A/D steer, W tucks for speed, S brakes, Space flaps (hold to glide).') : '');

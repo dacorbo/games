@@ -5,7 +5,10 @@ import type { Tutorial } from './tutorial.ts';
 export type GameContext = {
   /** Empty element to draw in. */
   stage: HTMLElement;
+  /** SPECTATOR when spectating. */
   myId: number;
+  /** Someone looking on with no part in the match. Nothing they send arrives: show no controls, and a view worth putting on a big screen. */
+  spectating: boolean;
   settings: Settings;
   players: () => readonly Person[];
   send: (data: unknown) => void;

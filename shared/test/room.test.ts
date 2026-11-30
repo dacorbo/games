@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { games } from '../../games/server.ts';
-import type { RoomView, ServerMsg } from '../protocol.ts';
+import { MAX_SPECTATORS, type RoomView, type ServerMsg } from '../protocol.ts';
 import type { Match, MatchContext, ServerGame } from '../server/match.ts';
 import { Room, type Player } from '../server/room.ts';
 
@@ -126,4 +126,45 @@ test('everyone hears about the room only when it changes, always before the game
   room.start(a); run(0.1);
   const types = got[1].map(m => m.t);
   assert.deepEqual(types.slice(0, 4), ['room', 'room', 'room', 'view']);
+});
+
+test('spectators see the room and the match but take no part in it', () => {
+  const { room, ps: [a], run, seen } = setup(8), got: ServerMsg[] = [];
+  const s = { send: (m: string) => { got.push(JSON.parse(m)); }, close() {} };
+  assert.equal(room.watch(s), null); // even when every seat is taken
+  run(0.1);
+  assert.equal(room.players.length, 8);
+  assert.equal(seen(0).spectators, 1);
+  room.pick(a, 'one'); room.start(a); run(0.1);
+  assert.deepEqual(got.at(-1), { t: 'view', view: { v: 1 }, own: null });
+  assert.deepEqual((room.match as Fake).calls, []);
+  room.unwatch(s); run(0.1);
+  const n = got.length; run(0.1);
+  assert.equal(got.length, n);
+  assert.equal(seen(0).spectators, 0);
+});
+
+test('spectators are limited, and do not keep an empty room open', () => {
+  const { room, ps: [a], run } = setup(1), one = () => ({ send() {}, close() {} });
+  for (let i = 0; i < MAX_SPECTATORS; i++) assert.equal(room.watch(one()), null);
+  assert.equal(room.watch(one()), 'That room has too many spectators.');
+  room.leave(a, true); run(61);
+  assert.ok(room.empty > 60);
+});
+
+for (const game of games) test(`${game.info.name}: a spectator arriving mid-match gets a whole view and no one's secrets`, () => {
+  const room = new Room('TST', [game]), got: ServerMsg[] = [], n = Math.max(2, game.info.players[0]);
+  const ps = Array.from({ length: n }, (_, i) => room.join('p' + i, 't' + i, () => {}) as Player);
+  room.pick(ps[0], game.info.id); room.start(ps[0]);
+  for (let i = 0; i < 60; i++) room.tick();
+  room.watch({ send: s => { got.push(JSON.parse(s)); }, close() {} });
+  room.tick(); room.tick();
+  const { view, own } = got.find(m => m.t === 'view') as { view: any; own: any };
+  if (game.info.id === 'boom-party') assert.ok(view.map);
+  if (game.info.id === 'pecking-order') assert.ok(view.strokes);
+  if (game.info.id === 'sealed-bid') assert.equal(own, null);
+  if (game.info.id === 'off-beat') assert.equal(own, null);
+  if (game.info.id === 'stool-pigeon') assert.deepEqual([own.role, own.dirty, own.found], ['watching', null, null]);
+  if (game.info.id === 'night-shift') { assert.equal(own.role, 'spectator'); assert.deepEqual([own.posed, own.decoys, own.me], [undefined, undefined, undefined]); }
+  if (game.info.id === 'switchboard') assert.deepEqual(own, { calls: [], scraps: [], houses: [], notes: [] });
 });

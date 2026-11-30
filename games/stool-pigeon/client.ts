@@ -20,7 +20,7 @@ const mmss = (s: number) => `${Math.floor(Math.ceil(s) / 60)}:${String(Math.ceil
 const SECRET: Record<G.Own['role'], [title: string, text: string]> = {
   crew: ['You are an honest pigeon', 'Get the letters out. One of you is fouling the tools, so watch who was where. Wipe a tool if you don’t trust it.'],
   cat: ['You are the stool pigeon', (touch ? 'Press Foul' : 'Press F') + ', then do a job or wipe a tool. It looks the same, but that tool ruins the next letter. Working leaves your feather on it. Wiping doesn’t.'],
-  watching: ['You are watching', 'You can play from the next match.'],
+  watching: ['Who is the stool pigeon?', 'One of these pigeons is secretly fouling the tools. Keep an eye on who works where.'],
 };
 
 function open(ctx: GameContext): GameScreen {
@@ -57,6 +57,7 @@ function open(ctx: GameContext): GameScreen {
     acts.prepend(pad);
   }
   const view3 = el('div', 'sp-view', cv, secret, card), root = el('div', 'sp', status, view3, files, line, acts);
+  acts.hidden = ctx.spectating;
   ctx.stage.append(root);
   const { disc, ring, pill, box } = pen(g);
   const still = document.createElement('canvas'), sg = still.getContext('2d')!;
@@ -105,7 +106,7 @@ function open(ctx: GameContext): GameScreen {
   };
   addEventListener('keydown', e => {
     if (e.code === 'Escape' && e.target === field) field.blur();
-    if (typing(e) || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (ctx.spectating || typing(e) || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'Enter' && !(e.target instanceof HTMLButtonElement) && snap?.phase !== 'over') { e.preventDefault(); field.focus(); }
     else if (e.code === 'KeyF') ctx.send({ a: 'dirty' } satisfies G.Input);
     else if (e.code === 'KeyQ') covered = !covered;
@@ -156,7 +157,7 @@ function open(ctx: GameContext): GameScreen {
   }
   function hint(m: G.View, o: G.Own): string {
     const me = mine();
-    if (o.role === 'watching' || !me) return 'You are watching. You play from the next match.';
+    if (o.role === 'watching' || !me) return ctx.spectating ? '' : 'You are watching. You play from the next match.';
     if (m.phase === 'grill') {
       if (m.trial!.id === myId) return 'You are on the stool. Press a number to sing on someone, or Enter to talk your way out.';
       return me.caged ? 'You are in the cage, so you have no vote.' : `Stand left to cage ${who(m.trial!.id)}, right to let them go.`;
@@ -187,7 +188,7 @@ function open(ctx: GameContext): GameScreen {
     const label = hide ? 'Role hidden (Q)' : o.role === 'watching' ? 'Watching' : o.role === 'crew' ? 'Honest pigeon' : !d ? '' : d.armed ? 'Stool pigeon: your next job fouls the tool' : d.wait > 0 ? `Stool pigeon: dirty work in ${Math.ceil(d.wait)}` : touch ? 'Stool pigeon: press Foul for dirty work' : 'Stool pigeon: press F for dirty work';
     text(secret, label);
     secret.classList.toggle('cat', !hide && o.role === 'cat'); secret.classList.toggle('armed', !hide && !!d?.armed);
-    secret.hidden = m.phase === 'intro' || m.phase === 'over';
+    secret.hidden = ctx.spectating || m.phase === 'intro' || m.phase === 'over';
     dirty.hidden = hide || o.role !== 'cat';
   }
   function cases(m: G.View) {
@@ -211,7 +212,7 @@ function open(ctx: GameContext): GameScreen {
     const here = m.players.filter(p => ctx.players().find(q => q.id === p.id)?.connected).length;
     line.hidden = m.phase === 'over';
     if (!changed(line, JSON.stringify([m.players.map(p => [p.id, who(p.id), p.cleared, n.get(p.id)]), me?.eye, singing, m.trial?.sing, here, m.phase]))) return;
-    line.replaceChildren(el('b', '', singing ? 'Sing on' : 'Stare at'), ...m.players.map((p, i) => {
+    line.replaceChildren(el('b', '', ctx.spectating ? 'Stares' : singing ? 'Sing on' : 'Stare at'), ...m.players.map((p, i) => {
       const dot = el('i', ''), b = button('', () => point(p.id));
       dot.style.background = COLORS[p.color];
       b.replaceChildren(el('small', '', `${i + 1}`), dot, el('span', '', who(p.id)), el('small', 'sp-n', p.cleared ? 'cleared' : n.get(p.id) ? `${n.get(p.id)}/${G.needed(here - 1)}` : ''));

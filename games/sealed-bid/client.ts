@@ -47,14 +47,14 @@ function open(ctx: GameContext): GameScreen {
     root.dataset.phase = next.phase;
     when('says', [next.phase, next.lot, next.settled, next.winner, next.price, next.ruined, names], caller);
     when('crate', [next.lot, next.items, own?.peek, next.phase], drawCrate);
-    when('panel', [next.phase, next.lot, own?.claim, own?.bid, !!own, next.settled, me()?.cash, me()?.in, next.phase === 'open' ? me()?.done : 0, next.phase === 'over' ? [next.players, names] : 0], drawPanel);
+    when('panel', [next.phase, next.lot, own?.claim, own?.bid, !!own, ctx.spectating && [next.players, names], next.settled, me()?.cash, me()?.in, next.phase === 'open' ? me()?.done : 0, next.phase === 'over' ? [next.players, names] : 0], drawPanel);
     when('seats', [next.players, next.phase, next.settled, next.winner, next.cancelled, names], drawSeats);
     const quiet = next.phase === 'over' || (next.phase === 'open' && !next.settled);
     const slow = next.players.filter(p => !p.done && !p.dozing && !away(p.id) && (p.in || next.phase === 'open')).map(p => who(p.id));
     const text = quiet || !slow.length || (slow.includes('You') && slow.length === 1) ? '' : `Waiting for ${list(slow.map(n => (n === 'You' ? 'you' : n)))}`;
     if (wait.textContent !== text) wait.textContent = text;
     ctx.clock(next.phase === 'talk' || next.phase === 'bid' ? `${Math.ceil(next.left)}` : '');
-    when('hint', next.phase, () => ctx.hint(next.phase === 'talk' ? 'Matching bids cancel out. Unspent money counts at the end.' : next.phase === 'bid' ? 'Highest bid wins and pays. Matching bids cancel out.' : ''));
+    when('hint', next.phase, () => ctx.hint(ctx.spectating ? '' : next.phase === 'talk' ? 'Matching bids cancel out. Unspent money counts at the end.' : next.phase === 'bid' ? 'Highest bid wins and pays. Matching bids cancel out.' : ''));
   }
 
   function sound(a: G.View, b: G.View) {
@@ -103,11 +103,13 @@ function open(ctx: GameContext): GameScreen {
     if (v.phase === 'over') return mark(standings(v));
     if (v.phase === 'open') {
       if (!v.settled) return mark(el('h3', '', 'Opening the bids'));
+      if (ctx.spectating) return mark(standings(v));
       const next = v.lot + 1 < v.lots ? 'Next crate' : 'Final tally';
       const b = button('go', () => send({ a: 'ready', lot: m!.lot }), p?.done ? 'Ready' : next);
       b.disabled = !!p?.done;
       return mark(b);
     }
+    if (ctx.spectating) return mark(el('h3', '', v.phase === 'talk' ? 'Everyone has peeked at one item. Who will lie about it?' : 'Bids are being sealed'), standings(v));
     if (!own) return mark(el('h3', '', 'You’re in from the next crate'), el('p', '', 'Wages are paid at the start of each one.'));
     if (v.phase === 'talk') {
       if (own.claim) return mark(el('h3', '', own.claim === own.item.kind ? 'You’re telling the truth' : 'You’re lying'), el('p', 'sb-quote', icon(own.claim), `“I saw ${said(own.claim)}.”`), el('p', '', 'Everyone hears it once the claims are in.'));

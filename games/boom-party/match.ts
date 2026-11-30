@@ -284,6 +284,7 @@ export class BoomMatch implements Match {
     this.events = []; this.mapDirty = false;
     return view;
   }
+  watch() { this.mapDirty = true; }
   viewFor(id: number) { return { ack: this.find(id)?.ack ?? 0 }; }
 }
 

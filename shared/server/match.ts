@@ -19,7 +19,9 @@ export interface Match {
   leave(id: number): void;
   /** They are gone for good. */
   remove(id: number): void;
-  /** What everyone sees, and anything extra for one player. */
+  /** A spectator arrived, so the next view must carry everything. Only for games that don't always send it all. */
+  watch?(): void;
+  /** What everyone sees, and anything extra for one player. Spectators get the extra for SPECTATOR, which must give no secrets away. */
   view(): unknown;
   viewFor?(id: number): unknown;
   /** The headline once the match is over. */

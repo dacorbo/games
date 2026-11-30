@@ -6,7 +6,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { CODE, TICK, type ServerMsg } from '../protocol.ts';
 import { games } from '../../games/server.ts';
 import { clock } from './music.ts';
-import { Room, type Player } from './room.ts';
+import { Room, type Player, type Spectator } from './room.ts';
 import { LIMITS, Window, visitor } from './limits.ts';
 
 const port = Number(process.env.PORT ?? 3000);
@@ -50,6 +50,7 @@ function shut(r: Room, why: unknown) {
   console.error(`Room ${r.code} closed:`, why);
   if (rooms.get(r.code) === r) rooms.delete(r.code);
   creator.delete(r);
+  for (const s of r.spectators) s.close();
   for (const p of r.players) {
     const ws = sockets.get(p);
     sockets.delete(p); // first, so closing doesn't call back into the broken room
@@ -69,8 +70,8 @@ wss.on('connection', (ws, req) => {
   if (open >= LIMITS.perIp || !connects.take(ip)) return refuse('Too many connections from your network. Try again in a minute.');
   online.set(ip, open + 1);
   // Sockets that never join a room don't get to hold a slot.
-  const joinBy = setTimeout(() => { if (!me) ws.terminate(); }, 10_000);
-  let room: Room | undefined, me: Player | undefined, budget = 200, alive = true;
+  const joinBy = setTimeout(() => { if (!me && !spectator) ws.terminate(); }, 10_000);
+  let room: Room | undefined, me: Player | undefined, spectator: Spectator | undefined, budget = 200, alive = true;
   const refill = setInterval(() => (budget = 200), 1000);
   const beat = setInterval(() => { if (!alive) ws.terminate(); alive = false; ws.ping(); }, 10000);
   const fail = (text: string) => ws.send(JSON.stringify({ t: 'error', text }));
@@ -81,6 +82,7 @@ wss.on('connection', (ws, req) => {
     const left = online.get(ip)! - 1;
     if (left) online.set(ip, left); else online.delete(ip);
     clearInterval(refill); clearInterval(beat);
+    if (spectator) room!.unwatch(spectator);
     if (me && sockets.get(me) === ws) {
       sockets.delete(me);
       try { room!.leave(me); } catch (e) { shut(room!, e); }
@@ -90,12 +92,25 @@ wss.on('connection', (ws, req) => {
     // One visitor's bad message must never take the server down for everyone.
     try { receive(String(data)); } catch (e) { console.error(e); ws.terminate(); }
   });
+  const deliver = (s: string) => { if (ws.bufferedAmount < 65536) ws.send(s); else ws.terminate(); };
   const receive = (data: string) => {
     if (--budget < 0) { ws.close(4002, 'too many messages'); return; }
     let m: any;
     try { m = JSON.parse(data); } catch { return; }
     if (!m || typeof m !== 'object') return;
-    if (m.t === 'join' && !me) {
+    if (m.t === 'sync' && Number.isFinite(m.at) && (spectator || (me && sockets.get(me) === ws))) ws.send(JSON.stringify({ t: 'sync', at: m.at, clock: clock() } satisfies ServerMsg));
+    else if (spectator) { if (m.t === 'leave') ws.close(); } // anything else is for players
+    else if (m.t === 'watch' && !me) {
+      const code = (typeof m.code === 'string' ? m.code : '').toUpperCase();
+      if (!CODE.test(code)) return fail('Room codes are 3 letters or numbers.');
+      if (badCodes.full(ip)) return fail('Too many tries. Try again in a minute.');
+      const found = rooms.get(code);
+      if (!found) { badCodes.take(ip); return fail(m.back === true ? 'That room has closed.' : 'No room is using that code.'); }
+      const s: Spectator = { send: deliver, close: () => ws.close(1011) }, no = found.watch(s);
+      if (no) return fail(no);
+      room = found; spectator = s;
+      ws.send(JSON.stringify({ t: 'watching', code } satisfies ServerMsg));
+    } else if (m.t === 'join' && !me) {
       const name = (typeof m.name === 'string' ? m.name : '').replace(/[\p{C}]/gu, '').trim().slice(0, 14);
       if (!name) return fail('Enter a name first.');
       let code = (typeof m.code === 'string' ? m.code : '').toUpperCase(), created = false;
@@ -115,15 +130,14 @@ wss.on('connection', (ws, req) => {
       }
       room = rooms.get(code)!;
       const token = typeof m.token === 'string' && m.token ? m.token.slice(0, 64) : randomUUID();
-      const r = room.join(name, token, s => { if (ws.bufferedAmount < 65536) ws.send(s); else ws.terminate(); });
+      const r = room.join(name, token, deliver);
       if (typeof r === 'string') return fail(r);
       const old = sockets.get(r);
       me = r; sockets.set(me, ws);
       old?.close(4001, 'opened in another tab');
       ws.send(JSON.stringify({ t: 'joined', id: me.id, code, token, created } satisfies ServerMsg));
     } else if (me && room && sockets.get(me) === ws) {
-      if (m.t === 'sync' && Number.isFinite(m.at)) ws.send(JSON.stringify({ t: 'sync', at: m.at, clock: clock() } satisfies ServerMsg));
-      else if (m.t === 'start') room.start(me);
+      if (m.t === 'start') room.start(me);
       else if (m.t === 'pick') room.pick(me, m.game, m.settings);
       else if (m.t === 'set') room.configure(me, m.key, m.value);
       else if (m.t === 'reset') room.reset(me);
@@ -143,7 +157,7 @@ setInterval(() => {
   for (; owed >= TICK; owed -= TICK)
     for (const r of rooms.values()) {
       try { r.tick(); } catch (e) { shut(r, e); continue; }
-      if (r.empty > 60) { rooms.delete(r.code); creator.delete(r); }
+      if (r.empty > 60) { rooms.delete(r.code); creator.delete(r); for (const s of r.spectators) s.close(); }
     }
 }, 4);
 

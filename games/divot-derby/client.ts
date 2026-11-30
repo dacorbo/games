@@ -34,7 +34,8 @@ function open(ctx: GameContext): GameScreen {
     b.onclick = () => { b.blur(); ctx.send({ a: 'taunt', n } satisfies G.Input); };
     taunts.append(b);
   });
-  ctx.stage.append(cv, intro, card, taunts);
+  ctx.stage.append(cv, intro, card);
+  if (!ctx.spectating) ctx.stage.append(taunts);
   const { disc, ring, line, pill } = pen(g), read = controls(signal), readPad = padReader(), timeline = new Timeline<G.View>();
   const still = document.createElement('canvas'), sg = still.getContext('2d')!;
   let stillKey = '', snap: G.View | null = null, course = P.compile(levels[0]);

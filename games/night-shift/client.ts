@@ -151,7 +151,7 @@ function open(ctx: GameContext): GameScreen {
         list('Only your light shows what is there. Aim it with the mouse, walk with WASD.', 'Click or Space grabs whatever is in front of you.', 'Raccoons pose on empty plinths. Remember which were empty: grabbing real art stuns you.', ...(settings.lights ? ['E or right click turns on the lights in your gallery.'] : []))]
         : role === 'thief' ? [el('b', '', 'You are a raccoon'), el('small', '', `${m.name}. Steal ${v.target} treasures between you.`),
           list('Hold Space beside a case to steal, then carry it to a green exit. A used exit jams for a while.', 'E beside an empty plinth turns you into a statue. E again to hop down.', ...(settings.decoys ? ['Q while posing hops down and leaves a decoy behind.'] : []), settings.rescue ? (v.thieves.length > 1 ? 'Hold Space at the cell door to free everyone in it.' : 'You can pick the cell’s lock once.') : 'Getting caught is for good.')]
-          : [el('b', '', m.name), el('small', '', 'You are watching tonight. You will play in the next match.')]));
+          : [el('b', '', m.name), el('small', '', ctx.spectating ? 'You see what the guard sees. The rest stays in the dark until it is over.' : 'You are watching tonight. You will play in the next match.')]));
     }
     if (v.report && !report.childElementCount) {
       const r = v.report, t = el('table', '');
@@ -165,11 +165,11 @@ function open(ctx: GameContext): GameScreen {
     report.hidden = !v.report;
     ctx.banner(v.phase !== 'play' ? '' : now < saidUntil ? said : started && now - started < 1.2 ? 'Lights out!' : '');
     ctx.hint(v.phase !== 'play' ? '' : hint(v, own));
-    if (first && role === 'spectator' && v.phase === 'play') ctx.feed('You will play in the next match');
+    if (first && !ctx.spectating && role === 'spectator' && v.phase === 'play') ctx.feed('You will play in the next match');
   }
   function hint(v: G.View, own: G.Own) {
     const m = maps[v.map], alarm = own.alarm >= 0 ? `Alarm in the ${m.galleries[own.alarm][0].replace(/^The /, '')}! ` : '';
-    if (role === 'spectator') return alarm + 'You see what the guard sees. You will play in the next match.';
+    if (role === 'spectator') return alarm + 'You see what the guard sees.' + (ctx.spectating ? '' : ' You will play in the next match.');
     if (role === 'guard') return v.guard.stun > 0 ? 'Embarrassing. You grabbed real art.' : `${alarm}Click or Space to grab.${!settings.lights ? '' : v.guard.lightsIn > 0 ? ` Room lights in ${Math.ceil(v.guard.lightsIn)}.` : ' E for room lights.'}`;
     const me = own.me!;
     if (me.status === 'jailed') return settings.rescue ? 'You are in the cell until someone frees you. Space rattles the bars.' : 'You are in the cell for the night. Space rattles the bars.';

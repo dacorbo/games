@@ -34,7 +34,7 @@ function open(ctx: GameContext): GameScreen {
   const timeline = new Timeline<Seen>(), read = controls(ctx.signal), readPad = padReader();
   const cv = document.createElement('canvas'), g = cv.getContext('2d')!;
   cv.setAttribute('aria-label', 'Game board');
-  if (settings.turrets) cv.style.cursor = 'crosshair';
+  if (settings.turrets && !ctx.spectating) cv.style.cursor = 'crosshair';
   cv.style.userSelect = 'none';
   const board = document.createElement('div'); // WebKit sizes a canvas placed straight in a grid wrongly
   board.className = 'board'; board.append(cv); ctx.stage.append(board);
