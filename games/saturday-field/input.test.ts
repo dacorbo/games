@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { heldOf } from './input.ts';
+import { heldOf } from './held.ts';
 
 test('letting go of one of two keys that do the same leaves it held', () => {
   const keys = new Set(['KeyC', 'ShiftLeft', 'KeyW', 'ArrowUp']);

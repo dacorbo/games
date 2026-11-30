@@ -18,5 +18,5 @@
 .touch:not(.pad,[data-watching])[data-game=pecking-order]{
   & .po-rank{bottom:5.4rem}& .po-tools button{min-height:2.5rem}& .po-note{top:4rem}
   @media(max-width:700px){& .po-note{top:6.6rem}}
-  @media(max-height:480px) and (orientation:landscape){& #bar{padding:.3rem .8rem;grid-template-columns:1fr auto}& #mark,& aside,& #hint{display:none}& #clock{justify-self:start}& #tools{flex-wrap:nowrap}& #tools button{padding:.2em .55em;font-size:.82rem;white-space:nowrap}& #game{grid-template:minmax(0,1fr)/minmax(0,1fr)}}
+  @media(max-height:480px) and (orientation:landscape){& #bar{padding:.3rem .8rem;grid-template-columns:1fr auto}& #title,& aside,& #hint{display:none}& #clock{justify-self:start}& #tools{grid-column:2;flex-wrap:nowrap}& #tools button{padding:.2em .55em;font-size:.82rem;white-space:nowrap}& #game{grid-template:minmax(0,1fr)/minmax(0,1fr)}}
 }

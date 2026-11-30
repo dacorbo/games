@@ -1,0 +1,8 @@
+[data-screen=game][data-game=acorn-rush]{--bg:#33542f;--text:#fff6e0;--deep:#1f371d;--card:#fff6e0;--card-ink:#2a1c12;--edge:#cbb286;--go:#ffd75a;--go-edge:#b98a12;--go-ink:#2a1c12}
+.acorn-rush-field{position:absolute;inset:0;touch-action:none}.acorn-rush-field canvas{position:absolute;inset:0}
+.acorn-rush-dash{position:absolute;left:.6rem;top:.6rem;pointer-events:none}
+[data-game=acorn-rush] #banner{z-index:1}[data-game=acorn-rush] #end{z-index:4}
+/* Room for the result above and the buttons below. */
+[data-phase=ended][data-game=acorn-rush]{& .kit-card{top:.3rem;translate:-50% 0;max-height:calc(100% - 15rem)}& #end{top:auto;bottom:.6rem;translate:-50% 0;padding:1.2rem 2rem 1.4rem}& #end h2{font-size:2rem;margin-bottom:.7rem}}
+/* ---- touch ---- One line for the clock and the buttons. */
+.touch:not(.pad,[data-watching])[data-game=acorn-rush]{& #bar{grid-template-columns:1fr auto;padding:.3rem .5rem;gap:.4rem}& #title{display:none}& #clock{font-size:1rem;justify-self:start}& #tools{grid-column:2;flex-wrap:nowrap;gap:.3rem}& #tools button{padding:.15em .4em;font-size:.78rem;white-space:nowrap}& #game{grid-template:minmax(0,1fr) auto/minmax(0,1fr);padding:0 .4rem .3rem;gap:.2rem}& aside{display:none}& #hint{grid-row:2;font-size:.8rem}}

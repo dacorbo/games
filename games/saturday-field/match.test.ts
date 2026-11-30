@@ -9,9 +9,8 @@ import { Bot } from './bot.ts';
 import { Kit } from './kit.ts';
 import { buildNav } from './nav.ts';
 import { testYard } from './maps/test-yard.ts';
-import { COLORS, SPECTATOR } from '../../shared/protocol.ts';
-import { Music } from '../../shared/server/music.ts';
-import { deliver } from '../../kit/game.ts';
+import { SPECTATOR } from '../../shared/protocol.ts';
+import { testMatch } from '../../kit/testing/match.ts';
 import type { World } from './world.ts';
 
 const field = (f: (k: Kit) => void = () => {}): World => {
@@ -23,15 +22,14 @@ const field = (f: (k: Kit) => void = () => {}): World => {
 };
 const seeded = (s: number) => () => (s = s * 16807 % 2147483647) / 2147483647;
 function setup(n: number, change: Partial<G.Settings> = {}, w = field(), skip = true) {
-  const people = COLORS.slice(0, n).map((_, i) => ({ id: i + 1, name: 'p' + (i + 1), color: i, connected: true }));
-  const m = new FieldMatch({ players: () => people, settings: { ...G.defaults(), map: 0, ...change }, music: new Music() }, w, seeded(5));
-  while (skip && m.phase === 'ready') m.tick();
+  const t = testMatch({ ...saturdayField, start: ctx => new FieldMatch({ ...ctx, settings: ctx.settings as G.Settings }, w, seeded(5)) }, n, { map: 0, ...change }), { m, people } = t;
+  while (skip && m.phase.is('ready')) t.tick();
   const seq = new Map<number, number>();
   /** One tick with these controls for some, and nothing pressed for the rest. */
   const go = (ks: Record<number, Partial<K.Control>> = {}, ticks = 1) => {
     for (let i = 0; i < ticks; i++) {
       for (const p of m.players) if (!p.away) { const s = (seq.get(p.id) ?? 0) + 1; seq.set(p.id, s); m.input(p.id, { a: 'run', k: [K.pack(s, K.tidy({ ...K.IDLE, yaw: p.yaw, ...ks[p.id] }))] }); }
-      m.tick();
+      t.tick();
     }
   };
   const put = (id: number, x: number, z: number, y = 0) => { const p = m.find(id)!; p.body = P.newBody(x, y, z); p.body.ground = true; p.trail = []; p.shield = 0; p.marker = P.newMarker(); return p; };
@@ -43,11 +41,9 @@ function setup(n: number, change: Partial<G.Settings> = {}, w = field(), skip = 
     go({ [a]: { b: K.FIRE, yaw: -Math.PI / 2 } });
     for (let i = 0; i < 12; i++) go();
   };
-  const leave = (id: number) => { people.find(p => p.id === id)!.connected = false; m.leave(id); };
-  const join = (id: number) => { let p = people.find(q => q.id === id); if (p) p.connected = true; else people.push(p = { id, name: 'p' + id, color: id - 1, connected: true }); seq.set(id, 0); m.join(id, p.color); };
-  const remove = (id: number) => { if (m.find(id) && !m.find(id)!.away) leave(id); people.splice(people.findIndex(p => p.id === id), 1); m.remove(id); };
-  const end = () => { for (let i = 0; i < 400 && !m.result; i++) m.tick(); return m.result; };
-  return { m, people, go, put, splat, leave, join, remove, end, seq };
+  const join = (id: number) => { seq.set(id, 0); t.join(id, id - 1); };
+  const end = () => { t.tick(400); return m.result; };
+  return { m, people, go, put, splat, leave: t.leave, join, remove: t.remove, end, seq, input: t.input };
 }
 const ids = (m: FieldMatch, t: number) => m.players.filter(p => p.team === t).map(p => p.id);
 
@@ -101,12 +97,12 @@ test('a lag spike: a little is made up for, the rest is dropped, and nothing is 
 });
 
 test('nonsense is ignored', () => {
-  const { m, go } = setup(2);
+  const { m, go, input } = setup(2);
   const bad: unknown[] = [null, 1, 'x', [], {}, { a: 'run' }, { a: 'run', k: 5 }, { a: 'run', k: 'abc' }, { a: 'run', k: [null] }, { a: 'run', k: [[1, 0, 0, 0, 0]] }, { a: 'run', k: [[1, 0, 0, 0, 0, 0, 0]] },
     { a: 'run', k: [[NaN, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[1e9, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[Number.MAX_SAFE_INTEGER, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[-1, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[1, 99, 0, 0, 0, 0]] }, { a: 'run', k: [[1, 0, 101, 0, 0, 0]] },
     { a: 'run', k: [[1, 0, 0, 0, NaN, 0]] }, { a: 'run', k: [[1, 0, 0, 0, 0, 99999]] }, { a: 'run', k: [['1', 0, 0, 0, 0, 0]] }, { a: 'run', k: [[1, 0, 0.5, 0, 0, 0]] }, { a: 'run', k: Array(13).fill([1, 0, 0, 0, 0, 0]) }, { a: 'run', k: { length: 1, 0: [1, 0, 0, 0, 0, 0] } }];
   const was = JSON.stringify(m.players[0].body);
-  for (const b of bad) for (const id of [1, 77, SPECTATOR]) deliver(saturdayField, m, id, b);
+  for (const b of bad) for (const id of [1, 77, SPECTATOR]) input(id, b);
   assert.ok(m.players[0].inbox.next().every(s => s.seq === 0));
   m.tick();
   assert.equal(JSON.stringify(m.players[0].body), was);
@@ -152,20 +148,20 @@ test('what the browser predicts is exactly what the server does, through jitter'
 test('teams are balanced and shuffled, everyone starts on their own side out of the way', () => {
   for (let n = 2; n <= 8; n++) { const { m } = setup(n); assert.ok(Math.abs(ids(m, 0).length - ids(m, 1).length) <= 1); for (const p of m.players) assert.equal(Math.sign(p.body.x), p.team === 0 ? -1 : 1); assert.equal(new Set(m.players.map(p => p.body.x + ' ' + p.body.z)).size, n); }
   const splits = new Set<string>();
-  for (let i = 0; i < 40; i++) { const people = [1, 2, 3, 4].map(id => ({ id, name: '', color: id, connected: true })); splits.add(String(new FieldMatch({ players: () => people, settings: { ...G.defaults(), map: 0 }, music: new Music() }, field()).players.map(p => p.team))); }
+  for (let i = 0; i < 40; i++) splits.add(String(testMatch(saturdayField, 4, { map: 0 }, { seed: i }).m.players.map(p => p.team)));
   assert.ok(splits.size > 2);
 });
 
 test('the countdown freezes feet and fingers but not eyes', () => {
   const { m, go } = setup(2, {}, field(), false), at = JSON.stringify(m.find(1)!.body);
   go({ 1: { fwd: 1, b: K.FIRE, yaw: 1, pitch: 0.5 } }, 179);
-  assert.equal(m.phase, 'ready');
+  assert.equal(m.phase.name, 'ready');
   assert.equal(JSON.stringify(m.find(1)!.body), at);
   assert.equal(m.find(1)!.shield, 120);
   const v = m.view();
   assert.deepEqual([v.phase, v.players[0].p!.slice(3)], ['ready', [1, 0.5]] as unknown[]);
   assert.equal(m.viewFor(1).ack, 179);
-  go(); assert.equal(m.phase, 'play');
+  go(); assert.equal(m.phase.name, 'play');
 });
 
 test('a splat: hit, out, score, feed, wait, back with a shield that shooting ends', () => {
@@ -272,7 +268,7 @@ test('two can splat each other, and reaching the limit together is shared', () =
   m.find(1)!.yaw = -Math.PI / 2;
   go({ 1: { b: K.FIRE, yaw: -Math.PI / 2 }, 2: { b: K.FIRE, yaw: Math.PI / 2 } }); go({}, 14);
   assert.deepEqual(m.players.map(p => p.alive), [false, false]);
-  assert.equal(m.phase, 'over');
+  assert.equal(m.phase.name, 'over');
   assert.equal(end(), 'p1 and p2 share Saturday!');
 });
 
@@ -281,7 +277,7 @@ test('a team wins at the limit, with a moment to see the scores', () => {
   const a = ids(m, 0)[0], b = ids(m, 1)[0];
   m.tally = [9, 3];
   splat(a, b);
-  assert.equal(m.phase, 'over');
+  assert.equal(m.phase.name, 'over');
   const at = JSON.stringify(m.find(a)!.body);
   go({ [a]: { fwd: 1, b: K.FIRE } }, 30);
   assert.equal(JSON.stringify(m.find(a)!.body), at); assert.equal(m.balls.length, 0); assert.equal(m.result, null);
@@ -292,7 +288,7 @@ test('time runs out: the highest score, or a tie', () => {
   for (const [scores, text] of [[[3, 1, 2], 'p1 owns Saturday!'], [[2, 2, 1], 'p1 and p2 share Saturday!'], [[0, 0, 0], '3-way tie!']] as const) {
     const { m, end } = setup(3, { mode: G.FREE_FOR_ALL });
     m.players.forEach((p, i) => { p.splats = scores[i]; });
-    m.left = 1; m.tick();
+    m.phase.left = 1; m.tick();
     assert.equal(end(), text);
   }
 });
@@ -313,8 +309,8 @@ test('the hill pays a second a second to whoever holds it alone', () => {
   put(1, 20, 0); go({}, 1); v = m.view();
   assert.deepEqual(v.hill!.by, 2); assert.ok(v.events.some(e => e.e === 'hill'));
   put(2, 20, 5); go(); assert.deepEqual(m.view().hill, { by: 2, state: 'empty', holders: [] });
-  m.find(1)!.held = 39 * 60 + 59; put(1, 0, 20); assert.equal(m.phase, 'play'); go();
-  assert.equal(m.phase, 'over');
+  m.find(1)!.held = 39 * 60 + 59; put(1, 0, 20); assert.equal(m.phase.name, 'play'); go();
+  assert.equal(m.phase.name, 'over');
 });
 
 test('teams hold the hill together, and leaving or falling out lets go', () => {
@@ -324,9 +320,9 @@ test('teams hold the hill together, and leaving or falling out lets go', () => {
   put(c, 0, 21); go(); assert.equal(m.hill.state, 'contested');
   leave(c); assert.equal(m.hill.state, 'held'); go({}, 60); assert.deepEqual(m.teamScores, [2, 0]);
   put(d, 0, 21); go(); assert.equal(m.hill.state, 'contested');
-  remove(d); assert.equal(m.hill.state, 'held'); assert.equal(m.phase, 'play');
+  remove(d); assert.equal(m.hill.state, 'held'); assert.equal(m.phase.name, 'play');
   remove(a); remove(b);
-  assert.equal(m.phase, 'over');
+  assert.equal(m.phase.name, 'over');
 });
 
 test('a king who is gone for good no longer holds anything', () => {
@@ -435,37 +431,37 @@ test('a team that is gone ends the match for those still here, one only disconne
   const { m, go, leave, remove, join, end } = setup(4), red = ids(m, 0);
   m.tally = [5, 0];
   for (const id of red) leave(id);
-  go({}, 300); assert.equal(m.phase, 'play');
+  go({}, 300); assert.equal(m.phase.name, 'play');
   join(red[0]); go(); assert.ok(m.find(red[0])!.alive);
-  remove(red[1]); assert.equal(m.phase, 'play');
-  remove(red[0]); assert.equal(m.phase, 'over');
+  remove(red[1]); assert.equal(m.phase.name, 'play');
+  remove(red[0]); assert.equal(m.phase.name, 'over');
   assert.equal(end(), 'Blue owns Saturday!');
 });
 
 test('the last one left alone wins, even during the countdown, and an empty field still ends', () => {
   const s = setup(3, { mode: G.FREE_FOR_ALL });
-  s.remove(1); assert.equal(s.m.phase, 'play');
-  s.remove(3); assert.equal(s.m.phase, 'over'); s.remove(2);
+  s.remove(1); assert.equal(s.m.phase.name, 'play');
+  s.remove(3); assert.equal(s.m.phase.name, 'over'); s.remove(2);
   assert.equal(s.end(), 'p2 owns Saturday!');
   const t = setup(2, {}, field(), false);
-  t.remove(1); assert.equal(t.m.phase, 'over'); t.join(5); t.m.view(); t.m.viewFor(5);
+  t.remove(1); assert.equal(t.m.phase.name, 'over'); t.join(5); t.m.view(); t.m.viewFor(5);
   assert.ok(t.end());
 });
 
 test('the winner leaving over the final scores still won', () => {
   const s = setup(2, { mode: G.FREE_FOR_ALL });
-  s.m.players[0].splats = 2; s.m.left = 1; s.m.tick(); s.remove(1);
+  s.m.players[0].splats = 2; s.m.phase.left = 1; s.m.tick(); s.remove(1);
   assert.equal(s.end(), 'p1 owns Saturday!');
 });
 
 test('every setting starts, on every map', () => {
   for (const mode of [0, 1, 2, 3]) for (const map of [-1, 0, 1, 2, 3]) {
-    const people = [1, 2, 3].map(id => ({ id, name: 'p' + id, color: id, connected: id < 3 }));
-    const m = saturdayField.start({ players: () => people, settings: { ...G.defaults(), mode, map }, music: new Music() }) as FieldMatch;
-    for (let i = 0; i < 240; i++) m.tick();
+    // The third is in the room, but their connection is down.
+    const t = testMatch({ ...saturdayField, start: ctx => { ctx.players()[2].connected = false; return saturdayField.start(ctx); } }, 3, { mode, map }), { m } = t;
+    t.tick(240);
     const v = m.view();
     assert.equal(v.players.length, 2); assert.equal(!!v.teams, G.isTeams(mode)); assert.equal(!!v.hill, G.isHill(mode));
-    people[2].connected = true; m.join(3, 3); assert.equal(m.view().players.length, 3);
+    t.join(3); assert.equal(m.view().players.length, 3);
   }
 });
 
@@ -474,7 +470,7 @@ test('bots: three meet soon, eight fight without trouble, and views stay small',
   for (const [n, mode, seconds] of [[3, G.FREE_FOR_ALL, 30], [8, G.TEAM_BATTLE, 20], [4, G.CAPTURE_HILL, 20]]) {
     const { m } = setup(n, { mode }, w), rnd = seeded(n), bots = m.players.map(p => new Bot(m, p.id, nav, rnd));
     let met = 0, size = 0, views = 0;
-    for (let t = 0; t < seconds * 60 && m.phase === 'play'; t++) {
+    for (let t = 0; t < seconds * 60 && m.phase.is('play'); t++) {
       for (const b of bots) b.tick();
       m.tick();
       if (!met && bots.some(b => b.sightings)) met = t;
@@ -501,7 +497,7 @@ test('whispering one control every dozen ticks does not slow the world down', ()
 test('the winner stays decided when people leave afterwards', () => {
   const { m, splat, remove, go } = setup(2, { goal: 10 }), p = m.find(1)!;
   p.splats = 9; m.tally[p.team as 0 | 1] = 9; splat(1, 2);
-  for (let i = 0; i < 60 && m.phase !== 'over'; i++) go();
+  for (let i = 0; i < 60 && !m.phase.is('over'); i++) go();
   const won = m.view().won; assert.deepEqual(won, [G.TEAM_NAMES[p.team]]);
   remove(1); assert.deepEqual(m.view().won, won);
 });

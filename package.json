@@ -10,8 +10,9 @@
     "dev": "vite",
     "start": "npm run build && node shared/server/main.ts",
     "check": "tsc --noEmit",
-    "test": "node --test shared/test/*.test.ts kit/*.test.ts kit/*/*.test.ts games/*/*.test.ts",
-    "e2e": "playwright test"
+    "test": "node --test shared/test/*.test.ts kit/*.test.ts kit/*/*.test.ts scripts/*.test.ts games/*/*.test.ts",
+    "e2e": "playwright test",
+    "new": "node scripts/new-game.ts"
   },
   "dependencies": {
     "@fastify/static": "^11.0.0",

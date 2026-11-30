@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { games } from '../../games/server.ts';
+import { acornRush } from '../../kit/template/match.ts';
 import * as K from '../../kit/testing/contract.ts';
 
 const players = (v: any) => v.players, ack = (own: any) => own?.ack ?? 0;
@@ -88,6 +89,11 @@ const PROFILES: Record<string, Omit<K.Profile, 'game'>> = {
     inputs: (_v, _o, id, seq) => [{ seq, dx: way(seq, id), dy: way(seq, id + 2), ram: seq % 50 === 3, dump: seq % 70 === 3, dyn: seq % 200 === 3 }],
     watching: own => { assert.deepEqual([own.role, own.ack, own.body, own.sticks, own.lit, own.noise, own.cells, own.events], ['spectator', 0, null, 0, [], [], [], []]); },
   },
+  // npm run new copies this one.
+  'acorn-rush': {
+    play: 'play', roster: players, ack, robots: { robots: 7 }, colors: true,
+    inputs: (_v, _o, id, seq) => [{ seq, dx: way(seq, id), dy: way(seq, id + 2), dash: seq % 60 === 3 }],
+  },
 };
 /** Known to be broken. Un-todo each when it is mended. */
 const TODO: Record<string, string[]> = {
@@ -102,8 +108,10 @@ const CHECKS: [keyof typeof K, string][] = [
   ['viewsAreSound', 'sends only sound views, whatever the settings'], ['spectatorsSee', 'shows spectators everything but secrets'],
   ['robotIds', 'never numbers a robot like a person'], ['colorsDiffer', 'dresses nobody the same'], ['hearsThroughLag', 'hears every input through lag'],
 ];
-test('every game has a profile', () => assert.deepEqual(Object.keys(PROFILES).sort(), games.map(g => g.info.id).sort()));
-for (const game of games) {
+/** What new games start from keeps them too, though it isn't one. */
+const all = [...games, acornRush];
+test('every game has a profile', () => assert.deepEqual(Object.keys(PROFILES).sort(), all.map(g => g.info.id).sort()));
+for (const game of all) {
   const id = game.info.id, p: K.Profile = { game, ...PROFILES[id] };
   for (const [name, what] of CHECKS) {
     if (name === 'colorsDiffer' && !p.colors) continue;

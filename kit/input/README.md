@@ -22,7 +22,6 @@ const { way, gas, drift } = input.read(); // once every tick, in every phase
 - `aim({ pad?, touch? })`, and `aimAngle(aim, from, toWorld): number | null`.
 - `pad` and `touch` also take functions: `pad: p => p.left.y > 0.5`, or `touch: area('mid')` from `areas`.
 - A touch `Zone` is `{ label, text?, cls?, in? }`. With no `cls` it gets the kit's look. `in` gathers zones into one box of that class. Every rule in `style.css` is `:where()`, so the game's CSS wins. Game rules that show touch controls belong under `.touch:not(.pad,[data-watching])`.
-- `keyName(code)`.
 
 ## device.ts
 
@@ -43,6 +42,21 @@ const { way, gas, drift } = input.read(); // once every tick, in every phase
 
 ## store.ts
 
-- `preference(key, fallback, check)` gives `{ get(), set(value) }` and never throws. Plain words stored before are read too. Checks: `numberIn(min, max)`, `oneOf(...words)`, `yesNo`.
+- `preference(key, fallback, check)` gives `{ get(), set(value) }` and never throws. Plain words stored before are read too. Checks: `numberIn(min, max)`, `oneOf(...words)`.
 
-Saturday Field's arena is bundled apart, so this must be handed to it like its other tools, not imported.
+## focus.ts
+
+For moving about buttons with a controller, as the lobby does.
+
+- `reachable(elements)`: those that are shown and enabled.
+- `nextSpot(spots, at, dx, dy)`: the nearest that way on the screen, or null.
+- `stepping(next?)` gives `(dx, dy, now) => boolean`: whether a held direction takes a step now. Ask every tick, even when nothing is held.
+
+## Pitfalls
+
+- The same key may be in several actions, so make separate ones for driving and for a menu.
+- "Always on the gas" on a touch screen is `gas || +(device() === 'touch')`.
+- Controls for a finger anywhere on a canvas are `touch: areas(cv, signal, () => 'x')('x')`. `mouse` ignores fingers.
+- The kit's stylesheet already has `display`, `touch-action`, `position` and round sticks. Hide controls under a card with `input.show(on)`, not `:has()`.
+- Hide the page's `#title` on a phone, not `#mark`: an empty `#title` still takes up a place in `#bar`.
+- A module loaded on its own, such as Saturday Field's arena, can import this like any other: Vite shares the one copy.

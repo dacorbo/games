@@ -3,7 +3,7 @@
 Multiplayer browser games that friends play together in a room. The server runs the games; browsers only send inputs and draw.
 
 - Run: `npm install && npm start`, then open http://localhost:3000 (set `PORT` to change it). Needs Node 22.18+.
-- Test: `npm test` and `npm run check`
+- Test: `npm test`, `npm run check` and `npm run e2e`
 - Join room joins the room with that code, or starts one if nobody is using it. Create room makes up a code.
 - Spectate on the front page (or a `?watch#CODE` link) shows a room on any screen without taking a seat: its lobby, then each match. Until someone creates the room, and again once it closes, a waiting screen shows. Up to 20 at once. They see only what isn't secret, so a second tab can't be used to cheat.
 - The host chooses a game, sets it up, and can end a match, switch games, or (from the lobby) make someone else the host. Press M to turn music on or off, and N for sound effects.
@@ -18,14 +18,15 @@ Multiplayer browser games that friends play together in a room. The server runs 
 Terms are defined in [CONTEXT.md](CONTEXT.md).
 
 - `shared/`: rooms, joining, the game shelf, settings, results, sound, and the server.
+- [`kit/`](kit/README.md): what games are made of: controls, canvas, cards, seats, robots, lag hiding, tests. It knows no game.
 - `games/<name>/`: one folder per game.
 
 ## Adding a game
 
-1. In `games/<name>/`, describe it with a `GameInfo` (`shared/protocol.ts`). The settings screen is built from its `settings`.
-2. Server: implement `Match` (`shared/server/match.ts`) and add it to `games/server.ts`.
-3. Browser: implement `ClientGame` (`shared/client/game.ts`), with a 500x200 SVG for its card, and add it to `games/client.ts`.
-4. Explain it in `tutorial.ts`: words and moving pictures for below the settings (`shared/client/tutorial.ts`), drawn with the game's own art and rules.
+1. `npm run new -- moon-race` copies a small whole game (`kit/template/`) to `games/moon-race/` and lists it in `games/server.ts`, the contract tests and the e2e tests. The lobby finds its `manifest.ts` by itself. Its place on the shelf is in `games/shelf.ts`.
+2. Change its rules, art and [pieces from the kit](kit/README.md). The settings screen is built from `SETTINGS` in `rules.ts`, the card from `art.svg` (500x200), and how to play from `tutorial.ts`, drawn with the game's own art and rules.
+3. `npm run dev` serves the page and reloads it as you work. Run `npm start` beside it for the server, and again after changing what the server runs.
+4. `npm test`, `npm run check`, and `npm run e2e` (once `npx playwright install chromium` has been run).
 
 ## Boom Party
 
@@ -48,6 +49,7 @@ Competitive mini golf. Everyone putts at once, balls knock each other around, an
 
 - Drag back anywhere and let go to putt, or aim with arrows and putt with Space. Keys 1 to 4 heckle.
 - Controller: left stick aims, right stick or D-pad sets power (up and down) and turns finely, A or RT putts, B cancels. X, Y, LB and RB heckle.
+- Touch: drag back anywhere and let go; a second finger cancels; tap a remark to heckle.
 - Levels are one data file each. See [adding a level](games/divot-derby/levels/README.md).
 - Rules and the host's options (`SETTINGS`) are in `games/divot-derby/rules.ts`; ball physics in `physics.ts`.
 
@@ -58,6 +60,7 @@ Competitive mini golf. Everyone putts at once, balls knock each other around, an
 Bid on wrecked crates nobody can see into, knowing one true thing and hearing a lot of others.
 
 - Everyone peeks at one item, says what they saw (lying is allowed), then bids in secret. The highest bid wins and pays. Matching bids cancel out.
+- Controller: stick moves, A presses, LB and RB change the bid.
 - Treasures are worth money. Moths, brine and goats ruin the winner's cloth, metal and china. Money plus treasure decides the match.
 - Hidden items, claims and bids leave the server only once everyone may see them. Keep it that way in `view()` and `viewFor()`.
 - Items, odds and the host's options (`SETTINGS`) are in `games/sealed-bid/rules.ts`.
@@ -69,9 +72,10 @@ Bid on wrecked crates nobody can see into, knowing one true thing and hearing a 
 A brawl between percussion instruments on a drum machine. Moves only count on the beat, and each section of the song changes the floor.
 
 - WASD steps, arrows strike, Space blocks. A block stops a strike, stepping into someone shoves them through a block, and a strike stops a shove. Pressing off the beat trips you; resting is safe. Staying on the beat earns a solo strike.
+- Controller: D-pad or stick steps, face buttons strike, bumpers block. Touch: two pads and Block.
 - Everyone's moves for a beat happen together once all have arrived, or 0.2 seconds after its window shuts. Browsers report when a key went down, so ping doesn't change a verdict.
 - The soundcheck moves your beat if you are steadily early or late, such as on Bluetooth. `[` and `]` move it by hand.
-- Songs are in `shared/brawls.ts`. Rules, section set lists, and the host's options (`SETTINGS`) are in `games/off-beat/rules.ts`.
+- Songs are in `games/off-beat/music.ts`. Rules, section set lists, and the host's options (`SETTINGS`) are in `games/off-beat/rules.ts`.
 
 ## Switchboard
 
@@ -81,6 +85,7 @@ Co-op, for 2 to 8 people on a voice call. Run a valley's telephone exchange on t
 
 - A caller asks for someone in a roundabout way. The gossip that identifies them and their address is split between everyone's notebooks, so talk. Then one player plugs the caller into a cord and whoever has the house plugs it into the same one.
 - Pick a caller or house, then click a cord or press its letter. Slips about people who moved beat the old directory.
+- Controller: stick moves, A picks, B cancels, right stick scrolls the notebook.
 - The night worsens in five stages. Lost callers and wrong numbers raise the water; calls put through lower it a little.
 - Rules, words and the host's options (`SETTINGS`) are in `games/switchboard/rules.ts`.
 
@@ -93,6 +98,7 @@ Social deduction in a pigeon post loft, for 4 to 8 players. Get the letters out 
 - Walk with WASD or arrows. Space picks up, puts down, and (held) works. Each letter needs three jobs, and nobody does two in a row. Hold E to wipe a tool clean; only you learn whether it was fouled.
 - The stool pigeon presses F, then does a job or a wipe. That tool ruins the next letter worked on it. Caught letters show whose feather was on each tool beforehand. Wiping leaves none.
 - Keys 1 to 8 stare at a suspect. More than half staring puts them on the stool, where everyone votes by standing on the left (cage) or the right (let go). Enter talks, Z X C V are quick calls, Q hides your role.
+- Controller: stick walks, A works, X wipes, Y fouls, LB and RB pick a suspect, RT stares, LT hides your role, D-pad calls. Touch: tap or thumb, and buttons.
 - Rules and the host's options (`SETTINGS`) are in `games/stool-pigeon/rules.ts`. Nothing in `View` may depend on the stool pigeon before `reveal`.
 
 ## Pecking Order
@@ -102,6 +108,7 @@ Social deduction in a pigeon post loft, for 4 to 8 players. Get the letters out 
 Chickens race downhill. After each lap, last place redraws the hill for the next one.
 
 - A/D or arrows steer, W tucks for speed, S brakes, Space flaps (hold to glide). Run up behind someone to peck them aside, or land on them to squash them.
+- Controller: left stick steers, RT tucks, LT brakes, A flaps; when editing the stick moves the brush, hold A to draw, LB and RB change brush, right stick looks, B undoes, Y is done. Touch: hold the sides to steer, tap the middle to flap, Tuck and Brake buttons, drag to draw.
 - The editor is bottom of the standings, not whoever lost one lap. They drag strokes of hedge, log, mud, ice, gale or ramp, or rake some away. With the builder's pass, their own work doesn't slow them on the next lap. If they idle or leave, the farmer draws instead.
 - An edit that would leave no route down, without climbing, is refused. Finishing above last scores, and the last lap counts double.
 - Each browser runs the race ahead of the server to hide lag (`predict.ts`), so anything that moves a chicken belongs in `physics.ts`.
@@ -114,6 +121,7 @@ Chickens race downhill. After each lap, last place redraws the hill for the next
 One badger guards a dark museum with a flashlight. Everyone else is a raccoon who poses as a statue and steals the exhibits. Guarding takes turns from match to match.
 
 - Raccoons: WASD or arrows, hold Space to steal or free the cell, E to pose on an empty plinth and hop down, Q to leave a decoy there. Guard: aim with the mouse, click or Space to grab, E or right click for room lights.
+- Controller: sticks move and aim, A acts, X poses or works the lights, Y drops a decoy. Touch: thumbs and buttons.
 - Raccoons win by carrying enough loot out. The guard wins by locking up everyone at once or lasting until dawn. Grabbing real art stuns the guard.
 - The server sends the guard, and anyone watching, only what the light touches. Alarms and the loot count reach them late.
 - The night manager, a robot, guards in practice and covers for a guard who leaves.
@@ -126,6 +134,7 @@ One badger guards a dark museum with a flashlight. Everyone else is a raccoon wh
 Co-op furniture moving for 2 to 6, or practice alone. Everyone is roped to one ridiculous thing and wins or loses together.
 
 - Walk with WASD or arrows. Space ties your rope to the nearest bit of the load, or lets go. Ropes only pull; stand still on a taut one to brake.
+- Controller: left stick or D-pad walks, A, RB or RT ties on and lets go. Touch: drag on the left, tap Rope.
 - Bumps cost condition. At 0%, or out of time, the job is lost and uses up a second chance. A job's score is its seconds plus its percent damage.
 - Each browser runs the same physics ahead on its own player's keys, then settles with the server, so pulling feels immediate.
 - Levels are one data file each. See [adding a level](games/dead-weight/levels/README.md).
@@ -142,7 +151,7 @@ Tow trucks on a looping track fight over one prized wreck. Only laps completed w
 - A loose wreck is hooked at once. A towed one takes a line that holds for 0.9 seconds, so it can be outrun or swung away. A thief is safe for 5 seconds (longer in a crowd) and the victim can't fire for 4.
 - A lap starts wherever you hook the wreck. Lose it and you keep full quarters. A wreck nobody reaches is airlifted to where everyone has about as far to go. Whoever is hauling when time runs out may finish that lap if they hold on.
 - Robots fill empty seats and give them up to people. Alone without them, it's a time trial.
-- Songs are in `shared/derbies.ts`. Engines and everything else that sounds continuously are in `rig.ts` and `engine.ts`, one-off sounds in `sounds.ts`.
+- Songs are in `games/repo-derby/music.ts`. Engines and everything else that sounds continuously are in `rig.ts` and `engine.ts`, one-off sounds in `sounds.ts`.
 - Each browser runs the race ahead of the server to hide lag (`predict.ts`), so anything that moves a truck belongs in `physics.ts`.
 - Tracks are one data file each. See [adding a track](games/repo-derby/tracks/README.md). The host's options (`SETTINGS`) are in `rules.ts`.
 
@@ -198,7 +207,7 @@ First-person paintball over four blocky maps full of tunnels, rooftops and ladde
 - Controller: sticks move and look, RT fires, A jumps, B or LT crouches, X reloads, Y shows scores. Touch: drag on the left to move and on the right to look, with buttons for the rest.
 - Balls are real and take time to arrive. The server tests them against where everyone was 0.1 seconds earlier, because that is where browsers draw them: keep `REWIND` in `match.ts` and `BEHIND` in `arena.ts` the same.
 - Each browser runs its own player ahead of the server (`predict.ts`), so anything that moves a player or a ball belongs in `physics.ts`. What the two say to each other is in `protocol.ts`.
-- It draws with three.js, the only game that does. `npm run build` puts `arena.ts` and all it imports in a file of its own, `dist/saturday-field.js`, which `client.ts` fetches the first time the game is opened. Nothing else may import `arena.ts`, `scene.ts` or three.js, or everyone would download them.
+- It draws with three.js, the only game that does. `client.ts` loads `arena.ts` and all it imports the first time the game is opened. Nothing else may import `arena.ts`, `scene.ts` or three.js, or everyone would download them.
 - Robots (`robot.ts`) play by the same physics and rules, and see, hear and turn like people. By default three join someone who is alone. They find their way with `nav.ts`, which is slow to work out, so a match does it a few milliseconds at a time and keeps it for every room. `bot.ts` is only for tests.
 - Light is baked into each map's corners when it loads (`bake.ts`), and its shadow map is drawn once. Maps are built from pieces in `kit.ts`. The host's options (`SETTINGS`) are in `rules.ts`.
 

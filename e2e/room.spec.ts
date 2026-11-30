@@ -36,6 +36,29 @@ test('settings reach everyone, only the host sets them, and they come back in th
   await expect(lives(host)).toHaveValue(before);
 });
 
+test('a choice on its way to the server stays put when the room is redrawn', async ({ visit }) => {
+  const host = await visit('Host'), guest = await visit('Guest');
+  // Like a slow connection, but only for the choice.
+  await host.page.addInitScript(() => {
+    const send = WebSocket.prototype.send, w = window as any, held: (() => void)[] = [];
+    WebSocket.prototype.send = function (m) { if (w.hold && JSON.parse(String(m)).t === 'set') held.push(() => send.call(this, m)); else send.call(this, m); };
+    w.letGo = () => { w.hold = false; for (const go of held) go(); };
+  });
+  const code = await create(host);
+  await pick(host, 'Boom Party');
+  const lives = host.page.getByLabel('Lives'), before = await lives.inputValue(), other = await lives.locator('option').evaluateAll((o, was) => o.map(x => (x as HTMLOptionElement).value).find(v => v !== was)!, before);
+  await host.page.evaluate(() => { (window as any).hold = true; });
+  await lives.selectOption(other);
+  await join(guest, code);
+  await told(host, () => host.room!.players.length === 2, 'the guest is here');
+  await expect(host.page.locator('#seats li:not(.free)')).toHaveCount(2);
+  expect(String(host.room!.settings.lives)).toBe(before);
+  expect(await lives.inputValue()).toBe(other);
+  await host.page.evaluate(() => (window as any).letGo());
+  await expect(guest.page.getByLabel('Lives')).toHaveValue(other);
+  await expect(lives).toHaveValue(other);
+});
+
 test('M and N turn music and effects on and off, but not while typing', async ({ visit }) => {
   const g = await visit('Moaning');
   await g.page.goto('/');

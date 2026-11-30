@@ -1,7 +1,10 @@
 // Mouse, keys, controller and touch, as one held state and a place to look.
 import { CROUCH, FIRE, JUMP, MAX_PITCH, RELOAD, type Control } from './protocol.ts';
-import type { Tools } from './client.ts';
-import { busy } from '../../kit/input/guard.ts';
+import { MOVE, heldOf } from './held.ts';
+import { padReader } from '../../shared/client/pad.ts';
+import { touchButton, touchStick } from '../../shared/client/touch.ts';
+import { device } from '../../kit/input/device.ts';
+import { playable } from '../../kit/input/guard.ts';
 import { preference } from '../../kit/input/store.ts';
 import { clamp } from '../../kit/math.ts';
 
@@ -13,10 +16,6 @@ const kept = preference<Prefs>(KEY, { sens: 1, invert: false, fov: 74 }, v => {
   const p = (v ?? {}) as Partial<Prefs>, num = (v: unknown, d: number, r: [number, number]) => (typeof v === 'number' && Number.isFinite(v) ? lim(v, r) : d);
   return { sens: num(p.sens, 1, SENS), invert: p.invert === true, fov: num(p.fov, 74, FOV) };
 });
-
-const MOVE: Record<string, string> = { KeyW: 'u', ArrowUp: 'u', KeyS: 'd', ArrowDown: 'd', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', Space: 'jump', ShiftLeft: 'crouch', ShiftRight: 'crouch', KeyC: 'crouch', KeyR: 'reload', Tab: 'scores' };
-/** What the keys held down amount to. Two keys may do the same thing. */
-export const heldOf = (codes: Iterable<string>) => new Set([...codes].map(c => MOVE[c]));
 
 export class Input {
   yaw = 0; pitch = 0;
@@ -34,20 +33,18 @@ export class Input {
   private keys = new Set<string>();
   private tapped = new Set<string>();
   private mouse = false; private clicked = false; private asking = false; private asleep = false; private moved = 0; private movedAt = 0; private ducked = false; private at = 0;
-  private read: ReturnType<Tools['padReader']>;
+  private read = padReader();
   private stick: () => { x: number; y: number };
   private buttons: Record<'fire' | 'jump' | 'duck' | 'reload', () => boolean>;
-  private t: Tools;
   private canvas: HTMLElement;
   private changed: () => void;
   /** Whether a match is on, so there is something to play. */
   on: () => boolean;
 
-  constructor(t: Tools, canvas: HTMLElement, zones: Record<'move' | 'look' | 'fire' | 'jump' | 'duck' | 'reload', HTMLElement>, on: () => boolean, changed: () => void, signal: AbortSignal) {
-    this.t = t; this.canvas = canvas; this.on = on; this.changed = changed;
-    this.read = t.padReader();
-    this.stick = t.touchStick(zones.move, signal);
-    this.buttons = { fire: t.touchButton(zones.fire, signal), jump: t.touchButton(zones.jump, signal), duck: t.touchButton(zones.duck, signal), reload: t.touchButton(zones.reload, signal) };
+  constructor(canvas: HTMLElement, zones: Record<'move' | 'look' | 'fire' | 'jump' | 'duck' | 'reload', HTMLElement>, on: () => boolean, changed: () => void, signal: AbortSignal) {
+    this.canvas = canvas; this.on = on; this.changed = changed;
+    this.stick = touchStick(zones.move, signal);
+    this.buttons = { fire: touchButton(zones.fire, signal), jump: touchButton(zones.jump, signal), duck: touchButton(zones.duck, signal), reload: touchButton(zones.reload, signal) };
     // The right side of the screen and the fire button both turn the view.
     for (const z of [zones.look, zones.fire]) {
       let finger: number | null = null, x = 0, y = 0;
@@ -56,7 +53,7 @@ export class Input {
       z.addEventListener('pointermove', e => { if (e.pointerId !== finger) return; this.turn((e.clientX - x) * 2.4, (e.clientY - y) * 2.4); x = e.clientX; y = e.clientY; }, { signal });
       for (const k of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) z.addEventListener(k, e => { if (e.pointerId === finger) finger = null; }, { signal });
     }
-    document.addEventListener('pointerlockchange', () => { this.asking = false; this.at = performance.now(); this.moved = 0; if (!this.locked) { this.release(); if (on() && !t.usingPad() && !t.usingTouch()) this.menu = true; } else this.menu = false; changed(); }, { signal });
+    document.addEventListener('pointerlockchange', () => { this.asking = false; this.at = performance.now(); this.moved = 0; if (!this.locked) { this.release(); if (on() && device() === 'keys') this.menu = true; } else this.menu = false; changed(); }, { signal });
     document.addEventListener('pointerlockerror', () => this.refused?.(), { signal });
     document.addEventListener('mousemove', e => {
       if (!this.locked && !this.mousing) return;
@@ -71,7 +68,7 @@ export class Input {
     canvas.addEventListener('contextmenu', e => e.preventDefault(), { signal });
     addEventListener('keydown', e => {
       const k = MOVE[e.code];
-      if (!on() || busy(e.target) && !this.locked || e.metaKey || e.altKey || e.ctrlKey) return;
+      if (!on() || !playable(e, this.locked)) return;
       if (e.code === 'BracketLeft' || e.code === 'BracketRight') { this.set({ sens: lim(Math.round((this.prefs.sens + (e.code === 'BracketLeft' ? -0.1 : 0.1)) * 10) / 10, SENS) }); return; }
       if (e.code === 'Escape' && this.mousing) { this.menu = true; this.release(); changed(); return; }
       // Tab is for getting about the page unless the mouse is playing.
@@ -89,9 +86,9 @@ export class Input {
   }
   get locked() { return document.pointerLockElement === this.canvas; }
   /** The mouse plays without being captured. */
-  private get mousing() { return this.loose && !this.menu && this.on() && !this.t.usingTouch(); }
+  private get mousing() { return this.loose && !this.menu && this.on() && device() !== 'touch'; }
   /** Whether what you do reaches the game. */
-  get active() { return !this.menu && !this.asleep && this.on() && (this.locked || this.loose || this.t.usingPad() || this.t.usingTouch()); }
+  get active() { return !this.menu && !this.asleep && this.on() && (this.locked || this.loose || device() !== 'keys'); }
   set(p: Partial<Prefs>) { Object.assign(this.prefs, p); kept.set(this.prefs); this.changed(); }
   release() { this.keys.clear(); this.scores = this.ducked = false; this.tapped.clear(); this.mouse = this.clicked = false; }
   unlock() { this.release(); if (this.locked) document.exitPointerLock(); }
@@ -99,7 +96,7 @@ export class Input {
   /** Call from a click. */
   resume() {
     this.menu = false; this.release();
-    if (this.t.usingTouch() || this.t.usingPad() || this.locked) { this.changed(); return; }
+    if (device() !== 'keys' || this.locked) { this.changed(); return; }
     if (!this.canvas.requestPointerLock) { this.loose = true; this.changed(); return; }
     this.asking = true; this.at = performance.now();
     // Without the system's acceleration where that can be had. Old browsers answer only with events, new ones with both.
@@ -131,12 +128,12 @@ export class Input {
   private turn(x: number, y: number) {
     if (!this.active) return;
     const k = BASE * this.prefs.sens;
-    this.yaw -= x * k; this.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, this.pitch - y * k * (this.prefs.invert ? -1 : 1)));
+    this.yaw -= x * k; this.pitch = clamp(this.pitch - y * k * (this.prefs.invert ? -1 : 1), -MAX_PITCH, MAX_PITCH);
     this.turned.x += x * k; this.turned.y += y * k;
   }
   /** What is held this tick. */
   tick(dt: number): Control & { dx: number; go: boolean } {
-    const down = heldOf(this.keys), has = (x: string) => down.has(x) || this.tapped.has(x), pad = this.read(), touch = this.t.usingTouch() && !this.t.usingPad();
+    const down = heldOf(this.keys), has = (x: string) => down.has(x) || this.tapped.has(x), pad = this.read(), touch = device() === 'touch';
     let side = +has('r') - +has('l'), fwd = +has('u') - +has('d'), b = (has('jump') ? JUMP : 0) | (has('crouch') ? CROUCH : 0) | (has('reload') ? RELOAD : 0) | (this.mouse || this.clicked ? FIRE : 0);
     let go = this.tapped.has('jump') || this.clicked, dx = +this.tapped.has('r') - +this.tapped.has('l');
     this.scores = down.has('scores');
@@ -146,7 +143,7 @@ export class Input {
       if (this.active) {
         // Gentle near the middle of the stick, for fine aim.
         const n = Math.hypot(pad.right.x, pad.right.y), s = n * 3.4 * this.prefs.sens * this.drag * dt;
-        if (n > 0) { this.yaw -= pad.right.x * s; this.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, this.pitch - pad.right.y * s * 0.72 * (this.prefs.invert ? -1 : 1))); this.turned.x += pad.right.x * s; }
+        if (n > 0) { this.yaw -= pad.right.x * s; this.pitch = clamp(this.pitch - pad.right.y * s * 0.72 * (this.prefs.invert ? -1 : 1), -MAX_PITCH, MAX_PITCH); this.turned.x += pad.right.x * s; }
       }
       b |= (pad.held('A') ? JUMP : 0) | (pad.held('B', 'LT') ? CROUCH : 0) | (pad.held('RT', 'RB') ? FIRE : 0) | (pad.held('X') ? RELOAD : 0);
       if (pad.held('Y', 'LB')) this.scores = true;

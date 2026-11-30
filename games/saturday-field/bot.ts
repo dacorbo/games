@@ -26,7 +26,7 @@ export class Bot {
   private sees(me: Player, o: Player) { return sees(this.match.world, me.body.x, eyeOf(me.body), me.body.z, o.body.x, o.body.y + 1, o.body.z); }
   decide(): K.Control {
     const m = this.match, me = m.find(this.id);
-    if (!me?.alive || m.phase !== 'play') return K.IDLE;
+    if (!me?.alive || !m.phase.is('play')) return K.IDLE;
     const b = me.body;
     if (me.life !== this.life) { this.life = me.life; this.foe = this.aware = this.until = 0; this.walker.ways = []; }
     if (--this.think <= 0) {

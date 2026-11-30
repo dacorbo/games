@@ -16,6 +16,7 @@
   & .ob-pad.held[data-d="0"] .ob-way:nth-of-type(1),& .ob-pad.held[data-d="1"] .ob-way:nth-of-type(2),& .ob-pad.held[data-d="2"] .ob-way:nth-of-type(3),& .ob-pad.held[data-d="3"] .ob-way:nth-of-type(4){background:#ffe14d;scale:1.25}
   &[data-phase=ended] .ob-room{position:absolute;inset:0}&[data-phase=ended] #stage{display:block}
 }
+@media(max-width:480px){.touch:not(.pad,[data-watching])[data-game=off-beat]{& #bar{gap:.4rem}& #tools{gap:.3rem}& #tools button{padding-inline:.4em}}}
 @media(orientation:portrait){.touch:not(.pad,[data-watching])[data-game=off-beat]{
   & #stage{grid-template:minmax(0,1fr) auto auto/1fr 1fr;justify-items:center;align-items:end}& .ob-room{grid-area:1/1/2/3;justify-self:stretch}& .ob-block{grid-area:2/1/3/3;height:3.4rem;max-width:30rem}& .ob-pad{max-width:min(100%,30vh)}& .ob-step{grid-area:3/1}& .ob-strike{grid-area:3/2}& #banner{bottom:40%}
 }}

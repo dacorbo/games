@@ -44,7 +44,7 @@
 /* ---- touch ---- */
 .lc-touch{position:absolute}
 .touch:not(.pad,[data-watching])[data-game=last-cage-up]{
-  & #bar{display:flex;justify-content:space-between;gap:.4rem;padding:.25rem .5rem}& #mark,& #clock{display:none}& #tools{flex-wrap:nowrap;gap:.3rem;justify-content:flex-end;width:100%}& #tools button{padding:.15em .5em;font-size:.78rem;min-height:2rem;white-space:nowrap}
+  & #bar{display:flex;justify-content:space-between;gap:.4rem;padding:.25rem .5rem}& #title,& #clock{display:none}& #tools{flex-wrap:nowrap;gap:.3rem;justify-content:flex-end;width:100%}& #tools button{padding:.15em .5em;font-size:.78rem;min-height:2rem;white-space:nowrap}
   & #game{padding:0 .3rem .3rem;gap:.1rem}& #hint{display:none}& .lc-ram{display:none}
   & .lc-hud{font-size:clamp(.66rem,.4rem + .7vw,.95rem)}
   & .lc-cart{left:50%;bottom:.4em;translate:-50% 0;width:14em;padding:.35em .6em}& .lc-pile{height:1.6em}& .lc-map{right:.4em;top:.4em;bottom:auto;width:8.4em}& .lc-board{left:.4em;top:.4em;width:10.5em}

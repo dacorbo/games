@@ -8,7 +8,6 @@ const cx = (...c: (string | false | undefined)[]) => c.filter(Boolean).join(' ')
 
 /** A player's color, by its number. */
 export const Dot = ({ color, cls }: { color: number; cls?: string }) => h('i', { class: cx('kit-dot', cls), style: { background: COLORS[color] }, 'aria-hidden': 'true' });
-export const Name = ({ color, children }: { color: number; children?: ComponentChildren }) => h('span', { class: 'kit-name' }, h(Dot, { color }), h('span', null, children));
 /** A picture from our own art. Never give it anything a player wrote. */
 export const Icon = ({ svg, cls, label }: { svg: string; cls?: string; label?: string }) =>
   h('span', { class: cx('kit-icon', cls), ...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': 'true' }), dangerouslySetInnerHTML: { __html: svg } });

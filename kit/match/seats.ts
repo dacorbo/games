@@ -28,10 +28,6 @@ export class Seats<S extends Seat> {
     const people = this.room.players();
     return from.find(c => c !== not && !this.list.some(s => s !== but && s.color === c) && !people.some(p => p.color === c)) ?? -1;
   }
-  /** Colors are the room's to give out, so a robot wearing one of theirs changes. */
-  recolor() {
-    for (const s of this.robots) if (this.room.players().some(p => p.color === s.color)) { const c = this.spare({ but: s }); if (c >= 0) s.color = c; }
-  }
 
   /** Everyone who is there as the match starts. */
   addPeople() { for (const p of this.room.players()) if (p.connected) this.add(p.id, p.color); }

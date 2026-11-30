@@ -71,7 +71,6 @@ test('a newcomer takes over a robot, or a seat of their own, and keeps their col
   assert.equal(seats.newcomer(4, people[3].color).score, 0);
   assert.equal(seats.list.length, 6); assert.ok(distinct(colors(seats)));
   seats.vacate(s); assert.ok(isRobot(s.id)); assert.equal(s.score, 7);
-  seats.robots[0].color = 0; seats.recolor(); assert.ok(distinct(colors(seats)));
 });
 
 test('phases count down, and a short clock only ever shortens', () => {

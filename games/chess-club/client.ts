@@ -16,6 +16,7 @@ import { clamp, mod } from '../../kit/math.ts';
 import { still } from '../../kit/canvas/motion.ts';
 import { actions, button, stick } from '../../kit/input/actions.ts';
 import { device, forDevice } from '../../kit/input/device.ts';
+import { nextSpot, reachable } from '../../kit/input/focus.ts';
 import { onKey } from '../../kit/input/guard.ts';
 import { el, keyed, text } from '../../kit/ui/dom.ts';
 import { mount } from '../../kit/ui/mount.ts';
@@ -363,17 +364,11 @@ function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, G.Own> {
   /** Moves around the buttons, the way the lobby does. Says whether it pressed one. */
   function focus(dx: number, dy: number, press: boolean): boolean {
     if (!dx && !dy && !press) return false;
-    const spots = [...(talking ? sheet.root : root).querySelectorAll<HTMLButtonElement>('button')].filter(b => !b.disabled && b.getClientRects().length && !b.classList.contains('cc-slot'));
+    const spots = reachable((talking ? sheet.root : root).querySelectorAll<HTMLButtonElement>('button:not(.cc-slot)'));
     const at = spots.find(b => b === document.activeElement);
     if (!at) { (spots.find(b => b.classList.contains('go')) ?? spots[0])?.focus(); return false; }
     if (press) { at.click(); return true; }
-    const mid = (e: Element) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, from = mid(at);
-    let best: HTMLElement | null = null, far = Infinity;
-    for (const e of spots) {
-      const to = mid(e), x = to.x - from.x, y = to.y - from.y, [ahead, aside] = dy ? [y * dy, Math.abs(x)] : [x * dx, Math.abs(y)];
-      if (e !== at && ahead > 4 && ahead + aside * 2 < far) { best = e; far = ahead + aside * 2; }
-    }
-    best?.focus();
+    nextSpot(spots, at, dx, dy)?.focus();
     return false;
   }
 

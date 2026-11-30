@@ -24,6 +24,18 @@ _Avoid_: Round, session, game
 Someone watching a room without being in it. They take no seat, can't play or host, and never see what only one player knows. They can wait for a room nobody has created yet.
 _Avoid_: Viewer, watcher, audience
 
+**Seat**:
+A place in a match, with everything that belongs to it, such as a score. A person or a robot has it, and it can pass from one to the other.
+_Avoid_: Slot, player slot
+
+**Robot**:
+A player the server plays itself, in a seat nobody took or for someone who has dropped out.
+_Avoid_: Bot, AI, computer, NPC
+
+**Kit**:
+The pieces games are made of, between the room and each game's own rules and art. It knows no game.
+_Avoid_: Engine, framework, library
+
 **Host**:
 The one player in a room who chooses the game and its settings, and starts or ends each match. Between matches, in the lobby, they can make anyone else in the room the host instead.
 _Avoid_: Admin, owner

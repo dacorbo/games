@@ -183,5 +183,14 @@ export const GAMES: Row[] = [
     heard: (s, _id, was) => acked(s) && moved(s.own.body, was),
   },
 ];
+/** What npm run new gives a new game, which isn't on the shelf itself. */
+export const TEMPLATE: Row[] = [
+  {
+    id: 'acorn-rush', name: 'Acorn Rush', play: 'play', wait: 10,
+    keys: wander, touch: g => { const d = turn++ % 2 ? 0.1 : -0.1; return finger(g, [0.15, 0.75], turn % 4 < 2 ? [0.15 + d, 0.75] : [0.15, 0.75 + d], 350); },
+    pad: g => pad(g, [], 350, ([[0, -1], [1, 0], [0, 1], [-1, 0]] as const)[turn++ % 4] as [number, number]),
+    heard: (s, id, was) => acked(s) && moved(by(s.view.players, id), was),
+  },
+];
 /** The list of houses a player has on their side of the exchange. */
 const houses = (g: Guest) => g.page.locator('#stage section').filter({ has: g.page.getByRole('heading', { name: 'Your houses' }) }).getByRole('button').filter({ hasNotText: /^Pull$/ });

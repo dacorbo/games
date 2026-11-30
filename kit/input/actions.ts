@@ -81,7 +81,7 @@ export function aimAngle(a: Aim, from: Point, world: (page: Point) => Point): nu
 
 const NAMES: Record<string, string> = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Escape: 'Esc', up: 'D-pad up', down: 'D-pad down', left: 'D-pad left', right: 'D-pad right' };
 /** A key or controller button as a player would say it. */
-export const keyName = (code: string) => NAMES[code] ?? code.replace(/^Key|^Digit|(?<=^Shift|^Control|^Alt)(Left|Right)$/, '');
+const keyName = (code: string) => NAMES[code] ?? code.replace(/^Key|^Digit|(?<=^Shift|^Control|^Alt)(Left|Right)$/, '');
 
 export type Options = {
   /** Where mouse buttons count. */

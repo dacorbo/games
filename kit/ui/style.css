@@ -1,6 +1,5 @@
 /* Looks for the kit's parts. Everything is inside :where(), so any rule of a game's own wins, and colors come from its variables. */
 :where(.kit-dot){display:inline-block;flex:none;width:.8em;height:.8em;border-radius:50%;margin-right:.45em;vertical-align:-.04em}
-:where(.kit-name){display:inline-flex;align-items:center;min-width:0}:where(.kit-name>span){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 :where(.kit-icon){display:inline-block}:where(.kit-icon svg){display:block;width:100%;height:100%}
 :where(.kit-card){position:absolute;left:50%;top:50%;translate:-50% -50%;z-index:2;width:max-content;max-width:96%;max-height:100%;overflow:auto;padding:1rem 1.6rem;border-radius:1rem;background:var(--card);color:var(--card-ink);box-shadow:0 8px 0 var(--edge);text-align:center;text-wrap:balance}
 :where(.kit-intro){position:absolute;inset:0;display:grid;place-content:center;text-align:center;pointer-events:none;text-shadow:0 3px 0 var(--deep),0 0 14px var(--deep)}

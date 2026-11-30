@@ -6,8 +6,8 @@ import art from './art.svg';
 import * as A from '../../shared/client/audio.ts';
 import type { Context, Screen } from '../../kit/game.ts';
 import { mmss } from '../../kit/format.ts';
-import { ranked } from '../../kit/match/standings.ts';
 import { actions, button, stick } from '../../kit/input/actions.ts';
+import { nextSpot, reachable, stepping } from '../../kit/input/focus.ts';
 import { forDevice } from '../../kit/input/device.ts';
 import { onKey } from '../../kit/input/guard.ts';
 import { el, replay, same, text } from '../../kit/ui/dom.ts';
@@ -17,7 +17,6 @@ import { Button, h, type ComponentChild } from '../../kit/ui/parts.ts';
 const TINT = ['#f2a93b', '#7fc6e8', '#e8865a', '#b9a2f0', '#f2745f', '#a8d672', '#f0d264', '#f09ac0']; // the letter and name say which cord it is; this only helps
 const STATE: Record<G.Cord, string> = { free: 'Free', caller: 'Caller on', house: 'House on', ringing: 'Ringing', talking: 'In use', dead: 'Underwater' };
 const GROUPS: [string, (n: G.Note) => boolean][] = [['Who lives where', n => n.k === 'lives'], ['Who does what', n => n.k === 'trade'], ['Who knows whom', n => n.k === 'kin']];
-const FIRST = 0.4, NEXT = 0.14; // seconds before a held direction on a controller repeats
 const svgNS = 'http://www.w3.org/2000/svg';
 type End = { on: 'call' | 'house'; id: number };
 /** A caller or a house. How long a caller has left is written straight in, as it never stops changing. */
@@ -179,15 +178,13 @@ function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, G.Own> {
 
   // ---- controller ----
   const pad = actions(ctx, { way: stick({ keys: 'none' }), read: stick({ keys: 'none', pad: 'right' }), press: button({ pad: ['A'] }), back: button({ pad: ['B'] }) });
-  let again = 0;
+  const stepped = stepping();
   function tick() {
-    const { way, read, press, back } = pad.read(), now = performance.now() / 1000, { dx, dy } = way;
+    const { way, read, press, back } = pad.read(), { dx, dy } = way, step = stepped(dx, dy, performance.now() / 1000);
     if (spectating || !snap) return;
     if (read.y) book.scrollTop += read.y * 18;
-    const step = way.hit || !!(dx || dy) && now >= again;
-    if (step) again = now + (way.hit ? FIRST : NEXT);
     if (!step && !press.hit && !back.hit) return;
-    const spots = [...root.querySelectorAll<HTMLButtonElement>('button')].filter(e => !e.disabled && e.getClientRects().length), at = spots.find(e => e === document.activeElement);
+    const spots = reachable(root.querySelectorAll<HTMLButtonElement>('button')), at = spots.find(e => e === document.activeElement);
     const main = (e: End) => [...root.querySelectorAll<HTMLElement>('.sw-main')].find(b => b.dataset.focus === `${e.on} ${e.id}`);
     if (back.hit && picked) { const was = picked; pick(null); main(was)?.focus(); return; }
     if (!at) { if (step || press.hit) (spots.find(e => e.classList.contains('sw-main')) ?? spots[0])?.focus(); return; }
@@ -200,10 +197,7 @@ function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, G.Own> {
       return;
     }
     if (!step) return;
-    // Dead ahead beats off to the side.
-    const mid = (e: Element) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, from = mid(at);
-    const far = (e: Element) => { const to = mid(e), x = to.x - from.x, y = to.y - from.y, [ahead, aside] = dy ? [y * dy, Math.abs(x)] : [x * dx, Math.abs(y)]; return ahead > 4 ? ahead + aside * 2 : Infinity; };
-    ranked(spots.filter(e => far(e) < Infinity), e => -far(e))[0]?.focus();
+    nextSpot(spots, at, dx, dy)?.focus();
   }
 
   let drawn = '';

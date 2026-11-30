@@ -13,7 +13,7 @@ export function blocked(r: RoomView, g: GameInfo | undefined) {
 }
 export const range = ([a, b]: GameInfo['players']) => (a === b ? `${a}` : `${a}–${b}`) + (b === 1 ? ' player' : ' players');
 export const crowd = (r: RoomView) => (r.spectators ? `${r.spectators} spectating` : '');
-export const inLobby = (r: RoomView) => r.phase === 'pick' || r.phase === 'setup';
+const inLobby = (r: RoomView) => r.phase === 'pick' || r.phase === 'setup';
 export const inGame = (r: RoomView) => r.phase === 'match' || r.phase === 'ended';
 /** Who could take over as host, whether or not they are here now. */
 export const heirs = ({ room, id }: In) => room.players.filter(p => p.id !== id);

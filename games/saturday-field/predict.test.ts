@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as K from './protocol.ts';
 import * as P from './physics.ts';
-import { AHEAD, Predictor } from './predict.ts';
+import { Predictor } from './predict.ts';
+import { AHEAD } from '../../kit/net/predictor.ts';
 import { testYard } from './maps/test-yard.ts';
 
 const w = testYard();

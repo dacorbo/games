@@ -21,5 +21,3 @@ export function preference<T>(key: string, fallback: T, check: (stored: unknown)
 export const numberIn = (min: number, max: number) => (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : undefined);
 /** One of a few words. */
 export const oneOf = <T extends string>(...words: T[]) => (v: unknown) => words.find(w => w === v);
-/** Yes or no. */
-export const yesNo = (v: unknown) => (typeof v === 'boolean' ? v : undefined);

@@ -5,16 +5,18 @@ import * as G from './rules.ts';
 import { readMove } from './input.ts';
 import { ChessMatch, chessClub } from './match.ts';
 import { deliver } from '../../kit/game.ts';
-import { Music } from '../../shared/server/music.ts';
+import { testMatch } from '../../kit/testing/match.ts';
+import type { Music } from '../../shared/server/music.ts';
 import { SPECTATOR } from '../../shared/protocol.ts';
 
 const NAMES = ['Ana', 'Bo', 'Cy', 'Di', 'Ed', 'Flo', 'Gus', 'Hal'];
 const sq = (s: string) => s.charCodeAt(0) - 97 + (8 - +s[1]) * 8;
 const mv = (s: string): G.Move => (s[1] === '@' ? { drop: s[0].toLowerCase() as 'p', to: sq(s.slice(2)) } : { from: sq(s), to: sq(s.slice(2)), ...(s[4] ? { promo: s[4] as 'q' } : {}) });
-function setup(n: number, change: Partial<G.Settings> = {}, music = new Music()) { // not testMatch, as a rematch has to have the last one's music
-  const people = Array.from({ length: n }, (_, i) => ({ id: i + 1, name: NAMES[i], color: i, connected: true }));
-  const m = new ChessMatch({ players: () => people, settings: { ...G.defaults(), ...change }, music });
-  const tick = (s: number) => { for (let i = 0; i < Math.round(s * 60); i++) m.tick(); };
+let seed = 0;
+/** A rematch has the last one's music. */
+function setup(n: number, change: Partial<G.Settings> = {}, from?: Music) {
+  const { m, people, music, run: tick, input, join, remove: drop } = testMatch(chessClub, n, change, { music: from, seed: ++seed });
+  for (const p of people) p.name = NAMES[p.id - 1];
   const at = (id: number) => m.seats.findIndex(s => s.id === id);
   const ready = () => { for (const p of people) if (at(p.id) >= 0) deliver(chessClub, m, p.id, { a: 'ready' }); m.tick(); };
   /** Sits everyone in order, then starts. */
@@ -26,9 +28,7 @@ function setup(n: number, change: Partial<G.Settings> = {}, music = new Music())
   const move = (board: number, ...moves: string[]) => { for (const s of moves) { const b = m.boards[board], ply = b.ply; deliver(chessClub, m, m.seats[board * 2 + b.pos.turn].id, { a: 'move', board, ply, move: mv(s) }); assert.equal(b.ply, ply + 1, s); } };
   const put = (board: number, fen: string, ...pockets: number[][]) => { const b = m.boards[board]; b.pos = C.fromFen(fen); b.seen.clear(); b.view = null; b.bot = null; pockets.forEach((p, side) => (m.seats[board * 2 + side].pocket = p)); };
   const over = () => { m.tick(); assert.equal(m.phase.name, 'over'); tick(G.OVER + 0.1); return m.result; };
-  const input = (id: number, data: unknown) => deliver(chessClub, m, id, data);
-  const come = (id: number) => { people.push({ id, name: NAMES[id - 1], color: 0, connected: true }); m.join(id); };
-  const drop = (id: number) => { people.splice(people.findIndex(p => p.id === id), 1); m.remove(id); };
+  const come = (id: number) => { join(id).name = NAMES[id - 1]; };
   return { m, music, people, tick, at, ready, begin, move, put, over, come, drop, input };
 }
 const CHESS = { mode: G.CHESS }, FOOL = ['f2f3', 'e7e5', 'g2g4', 'd8h4'];

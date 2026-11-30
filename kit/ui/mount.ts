@@ -1,6 +1,6 @@
 import './style.css';
 import { render, type ComponentChild } from 'preact';
-import { el, same } from './dom.ts';
+import { el, same, show } from './dom.ts';
 
 const KEY = '[data-focus]';
 /**
@@ -25,7 +25,7 @@ export function mount<D>(into: HTMLElement, signal: AbortSignal, draw: (data: D)
     /** Draws, if this differs from last time. Says whether it did. Nothing hides it. */
     show(data: D | null) {
       if (signal.aborted) return false;
-      root.hidden = data === null;
+      show(root, data !== null);
       if (data === null) return false;
       const k = same(data);
       if (k === key) return false;

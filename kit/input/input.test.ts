@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Keys } from './keys.ts';
+import { nextSpot, stepping } from './focus.ts';
 import { busy } from './guard.ts';
 import { numberIn, oneOf, preference } from './store.ts';
 
@@ -55,4 +56,17 @@ test('preferences survive bad data, old formats and nowhere to keep them', () =>
     assert.equal(n.get(), 5);
     n.set(3); assert.equal(n.get(), 3);
   } finally { if (real) Object.defineProperty(g, 'localStorage', real); else delete g.localStorage; }
+});
+
+test('a held direction steps at once, then after a while, then steadily, and a new one at once', () => {
+  const step = stepping(0.1), got: number[] = [];
+  for (let i = 0; i <= 70; i++) if (step(1, 0, i / 100)) got.push(i);
+  assert.deepEqual(got.map(i => Math.round(i / 10)), [0, 4, 5, 6, 7]);
+  assert.ok(step(0, 1, 0.71)); assert.ok(!step(0, 0, 0.72)); assert.ok(step(0, 1, 0.73));
+});
+test('the nearest spot that way is found, dead ahead before off to the side', () => {
+  const at = (x: number, y: number) => ({ getBoundingClientRect: () => ({ x, y, width: 10, height: 10 }) }) as unknown as Element;
+  const a = at(0, 0), right = at(100, 0), askew = at(60, 60), below = at(0, 80), all = [a, askew, right, below];
+  assert.equal(nextSpot(all, a, 1, 0), right); assert.equal(nextSpot(all, a, 0, 1), below);
+  assert.equal(nextSpot(all, a, -1, 0), null); assert.equal(nextSpot(all, right, 0, 1), askew);
 });

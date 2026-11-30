@@ -9,6 +9,7 @@ import type { Context, Screen } from '../../kit/game.ts';
 import { list } from '../../kit/format.ts';
 import { placeOf, ranked } from '../../kit/match/standings.ts';
 import { actions, button, stick } from '../../kit/input/actions.ts';
+import { nextSpot, reachable, stepping } from '../../kit/input/focus.ts';
 import { drawn, el, replay, text } from '../../kit/ui/dom.ts';
 import { mount } from '../../kit/ui/mount.ts';
 import { Button, Dot, Fragment, Icon, Scores, h, type ComponentChild } from '../../kit/ui/parts.ts';
@@ -18,7 +19,6 @@ const LABEL: Record<G.Kind, string> = { cloth: 'Cloth treasure', metal: 'Metal t
 const does = (k: G.Kind) => (k === 'junk' ? 'worth nothing' : G.RUINS[k] ? `${k === 'goat' ? 'smashes' : k === 'moths' ? 'eat' : 'rusts'} ${G.RUINS[k]}` : '');
 const said = (k: G.Kind) => (G.RUINS[k] ? (k === 'goat' ? 'a goat' : k) : k === 'junk' ? 'junk' : `a ${k} treasure`);
 const PATTER = ['Smells of money. Or kelp.', 'No refunds, no sniffing.', 'Hardly damp at all!', 'It was rattling. It has stopped.', 'One careful owner, at the bottom of the sea.', 'I have not opened it. I am a professional.', 'Look at that woodwork.', 'Somebody will regret this one.'];
-const FIRST = 0.4, NEXT = 0.12; // seconds before a held direction on a controller repeats
 
 type Row = G.PlayerView & { name: string };
 type Seat = Row & { away: boolean };
@@ -156,26 +156,21 @@ function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, G.Own> {
 
   // ---- controller ----
   const pad = actions(ctx, { way: stick({ keys: 'none' }), press: button({ pad: ['A'] }), less: button({ pad: ['LB'] }), more: button({ pad: ['RB'] }) });
-  let again = 0;
+  const stepped = stepping(0.12);
   function tick() {
-    const { way, press, less, more } = pad.read(), now = performance.now() / 1000, { dx, dy } = way;
+    const { way, press, less, more } = pad.read(), { dx, dy } = way, step = stepped(dx, dy, performance.now() / 1000);
     if (ctx.spectating || !m) return;
     if (way.from || press.hit || less.hit || more.hit) here();
-    const step = way.hit || !!(dx || dy) && now >= again;
-    if (step) again = now + (way.hit ? FIRST : NEXT);
     if (!step && !press.hit && !less.hit && !more.hit) return;
     const bidding = panel.root.querySelector<HTMLInputElement>('input');
     if (bidding && (less.hit || more.hit)) bid(amount + G.STEP * (+more.hit - +less.hit));
-    const spots = [...panel.root.querySelectorAll<HTMLButtonElement | HTMLInputElement>('button,input')].filter(e => !e.disabled && e.getClientRects().length), at = spots.find(e => e === document.activeElement);
+    const spots = reachable(panel.root.querySelectorAll<HTMLButtonElement | HTMLInputElement>('button,input')), at = spots.find(e => e === document.activeElement);
     // Reaching the desk isn't yet doing anything.
     if (!at) { if (step || press.hit) (spots.find(e => e === bidding || e.classList.contains('go')) ?? spots[0])?.focus(); return; }
     if (press.hit) { if (at === bidding) spots.find(e => e.classList.contains('go'))?.focus(); else at.click(); return; }
     if (!step) return;
     if (at === bidding && dx) { bid(amount + G.STEP * dx); return; }
-    // Dead ahead beats off to the side.
-    const mid = (e: Element) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, from = mid(at);
-    const far = (e: Element) => { const to = mid(e), x = to.x - from.x, y = to.y - from.y, [ahead, aside] = dy ? [y * dy, Math.abs(x)] : [x * dx, Math.abs(y)]; return ahead > 4 ? ahead + aside * 2 : Infinity; };
-    ranked(spots.filter(e => far(e) < Infinity), e => -far(e))[0]?.focus();
+    nextSpot(spots, at, dx, dy)?.focus();
   }
   return { view, tick };
 }

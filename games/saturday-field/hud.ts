@@ -1,74 +1,96 @@
-// What is written over the field. Plain elements, touched only when something in them changes.
+// What is written over the field. What moves or changes every frame is plain elements; the rest only draws when it has changed.
 import * as G from './rules.ts';
 import * as K from './protocol.ts';
 import { chance } from './chance.ts';
 import { colorOf } from './look.ts';
 import { mmss } from '../../kit/format.ts';
-import { el, show, text } from '../../kit/ui/dom.ts';
+import { ranked } from '../../kit/match/standings.ts';
+import { el, replay, show, text } from '../../kit/ui/dom.ts';
+import { mount } from '../../kit/ui/mount.ts';
+import { h, type ComponentChild } from '../../kit/ui/parts.ts';
 import type { Person } from '../../shared/protocol.ts';
 
 const css = (e: HTMLElement, k: string, v: string) => { if (e.style.getPropertyValue(k) !== v) e.style.setProperty(k, v); };
 /** A team's badge, as on its vests: a square for red, two bars for blue. */
 const badge = (team: number) => el('i', `sf-badge t${team}`);
+const Badge = ({ team }: { team: number }) => (team < 0 ? null : h('i', { class: `sf-badge t${team}` }));
+/** Someone as they were written, so a line stays as it was when they change or go. */
+type Who = { name: string; team: number; color: string };
+const Who = ({ name, team, color }: Who) => h('b', { style: { color: tint(color) } }, h(Badge, { team }), name);
 
-type Line = { on: HTMLElement; x: number };
+type Line = { key: number; me: boolean; by: Who; on: Who | null; x: number };
+type Score = { score: number; team: number; color: string };
+const Score = ({ cls, side: s }: { cls: string; side: Score | null }) =>
+  s && h('span', { class: cls, style: { background: s.color, color: s.team < 0 ? (dark(s.color) ? '#fff' : '#20283a') : undefined }, 'aria-label': G.TEAM_NAMES[s.team] }, h(Badge, { team: s.team }), s.team < 0 ? s.score : h('em', null, s.score));
+type Board = { groups: { label: string; color?: string; rows: (Who & { id: number; me: boolean; away: boolean; nums: (string | number)[] })[] }[]; hill: boolean };
+/** Both teams in one table, so that their columns line up. */
+const Table = ({ groups, hill }: Board) => h('table', null, groups.map((g, i) => h('tbody', { key: i },
+  h('tr', { class: 'head', style: { background: g.color } }, h('th', null, g.label), ['Hill', 'Splats', 'Out'].slice(hill ? 0 : 1).map(s => h('td', null, s))),
+  g.rows.map(p => h('tr', { key: p.id, class: `${p.me ? 'me ' : ''}${p.away ? 'away' : ''}` },
+    h('th', null, p.team >= 0 ? h(Badge, { team: p.team }) : h('i', { class: 'dot', style: { background: p.color } }), p.name),
+    p.nums.map(n => h('td', null, n)))))));
 export type State = {
   v: K.View; own: K.Own; now: number; myId: number; spectating: boolean;
   ammo: number; reload: number; alive: boolean;
   /** Who is being watched, by a spectator. 0 is the whole field. */
   watching: number; auto: boolean;
-  scores: boolean; touch: boolean; pad: boolean; playing: boolean;
+  scores: boolean;
   settings: G.Settings;
 };
 
 export class Hud {
   readonly root = el('div', 'sf-hud');
-  private left = el('span', 'l'); private time = el('b', ''); private right = el('span', 'r');
-  private top = el('div', 'sf-top', this.left, this.time, this.right);
-  private status = el('div', 'sf-status');
-  private feed = el('div', 'sf-feed');
   private cross = el('div', 'sf-cross', el('i', ''), el('b', ''));
   private cells = Array.from({ length: G.HOPPER }, () => el('i', ''));
   private count = el('span', '');
   private ammo = el('div', 'sf-ammo', el('div', '', ...this.cells), this.count);
-  private health = el('div', 'sf-health');
-  private big = el('div', 'sf-big'); private sub = el('div', 'sf-sub');
-  private note = el('div', 'sf-note');
-  private board = el('div', 'sf-board');
   private mark = el('div', 'sf-mark', el('i', ''), el('span', ''));
   private tags = new Map<number, HTMLElement>();
   private tagBox = el('div', 'sf-tags');
   private splash = document.createElement('canvas');
   private lines: Line[] = [];
-  private boardKey = ''; private hitAt = -9; private noteAt = -9;
+  private made = 0; private noteAt = -9;
   private people: () => readonly Person[];
 
-  constructor(people: () => readonly Person[], myId: number) {
-    this.people = people; this.myId = myId;
+  private signal: AbortSignal;
+  private myId: number;
+  /** In the order they are drawn over each other. */
+  private top; private status; private feed; private health; private big; private sub; private note; private board;
+  constructor(stage: HTMLElement, signal: AbortSignal, people: () => readonly Person[], myId: number) {
+    this.people = people; this.myId = myId; this.signal = signal;
     this.splash.className = 'sf-splash'; this.splash.hidden = true;
     for (const e of [this.splash, this.cross, this.tagBox, this.mark]) e.ariaHidden = 'true';
-    this.status.role = 'status'; this.feed.ariaLive = 'off';
-    this.root.append(this.tagBox, this.mark, this.splash, this.cross, this.top, this.status, this.feed, this.ammo, this.health, this.big, this.sub, this.note, this.board);
+    stage.append(this.root);
+    this.root.append(this.tagBox, this.mark, this.splash, this.cross);
+    this.top = this.part<{ left: Score | null; right: Score | null; time: string; hurry: boolean }>('sf-top', m => [
+      h(Score, { cls: 'l', side: m.left }), h('b', { class: m.hurry ? 'hurry' : '' }, m.time), h(Score, { cls: 'r', side: m.right }),
+    ]);
+    this.status = this.part<string>('sf-status', s => s);
+    this.feed = this.part<Line[]>('sf-feed', lines => lines.map(l => h('p', { key: l.key, class: l.me ? 'me' : '' }, h(Who, l.by), l.on ? [' splatted ', h(Who, l.on)] : ' splatted themselves')));
+    this.root.append(this.ammo);
+    this.health = this.part<{ left: number; of: number }>('sf-health', m => Array.from({ length: m.of }, (_, i) => h('i', { class: i < m.left ? '' : 'e' })));
+    this.big = this.part<string>('sf-big', s => s);
+    this.sub = this.part<{ words: string; by?: Who }>('sf-sub', m => [m.words, m.by && h(Who, m.by)]);
+    this.note = this.part<string>('sf-note', s => s);
+    this.board = this.part<Board>('sf-board', m => h(Table, m));
+    this.status.root.role = 'status'; this.feed.root.ariaLive = 'off';
   }
-  private myId: number;
+  private part<D>(cls: string, draw: (data: D) => ComponentChild) { const m = mount<D>(this.root, this.signal, draw, { cls }); m.root.hidden = true; return m; }
+  /** What opens the scores when it is tapped. */
+  get scores() { return this.top.root; }
   private robots = new Map<number, string>();
   private list: readonly K.PlayerView[] | null = null;
   /** Robots' names come with the view. */
   know(v: K.View) { if (this.list === v.players) return; this.list = v.players; for (const p of v.players) if (p.bot) this.robots.set(p.id, p.bot); }
   name(id: number) { return this.robots.get(id) ?? this.people().find(p => p.id === id)?.name ?? 'Someone'; }
-  private span(v: K.View, id: number) {
-    const p = v.players.find(q => q.id === id), s = el('b', '', ...(p && p.team >= 0 ? [badge(p.team)] : []), this.name(id));
-    s.style.color = tint(colorOf(p));
-    return s;
-  }
+  private who(v: K.View, id: number): Who { const p = v.players.find(q => q.id === id); return { name: this.name(id), team: p?.team ?? -1, color: colorOf(p) }; }
   splat(v: K.View, s: K.Splat, now: number) {
-    const on = el('p', s.by === this.myId || s.on === this.myId ? 'me' : '', this.span(v, s.by), s.by === s.on ? ' splatted themselves' : ' splatted ', ...(s.by === s.on ? [] : [this.span(v, s.on)]));
-    this.feed.append(on); this.lines.push({ on, x: now + 6 });
-    while (this.lines.length > 5) this.lines.shift()!.on.remove();
+    this.lines.push({ key: this.made++, me: s.by === this.myId || s.on === this.myId, by: this.who(v, s.by), on: s.by === s.on ? null : this.who(v, s.on), x: now + 6 });
+    if (this.lines.length > 5) this.lines.shift();
   }
-  clearFeed() { this.feed.replaceChildren(); this.lines = []; }
-  hit(now: number, kind: 'hit' | 'out' | 'safe') { this.hitAt = now; this.cross.className = 'sf-cross'; void this.cross.offsetWidth; this.cross.className = 'sf-cross ' + kind; }
-  say(s: string, now: number) { text(this.note, s); this.noteAt = now; show(this.note, true); }
+  clearFeed() { this.lines = []; }
+  hit(kind: 'hit' | 'out' | 'safe') { this.cross.className = 'sf-cross'; replay(this.cross, kind); }
+  say(s: string, now: number) { this.note.show(s); this.noteAt = now; }
   /** Paint all over your mask. */
   mask(c: string, seed: number, full: boolean) {
     const cv = this.splash, W = 64, H = 36, g = cv.getContext('2d', { willReadFrequently: true })!, off = cv.hidden || cv.classList.contains('off');
@@ -91,20 +113,15 @@ export class Hud {
 
   update(s: State) {
     const { v, own, now } = s, me = v.players.find(p => p.id === s.myId), teams = G.isTeams(v.mode), hill = G.isHill(v.mode);
-    while (this.lines.length && this.lines[0].x < now) this.lines.shift()!.on.remove();
-    if (now - this.noteAt > 1.6) show(this.note, false);
+    while (this.lines.length && this.lines[0].x < now) this.lines.shift();
+    this.feed.show(this.lines);
+    if (now - this.noteAt > 1.6) this.note.show(null);
     // Scores, yours on the left.
-    const a = teams ? (me?.team === G.BLUE ? G.BLUE : G.RED) : -1, solo = teams ? [] : [...v.players].sort((p, q) => q.score - p.score);
-    if (teams && v.teams) {
-      for (const [e, t] of [[this.left, a], [this.right, 1 - a]] as const) { if (e.dataset.t !== String(t)) { e.dataset.t = String(t); e.replaceChildren(badge(t), el('em', '')); css(e, 'background', G.TEAM_COLORS[t]); e.ariaLabel = G.TEAM_NAMES[t]; } text(e.lastElementChild as HTMLElement, String(v.teams[t])); }
-    } else {
-      const first = me ?? solo[0], rival = solo.find(p => p !== first);
-      for (const [e, p] of [[this.left, first], [this.right, rival]] as const) { show(e, !!p); if (!p) continue; const c = colorOf(p); css(e, 'background', c); css(e, 'color', dark(c) ? '#fff' : '#20283a'); text(e, String(p.score)); }
-    }
-    text(this.time, v.phase === 'ready' ? mmss(s.settings.minutes * 60) : v.phase === 'over' ? '0:00' : mmss(v.left));
-    this.time.classList.toggle('hurry', v.phase === 'play' && v.left <= 30);
-    text(this.status, this.line(s, me));
-    show(this.status, !!this.status.textContent);
+    const mineFirst = me?.team === G.BLUE ? [G.BLUE, G.RED] : [G.RED, G.BLUE], solo = ranked(v.players, p => p.score), first = me ?? solo[0];
+    const [left, right] = teams ? mineFirst.map((t): Score => ({ score: v.teams?.[t] ?? 0, team: t, color: G.TEAM_COLORS[t] }))
+      : [first, solo.find(p => p !== first)].map((p): Score | null => p ? { score: p.score, team: -1, color: colorOf(p) } : null);
+    this.top.show({ left, right, time: v.phase === 'ready' ? mmss(s.settings.minutes * 60) : v.phase === 'over' ? '0:00' : mmss(v.left), hurry: v.phase === 'play' && v.left <= 30 });
+    this.status.show(this.line(s, me) || null);
     // Your own things.
     const mine = !s.spectating && s.alive && v.phase !== 'over';
     show(this.cross, mine);
@@ -116,25 +133,21 @@ export class Hud {
       text(this.count, s.reload > 0 ? '…' : String(s.ammo));
       this.ammo.classList.toggle('low', s.ammo <= 4 || s.reload > 0);
     }
-    const left = s.settings.hits - (me?.hurt ?? 0);
-    show(this.health, mine && s.settings.hits > 1);
-    if (!this.health.hidden && this.health.dataset.k !== `${left}/${s.settings.hits}`) { this.health.dataset.k = `${left}/${s.settings.hits}`; this.health.replaceChildren(...Array.from({ length: s.settings.hits }, (_, i) => el('i', i < left ? '' : 'e'))); this.health.ariaLabel = `${left} of ${s.settings.hits} hits left`; }
+    const health = { left: s.settings.hits - (me?.hurt ?? 0), of: s.settings.hits };
+    if (this.health.show(mine && health.of > 1 ? health : null)) this.health.root.ariaLabel = `${health.left} of ${health.of} hits left`;
     // The middle of the screen.
-    let big = '', sub = '';
-    if (v.phase === 'ready') { big = String(Math.max(1, Math.ceil(v.left))); sub = me && teams ? `You’re on ${G.TEAM_NAMES[me.team]}` : hill ? 'Hold the hill' : 'Everyone for themselves'; }
-    else if (v.phase === 'over') { big = verdict(v.won ?? []); }
-    else if (!s.spectating && own.back !== undefined) { big = `Back in ${Math.max(1, Math.ceil(own.back / 60))}`; }
-    else if (v.phase === 'play' && v.left > s.settings.minutes * 60 - 0.9) big = 'Go!';
-    if (!s.spectating && own.back !== undefined && v.phase === 'play') {
-      const key = `${own.by}`;
-      if (this.sub.dataset.by !== key) { this.sub.dataset.by = key; this.sub.replaceChildren(...(own.by === s.myId ? ['Your own paint!'] : ['Splatted by ', this.span(v, own.by!)])); }
-    } else { if (this.sub.dataset.by) { delete this.sub.dataset.by; this.sub.replaceChildren(); } text(this.sub, sub); }
-    text(this.big, big);
-    this.big.className = `sf-big ${v.phase}${!s.alive && v.phase === 'play' ? ' back' : ''}`;
-    if (v.phase === 'over') css(this.big, '--c', '#fff');
-    show(this.big, !!big); show(this.sub, !!this.sub.textContent);
-    show(this.board, s.scores || v.phase === 'over');
-    if (!this.board.hidden) this.table(s);
+    let big = '', sub: { words: string; by?: Who } = { words: '' };
+    const out = !s.spectating && own.back !== undefined;
+    if (v.phase === 'ready') { big = String(Math.max(1, Math.ceil(v.left))); sub.words = me && teams ? `You’re on ${G.TEAM_NAMES[me.team]}` : hill ? 'Hold the hill' : 'Everyone for themselves'; }
+    else if (v.phase === 'over') big = verdict(v.won ?? []);
+    else if (out) {
+      big = `Back in ${Math.max(1, Math.ceil(own.back! / 60))}`;
+      sub = own.by === s.myId ? { words: 'Your own paint!' } : { words: 'Splatted by ', by: this.who(v, own.by!) };
+    } else if (v.left > s.settings.minutes * 60 - 0.9) big = 'Go!';
+    this.big.show(big || null);
+    this.big.root.className = `sf-big ${v.phase}${!s.alive && v.phase === 'play' ? ' back' : ''}`;
+    this.sub.show(sub.words ? sub : null);
+    this.board.show(s.scores || v.phase === 'over' ? this.rows(s) : null);
     this.root.classList.toggle('over', v.phase === 'over');
   }
   private line(s: State, me: K.PlayerView | undefined): string {
@@ -150,18 +163,10 @@ export class Hud {
     if (s.own.shield && me && s.alive) return 'Protected until you shoot';
     return goal ? `First to ${goal}` : '';
   }
-  private table(s: State) {
-    const { v } = s, teams = G.isTeams(v.mode), hill = G.isHill(v.mode), key = JSON.stringify([v.players.map(p => [p.id, p.score, p.splats, p.outs, p.team, p.f & K.AWAY, this.name(p.id)]), v.teams]);
-    if (key === this.boardKey) return;
-    this.boardKey = key;
-    const rows = (list: K.PlayerView[]) => [...list].sort((a, b) => b.score - a.score || b.splats - a.splats || a.outs - b.outs).map(p => {
-      const dot = el('i', 'dot'); dot.style.background = colorOf(p);
-      return el('tr', (p.id === s.myId ? 'me ' : '') + (p.f & K.AWAY ? 'away' : ''), el('th', '', p.team >= 0 ? badge(p.team) : dot, this.name(p.id)), ...(hill ? [el('td', '', `${p.score}s`)] : []), el('td', '', String(p.splats)), el('td', '', String(p.outs)));
-    });
-    const head = (label: string, c?: string) => { const t = el('tr', 'head', el('th', '', label), ...(hill ? [el('td', '', 'Hill')] : []), el('td', '', 'Splats'), el('td', '', 'Out')); if (c) t.style.background = c; return t; };
-    this.board.replaceChildren(el('table', '', ...(teams
-      ? [G.RED, G.BLUE].flatMap(t => [head(`${G.TEAM_NAMES[t]} ${v.teams?.[t] ?? 0}`, G.TEAM_COLORS[t]), ...rows(v.players.filter(p => p.team === t))])
-      : [head(G.SETTINGS.mode.options[v.mode][1]), ...rows(v.players)])));
+  private rows({ v, myId }: State): Board {
+    const hill = G.isHill(v.mode), group = (label: string, list: K.PlayerView[], color?: string) => ({ label, color, rows: ranked(list, p => p.score, p => p.splats, p => -p.outs).map(p =>
+      ({ id: p.id, name: this.name(p.id), team: p.team, color: colorOf(p), me: p.id === myId, away: !!(p.f & K.AWAY), nums: [...(hill ? [`${p.score}s`] : []), p.splats, p.outs] })) });
+    return { hill, groups: G.isTeams(v.mode) ? [G.RED, G.BLUE].map(t => group(`${G.TEAM_NAMES[t]} ${v.teams?.[t] ?? 0}`, v.players.filter(p => p.team === t), G.TEAM_COLORS[t])) : [group(G.SETTINGS.mode.options[v.mode][1], v.players)] };
   }
   /** The hill's marker, always in reach of the eye. */
   hill(on: boolean, x: number, y: number, edge: boolean, c: string, label: string) {

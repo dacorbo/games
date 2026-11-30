@@ -6,6 +6,8 @@ import { guideOf, nodeAt, pathSteps, scratch, Walker, type Guide, type Scratch, 
 import { sees } from './world.ts';
 import type { FieldMatch, Player } from './match.ts';
 import type { Step } from './inbox.ts';
+import { angle as spin, clamp } from '../../kit/math.ts';
+import { isRobot } from '../../kit/robots.ts';
 
 type Skill = {
   /** Seconds before they react to someone, radians a second they can turn, and how far off they aim at worst. */
@@ -24,7 +26,6 @@ export const SKILLS: Skill[] = [
 const VIEW = 1, EARSHOT = 24;
 /** Milliseconds of a tick that may go on learning a map, and on finding ways. */
 const LEARN = 4, SEEK = 1;
-const spin = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 type Spot = { x: number; y: number; z: number };
 
 /** Whether someone is in plain sight, whichever way they are facing. */
@@ -85,7 +86,7 @@ class Robot {
   tick(p: Player): K.Control {
     const { c } = this, m = c.m, s = c.skill, b = p.body;
     if (p.life !== this.life) this.begin(p);
-    if (m.phase !== 'play' || !p.alive) return K.tidy({ ...K.IDLE, yaw: this.yaw });
+    if (!m.phase.is('play') || !p.alive) return K.tidy({ ...K.IDLE, yaw: this.yaw });
     if (!this.feet && c.guide) this.feet = new Feet(c.guide.nav);
     if ((m.ticks + this.id * 5) % 6 === 0) this.look(p);
     const foe = this.foe ? m.find(this.foe) : undefined;
@@ -131,8 +132,8 @@ class Robot {
     }
     // Nobody can spin round at once. What they meant to do with their feet still holds.
     const was = this.yaw, max = s.turn / 60, by = spin(yaw - this.yaw);
-    this.yaw = spin(this.yaw + Math.max(-max, Math.min(max, by * 0.25)));
-    this.pitch += Math.max(-max, Math.min(max, (pitch - this.pitch) * 0.25));
+    this.yaw = spin(this.yaw + clamp(by * 0.25, -max, max));
+    this.pitch += clamp((pitch - this.pitch) * 0.25, -max, max);
     const a = spin(this.yaw - was), { side, fwd } = k;
     return K.tidy({ b: k.b | buttons, side: side * Math.cos(a) + fwd * Math.sin(a), fwd: fwd * Math.cos(a) - side * Math.sin(a), yaw: this.yaw, pitch: this.pitch });
   }
@@ -180,10 +181,10 @@ export class Crew {
   private robot(p: Player) { let r = this.robots.get(p.id); if (!r) this.robots.set(p.id, r = new Robot(this, p.id)); return r; }
   steps(p: Player): Step[] { const r = this.robot(p), k = r.tick(p); return [{ seq: ++r.seq, k }]; }
   hear(o: Player) {
-    for (const p of this.m.players) if (p.bot && p !== o && p.alive && !(this.m.teams && p.team === o.team) && Math.hypot(p.body.x - o.body.x, p.body.y - o.body.y, p.body.z - o.body.z) < EARSHOT) this.robot(p).hear(o.body);
+    for (const p of this.m.players) if (isRobot(p.id) && p !== o && p.alive && !(this.m.teams && p.team === o.team) && Math.hypot(p.body.x - o.body.x, p.body.y - o.body.y, p.body.z - o.body.z) < EARSHOT) this.robot(p).hear(o.body);
   }
   /** Paint says which way it came from. */
-  hurt(p: Player, by: Player | undefined) { if (p.bot && by) this.robot(p).turnTo(by.body, p.body); }
+  hurt(p: Player, by: Player | undefined) { if (isRobot(p.id) && by) this.robot(p).turnTo(by.body, p.body); }
   node(s: Spot) { const n = this.guide!.nav, i = nodeAt(n, Math.max(-n.world.w / 2 + 1, Math.min(n.world.w / 2 - 1, s.x)), s.y, Math.max(-n.world.d / 2 + 1, Math.min(n.world.d / 2 - 1, s.z))); return i >= 0 && this.guide!.good[i] ? i : this.any(); }
   private any() { const g = this.guide!, u = this.rnd(), l = u < 0.22 && g.under.length ? g.under : u < 0.5 && g.up.length ? g.up : g.ground; return l[Math.floor(this.rnd() * l.length)]; }
   /** Somewhere to wander to, not too near, or a place on the hill. */
@@ -217,7 +218,7 @@ export class Crew {
     let left = 12;
     do {
       if (!this.search) {
-        const list = m.players.filter(p => p.bot && p.alive);
+        const list = m.seats.robots.filter(p => p.alive);
         let who: Player | undefined, r: Robot | undefined;
         for (let i = 0; i < list.length; i++) { const p = list[++this.turn % list.length], q = this.robot(p); if (q.feet && q.feet.wanted >= 0) { who = p; r = q; break; } }
         if (!who || !r) return;

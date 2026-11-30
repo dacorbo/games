@@ -18,10 +18,14 @@ type Options = {
   seed?: number;
   /** The first person's id. The rest count up from it. */
   firstId?: number;
+  /** Another match's, to play in the same room after it. Its clock goes on from there. */
+  music?: Music;
 };
+/** The time in each made-up room, which its matches share. */
+const clocks = new WeakMap<Music, { time: number }>();
 export type TestMatch = ReturnType<typeof testMatch>;
 /** `m` is the game's own kind of match, if it was made by `defineGame`. */
-export function testMatch<M extends Match>(game: Pick<ServerGame, 'info' | 'parse'> & { start(ctx: MatchContext): M }, n: number, settings: Settings = {}, { seed = 1, firstId = 1 }: Options = {}) {
+export function testMatch<M extends Match>(game: Pick<ServerGame, 'info' | 'parse'> & { start(ctx: MatchContext): M }, n: number, settings: Settings = {}, { seed = 1, firstId = 1, music: from }: Options = {}) {
   const roll = dice(seed);
   /** Luck is only fixed while the match itself is running. */
   const lucky = <T>(f: () => T): T => {
@@ -29,20 +33,21 @@ export function testMatch<M extends Match>(game: Pick<ServerGame, 'info' | 'pars
     Math.random = roll;
     try { return f(); } finally { Math.random = real; }
   };
-  let time = 0, ticks = 0, nextId = firstId + n;
+  const clock = (from && clocks.get(from)) ?? { time: from?.now() ?? 0 }, music = from ?? new Music(() => clock.time);
+  clocks.set(music, clock);
+  let ticks = 0, nextId = firstId + n;
   // The room's own list, so it must stay the one array the match was given.
   const people: Person[] = Array.from({ length: n }, (_, i) => ({ id: firstId + i, name: `p${firstId + i}`, color: i, connected: true }));
-  const music = new Music(() => time);
   const m: M = lucky(() => game.start({ players: () => people, settings: { ...defaultsOf(game.info.settings), ...settings }, music }));
   const person = (id: number) => people.find(p => p.id === id);
   const view = () => lucky(() => m.view()) as any;
   const own = (id: number) => lucky(() => m.viewFor?.(id) ?? null) as any;
   /** Ends when there is a result, as the room does. */
-  const tick = (count = 1) => { for (let i = 0; i < count && !m.result; i++) { time += TICK; ticks++; lucky(() => m.tick()); } };
+  const tick = (count = 1) => { for (let i = 0; i < count && !m.result; i++) { clock.time += TICK; ticks++; lucky(() => m.tick()); } };
   const run = (seconds: number) => tick(Math.round(seconds / TICK));
   return {
     m, people, music, view, own, tick, run, lucky,
-    get time() { return time; },
+    get time() { return clock.time; },
     get ticks() { return ticks; },
     get over() { return m.result !== null; },
     /** Plays on until it's so. Says whether it ever was. */

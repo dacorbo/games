@@ -21,7 +21,7 @@ export function onLeave(run: () => void, signal: AbortSignal) {
 }
 
 /** What a key does, by its code. Returning false leaves the key to the browser as well. */
-export type KeyMap = Record<string, (e: KeyboardEvent) => void | boolean>;
+type KeyMap = Record<string, (e: KeyboardEvent) => void | boolean>;
 /** Runs something when a key goes down. `buttons` runs it while a button has focus, `repeat` while it is held. */
 export function onKey(signal: AbortSignal, map: KeyMap, o: { buttons?: boolean; repeat?: boolean } = {}) {
   addEventListener('keydown', e => {
