@@ -34,12 +34,12 @@ export function gasAt(center: number, elapsed: number, time: number, max: number
 export const SIZES = [[19, 15], [25, 19], [31, 23], [37, 29]];
 export const SETTINGS = {
   size: { label: 'Map size', value: 0, options: [[0, 'Small'], [1, 'Medium'], [2, 'Large'], [3, 'Huge']] },
-  boxes: { label: 'Brick walls', value: 0.42, options: [[0.3, 'Few'], [0.42, 'Normal'], [0.55, 'Lots']] }, // share of the map
+  boxes: { label: 'Brick walls', value: 0.42, options: [[0, 'None'], [0.3, 'Few'], [0.42, 'Normal'], [0.55, 'Lots']] }, // share of the map
   steel: { label: 'Steel blocks', value: 0.16, options: [[0, 'None'], [0.095, 'Normal'], [0.16, 'Lots']] }, // share of the map
   time: { label: 'Time limit', value: 180, options: [[60, '1 min'], [120, '2 min'], [180, '3 min'], [300, '5 min']] },
   gas: { label: 'Poison gas', value: 1, options: [[0, 'Off'], [1, 'On']] },
   speed: { label: 'Tank speed', value: 7.5, options: [[3.7, 'Slow'], [4.8, 'Normal'], [6, 'Fast'], [7.5, 'Turbo']] },
-  bombs: { label: 'Bombs each', value: 5, options: [[1, '1'], [2, '2'], [3, '3'], [5, '5'], [10, '10']] },
+  bombs: { label: 'Bombs each', value: 5, options: [[0, 'Off, shooting only'], [1, '1'], [2, '2'], [3, '3'], [5, '5'], [10, '10']] },
   blast: { label: 'Blast reach', value: 2, options: [[1, '1 square'], [2, '2 squares'], [3, '3 squares'], [4, '4 squares']] },
   turrets: { label: 'Turrets', value: 1, options: [[0, 'Off'], [1, 'On']] },
   fuse: { label: 'Bomb fuse', value: 2.6, options: [[2, 'Short'], [2.6, 'Normal'], [3.5, 'Long']] },
@@ -47,6 +47,8 @@ export const SETTINGS = {
 } satisfies Record<string, Setting>;
 export type Settings = Record<keyof typeof SETTINGS, number>;
 export const defaults = () => defaultsOf(SETTINGS) as Settings;
+/** The settings a match really uses. Without bombs, nothing can break bricks and guns are the only weapon. */
+export const inEffect = (s: Settings): Settings => s.bombs ? s : { ...s, boxes: 0, lobs: 0, turrets: 1 };
 export const INFO: GameInfo = {
   id: 'boom-party', name: 'Boom Party', players: [1, MAX_PLAYERS], settings: SETTINGS,
   tagline: 'Blow your way out of your box.',
@@ -278,6 +280,8 @@ export function generate(count: number, set: Settings = defaults(), rnd: () => n
       if (flood(spawns[0], n => map[n] !== FIXED).size < open) map[c] = BOX;
       else fixed++;
     }
+    // Steel never splits the map, so with the bricks gone everyone can still reach everyone.
+    if (!set.boxes) return { grid, map: map.map(v => (v === BOX ? FLOOR : v)), spawns };
     // Clearings share one id, so they may join each other but never open a starting pocket.
     const target = W * H * set.boxes;
     for (let k = 0; k < 2000; k++) {

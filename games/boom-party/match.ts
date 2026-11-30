@@ -32,7 +32,7 @@ export class BoomMatch implements Match {
 
   constructor(ctx: MatchContext) {
     this.ctx = ctx;
-    this.settings = ctx.settings as G.Settings;
+    this.settings = G.inEffect(ctx.settings as G.Settings);
     const roster = ctx.players(), active = roster.filter(p => p.connected);
     const { grid, map, spawns } = G.generate(active.length, this.settings);
     this.grid = grid; this.map = map; this.size = active.length;

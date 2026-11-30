@@ -29,7 +29,7 @@ Terms are defined in [CONTEXT.md](CONTEXT.md).
 
 Bomb your way out of your corner of a random brick-walled map and blow up everyone else.
 
-- Drive with WASD or arrows, drop a timed bomb with Space. With the Turrets setting on, the turret follows the mouse and F fires a shot that bounces up to 4 times. Bombs set off every bomb their blast reaches. Dead players become ghosts: hold Space to aim a lob, release to throw.
+- Drive with WASD or arrows, drop a timed bomb with Space. With the Turrets setting on, the turret follows the mouse and a click or F fires a shot that bounces up to 4 times. Turning off Bombs each makes it shooting only: no bricks, no ghosts, and turrets always on. Bombs set off every bomb their blast reaches. Dead players become ghosts: hold Space to aim a lob, release to throw.
 - Poison gas closes in on a random spot in stages until it covers the map. The white line shows where it stops next. A tank lasts 4 seconds in it. Bricks crumble just ahead of it. Tune it with `GAS_STAGES`.
 - Tuning values and the host's options (`SETTINGS`) are in `games/boom-party/rules.ts`.
 

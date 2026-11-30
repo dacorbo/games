@@ -21,7 +21,7 @@ try {
 } catch { /* private mode */ }
 
 function open(ctx: GameContext): GameScreen {
-  const { myId } = ctx, settings = ctx.settings as G.Settings;
+  const { myId } = ctx, settings = G.inEffect(ctx.settings as G.Settings);
   let grid = G.makeGrid(0, 0), map: number[] = [], snap: Seen | null = null, gasDist: number[] = [];
   let seq = 0, pending: { seq: number; dx: number; dy: number }[] = [], body: G.Body | null = null, bodyLife: G.Life = 'spectator';
   let err = { x: 0, y: 0 }, shake = 0;
@@ -30,18 +30,25 @@ function open(ctx: GameContext): GameScreen {
   const cv = document.createElement('canvas'), g = cv.getContext('2d')!;
   cv.setAttribute('aria-label', 'Game board');
   if (settings.turrets) cv.style.cursor = 'crosshair';
+  cv.style.userSelect = 'none';
   ctx.stage.append(cv);
   // The cursor is kept in page pixels, so the turret stays on it while the tank drives.
-  let cursor: { x: number; y: number } | null = null, seenAt = 0, fire = false, fireTap = false;
+  let cursor: { x: number; y: number } | null = null, seenAt = 0, fireTap = false;
+  const firing = new Set<'key' | 'mouse'>();
   const eye = { k: 1, x: 0, y: 0 }; // where the board is drawn, without the shake
   addEventListener('pointermove', e => { if (e.pointerType !== 'touch') cursor = { x: e.clientX, y: e.clientY }; }, { signal: ctx.signal });
   addEventListener('keydown', e => {
     // Ctrl+F and the like still belong to the browser.
     if (!settings.turrets || e.code !== 'KeyF' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || (e.target instanceof Element && e.target.closest('button,input,select'))) return;
-    e.preventDefault(); fire = fireTap = true;
+    e.preventDefault(); firing.add('key'); fireTap = true;
   }, { signal: ctx.signal });
-  addEventListener('keyup', e => { if (e.code === 'KeyF') fire = false; }, { signal: ctx.signal });
-  addEventListener('blur', () => { fire = false; }, { signal: ctx.signal });
+  addEventListener('keyup', e => { if (e.code === 'KeyF') firing.delete('key'); }, { signal: ctx.signal });
+  cv.addEventListener('mousedown', e => {
+    if (!settings.turrets || e.button !== 0) return;
+    firing.add('mouse'); fireTap = true;
+  }, { signal: ctx.signal });
+  addEventListener('mouseup', e => { if (e.button === 0) firing.delete('mouse'); }, { signal: ctx.signal });
+  addEventListener('blur', () => firing.clear(), { signal: ctx.signal });
   function aimFrom(b: G.Vec): number | null {
     if (!cursor) return null;
     const r = cv.getBoundingClientRect(), dpr = cv.width / r.width || 1;
@@ -83,7 +90,7 @@ function open(ctx: GameContext): GameScreen {
   }
 
   function tick() {
-    const { dx, dy, a } = read(), f = fire || fireTap;
+    const { dx, dy, a } = read(), f = firing.size > 0 || fireTap;
     fireTap = false;
     if (snap?.phase !== 'play') return;
     ctx.send({ seq: ++seq, dx, dy, a, f, aim: body && aimFrom(body) } satisfies G.Input);
@@ -103,8 +110,8 @@ function open(ctx: GameContext): GameScreen {
     const over = s.phase === 'over' && s.left === 0; // the platform's result panel takes over
     ctx.banner(s.phase === 'countdown' ? String(Math.max(1, t))
       : s.phase === 'over' && !over ? (win ? `${win.name} wins!` : s.solo ? 'Boom! Practice over' : 'Draw!')
-      : s.phase === 'play' && s.left > settings.time - 0.8 ? 'DIG!' : '');
-    ctx.hint(!me || over ? '' : choking ? 'You are in the gas! Get back to clear ground.' : me.life === 'alive' ? `WASD or arrows to drive. Space drops a bomb. ${settings.turrets ? 'Aim with the mouse, F fires. ' : ''}Get out of the marked squares!`
+      : s.phase === 'play' && s.left > settings.time - 0.8 ? settings.boxes ? 'DIG!' : 'GO!' : '');
+    ctx.hint(!me || over ? '' : choking ? 'You are in the gas! Get back to clear ground.' : me.life === 'alive' ? `WASD or arrows to drive. ${settings.bombs ? 'Space drops a bomb. ' : ''}${settings.turrets ? 'Aim with the mouse, click or F fires. ' : ''}${settings.bombs ? 'Get out of the marked squares!' : 'Shots bounce!'}`
       : me.life === 'ghost' ? (me.cooldown > 0 ? `Next lob in ${Math.ceil(me.cooldown)}` : 'You are a ghost. Drive around the rim, hold Space to aim, release to lob.')
       : me.life === 'dying' ? settings.lobs ? 'You are out. Coming back as a ghost…' : 'You are out.' : 'You are in the next match.');
   }

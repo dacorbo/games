@@ -103,8 +103,9 @@ test('every mix of map settings gives a full game a fair map', () => {
         const pocket = grid.flood(s, c => map[c] === G.FLOOR);
         assert.ok(Math.max(...pocket.values()) > blast);
         assert.ok(all.has(s));
-        for (const o of spawns) assert.equal(pocket.has(o), o === s);
+        for (const o of spawns) assert.equal(pocket.has(o), !boxes || o === s);
       }
+      if (!boxes) assert.ok(!map.includes(G.BOX));
     }
 });
 
@@ -313,6 +314,20 @@ test('a wall between two bombs stops the chain', () => {
   room.bombs[0].fuse = 0.01;
   room.tick();
   assert.deepEqual(room.bombs.map(b => b.cell), [row + 2]);
+});
+
+test('with bombs off, a match is only shooting, whatever the other settings say', () => {
+  const { room, ps, go } = setup(3, { bombs: 0, turrets: 0, boxes: 0.55, gas: 0 });
+  assert.ok(!room.map.includes(G.BOX));
+  go(ps[0], 0, 0, true);
+  assert.equal(room.bombs.length, 0);
+  room.input(ps[0].id, { seq: 1e6, dx: 0, dy: 0, a: false, f: true, aim: 0 });
+  room.tick();
+  assert.equal(room.shots.length, 1);
+  (room as any).kill(ps[0], 0);
+  room.shots = [];
+  run(room, 2);
+  assert.equal(ps[0].life, 'spectator');
 });
 
 test('with turrets off, nobody can shoot', () => {
