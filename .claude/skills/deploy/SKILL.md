@@ -1,10 +1,9 @@
 ---
 name: deploy
-description: Pull the latest main, build it, and put it live, even mid-game.
-disable-model-invocation: true
+description: Trigger this whenever the user asks to deploy.
 ---
 
-Invoking this skill is the go-ahead to restart the live server, including while people are playing. Deploy straight away: the script is the whole job, with no tests and no check for who is playing.
+The user asking to deploy is the go-ahead to restart the live server, including while people are playing. Deploy straight away: the script is the whole job, with no tests and no check for who is playing.
 
 1. Run [`deploy.sh`](deploy.sh) from this skill's folder with a 10 minute timeout. It finds the main checkout itself, so it works from any worktree. Done when it exits.
 2. Report by exit code. If it stashed anything, at any exit code, also list the files and the command that restores them, and leave them stashed:
