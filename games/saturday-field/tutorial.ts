@@ -25,7 +25,12 @@ const fence = (s: Sketch, z: number) => { for (let x = -14; x <= 14; x += 2.5) s
 const HOLD: Hold = { c: BLUE, ammo: 20, reload: -1, kick: 0, bobX: 0, bobY: 0, lagX: 0, lagY: 0, tall: false, draw: 0 };
 /** Your own hands, drawn over everything painted so far. */
 const mine = (s: Sketch, h: Partial<Hold>) => { s.paint(); s.eye(0, 0, 0, 0, 0, 62); s.stacked = true; hands(s.rig.reset(), { ...HOLD, ...h }); s.paint(); };
-const cross = (k: Kit, hit = false) => { const x = W / 2, y = H / 2; k.g.lineWidth = 12; k.g.strokeStyle = C.navy; k.g.strokeRect(x - 13, y - 13, 26, 26); k.g.lineWidth = 6; k.g.strokeStyle = '#fff'; k.g.strokeRect(x - 13, y - 13, 26, 26); if (hit) for (const [i, j] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) k.line(x + i * 24, y + j * 24, x + i * 40, y + j * 40, '#fff', 8); };
+const cross = (k: Kit, hit = false) => {
+  const x = W / 2, y = H / 2;
+  const arms = (c: string, from: number, to: number, w: number) => { k.g.fillStyle = c; for (const a of [-to, from]) { k.g.fillRect(x + a, y - w / 2, to - from, w); k.g.fillRect(x - w / 2, y + a, w, to - from); } };
+  arms(C.navy, 6, 20, 10); arms('#fff', 8.5, 17.5, 5);
+  if (hit) for (const [i, j] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) k.line(x + i * 20, y + j * 20, x + i * 32, y + j * 32, '#fff', 6);
+};
 const blot = (s: Sketch, x: number, y: number, z: number, c: string, seed: number, size = 0.09) => { const r = chance(seed); for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) if (Math.hypot(i, j) + r() * 1.8 - 0.9 < 3.2) s.rig.reset().box(size, size, 0.02, c, x + i * size, y + j * size, z); };
 const ammoBar = (k: Kit, n: number, c: string) => { for (let i = 0; i < 20; i++) { k.box(26 + i * 17, 500, 13, 34, C.navy); k.box(29 + i * 17, 503, 7, 28, i < n ? c : '#ffffff88'); } k.box(374, 494, 66, 46, C.navy); k.say(String(n), 407, 518, { size: 3.4, edge: null }); };
 const pic = (loop: number, at: number, draw: Picture['draw']): Picture => ({ view: VIEW, loop, still: at, draw });
