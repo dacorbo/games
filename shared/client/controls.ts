@@ -6,7 +6,7 @@ export function controls(signal: AbortSignal) {
   let tapped = false;
   addEventListener('keydown', e => {
     const k = BINDS[e.code];
-    // A focused button keeps its keys, such as Rematch once the game is over.
+    // A focused button keeps its keys, such as Rematch once the match is over.
     if (!k || (e.target instanceof Element && e.target.closest('button,input,select'))) return;
     e.preventDefault();
     if (!e.repeat && k === 'a') tapped = true;

@@ -21,7 +21,7 @@ export type GameContext = {
 export type GameScreen = {
   /** `view` and `own` come from this game's own match on the server. */
   view: (view: any, own: any) => void;
-  /** 60 times a second while connected and the game is on. */
+  /** 60 times a second while connected and a match is on. */
   tick?: () => void;
   frame?: (now: number, dt: number) => void;
 };

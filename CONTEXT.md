@@ -5,7 +5,7 @@ A place where a group of friends gathers in a browser and plays games together.
 ## Language
 
 **Room**:
-What everyone joins and gets in together. It outlasts the games played in it.
+What everyone joins and gets in together. It outlasts the matches played in it.
 _Avoid_: Game, lobby, session, party
 
 **Room code**:
@@ -16,6 +16,10 @@ _Avoid_: Game code
 An individual thing a room can choose to play, such as Boom Party.
 _Avoid_: Mode, title
 
+**Match**:
+One play-through of a game in a room, from start to result. A rematch is a new match.
+_Avoid_: Round, session, game
+
 **Host**:
-The one player in a room who chooses the game and its settings, and starts or ends play.
+The one player in a room who chooses the game and its settings, and starts or ends each match.
 _Avoid_: Admin, owner

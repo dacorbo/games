@@ -4,13 +4,13 @@ import { Music, clock } from './music.ts';
 
 export type Player = Person & { token: string; send: ((s: string) => void) | null; gone: number };
 
-/** A group of players under one code. It outlives the games they play. */
+/** A group of players under one code. It outlives the matches they play. */
 export class Room {
   players: Player[] = [];
   phase: Phase = 'pick';
   game: ServerGame | null = null;
   match: Match | null = null;
-  host = 0; empty = 0; round = 0;
+  host = 0; empty = 0; matches = 0;
   readonly music: Music;
   readonly code: string;
   private games: ServerGame[];
@@ -45,7 +45,7 @@ export class Room {
 
   /** `picks` are the host's remembered settings, used the first time this room opens the game. */
   pick(p: Player, id: unknown, picks?: unknown) {
-    if (p.id !== this.host || this.phase === 'game') return;
+    if (p.id !== this.host || this.phase === 'match') return;
     const game = this.games.find(g => g.info.id === id);
     if (!game && id !== '') return;
     this.game = game ?? null; this.match = null; this.phase = game ? 'setup' : 'pick';
@@ -53,7 +53,7 @@ export class Room {
     this.dirty = true;
   }
 
-  /** Only during setup, so the rules never change mid-game. */
+  /** Only during setup, so the rules never change mid-match. */
   configure(p: Player, key: unknown, value: unknown) {
     if (p.id !== this.host || this.phase !== 'setup' || !allowed(this.game!.info.settings, key, value)) return;
     this.settings[key] = value as number;
@@ -70,19 +70,19 @@ export class Room {
     const [min, max] = this.game!.info.players, count = this.players.filter(q => q.connected).length;
     if (count < min || count > max) return;
     this.match = this.game!.start({ players: () => this.players, settings: { ...this.settings }, music: this.music });
-    this.phase = 'game'; this.round++;
+    this.phase = 'match'; this.matches++;
     this.dirty = true;
   }
 
-  /** After a game, or partway through to quit it early for everyone. */
+  /** After a match, or partway through to end it early for everyone. */
   toSetup(p: Player) {
-    if (p.id !== this.host || (this.phase !== 'game' && this.phase !== 'ended')) return;
-    if (this.phase === 'game') this.music.cue('lobby'); // once ended, lobby music is already on
+    if (p.id !== this.host || (this.phase !== 'match' && this.phase !== 'ended')) return;
+    if (this.phase === 'match') this.music.cue('lobby'); // once ended, lobby music is already on
     this.phase = 'setup'; this.match = null;
     this.dirty = true;
   }
 
-  input(p: Player, data: unknown) { if (this.phase === 'game') this.match!.input(p.id, data); }
+  input(p: Player, data: unknown) { if (this.phase === 'match') this.match!.input(p.id, data); }
 
   tick() {
     this.empty = this.players.some(p => p.connected) ? 0 : this.empty + TICK;
@@ -97,7 +97,7 @@ export class Room {
     if (this.players.length && !this.players.some(p => p.id === this.host))
       this.host = (this.players.find(p => p.connected) ?? this.players[0]).id;
 
-    if (this.phase === 'game') {
+    if (this.phase === 'match') {
       this.match!.tick();
       if (this.match!.result) { this.phase = 'ended'; this.dirty = true; }
     }
@@ -109,7 +109,7 @@ export class Room {
     if (this.dirty || this.music.dirty) {
       const msg = JSON.stringify({
         t: 'room', room: {
-          phase: this.phase, game: this.game?.info.id ?? '', settings: this.settings, host: this.host, round: this.round,
+          phase: this.phase, game: this.game?.info.id ?? '', settings: this.settings, host: this.host, matches: this.matches,
           result: this.match?.result ?? null, music: this.music.cues, clock: this.music.now(),
           players: this.players.map(({ id, name, color, connected }) => ({ id, name, color, connected })),
         },

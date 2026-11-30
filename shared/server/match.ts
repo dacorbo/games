@@ -22,7 +22,7 @@ export interface Match {
   /** What everyone sees, and anything extra for one player. */
   view(): unknown;
   viewFor?(id: number): unknown;
-  /** The headline once the game is over. */
+  /** The headline once the match is over. */
   readonly result: string | null;
 }
 export type ServerGame = { info: GameInfo; start(ctx: MatchContext): Match };

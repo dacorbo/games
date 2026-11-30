@@ -100,22 +100,22 @@ function update(next: RoomView) {
   room = next;
   if (was && next.players.some(p => !was.players.some(q => q.id === p.id))) A.effect(A.joinSound, next.clock);
   A.setCues(next.music);
-  const g = current(), playing = !!g && (next.phase === 'game' || next.phase === 'ended');
+  const g = current(), playing = !!g && (next.phase === 'match' || next.phase === 'ended');
   document.body.dataset.screen = playing ? 'game' : 'lobby';
   document.body.dataset.phase = next.phase;
   document.body.dataset.game = playing ? g.info.id : '';
-  if (was?.phase !== next.phase || was?.round !== next.round || was?.game !== next.game) {
+  if (was?.phase !== next.phase || was?.matches !== next.matches || was?.game !== next.game) {
     scrollTo(0, 0);
     $('lobby').scrollTop = 0;
     (document.activeElement as HTMLElement | null)?.blur();
     if (next.phase !== 'pick') text($('notice'), '');
   }
   if (!playing) closeGame();
-  else if (!screen || was?.round !== next.round) openGame(g);
+  else if (!screen || was?.matches !== next.matches) openGame(g);
   text($('mark'), playing ? g.info.name : 'Game Night');
   document.title = playing ? g.info.name : 'Game Night';
-  $('quit').hidden = !isHost() || next.phase !== 'game';
-  if ($('quit').hidden) armQuit(false);
+  $('endmatch').hidden = !isHost() || next.phase !== 'match';
+  if ($('endmatch').hidden) armEnd(false);
   seats(); shelf(); setup(); roster();
   text($('champ'), next.result ?? '');
   $('endbtns').hidden = !isHost(); $('endwait').hidden = isHost();
@@ -241,7 +241,7 @@ let last = performance.now(), owed = 0;
 function frame(ms: number) {
   const dt = Math.min(0.1, Math.max(0, (ms - last) / 1000));
   last = ms; owed += dt;
-  for (; owed >= TICK; owed -= TICK) if (room?.phase === 'game' && ws?.readyState === 1) screen?.tick?.();
+  for (; owed >= TICK; owed -= TICK) if (room?.phase === 'match' && ws?.readyState === 1) screen?.tick?.();
   screen?.frame?.(performance.now() / 1000, dt);
   requestAnimationFrame(frame);
 }
@@ -267,15 +267,15 @@ addEventListener('click', e => { if ((e.target as Element).closest?.('button')) 
 $('copy').onclick = () => invite($('copy'));
 $('share').onclick = () => { $('share').blur(); void invite($('share')); };
 $('leave').onclick = () => { send({ t: 'leave' }); history.replaceState(null, '', location.pathname); exit(''); };
-// Quitting ends the game for everyone, so it takes a second click.
-let quitTimer = 0;
-function armQuit(on: boolean) {
-  clearTimeout(quitTimer);
-  quitTimer = on ? window.setTimeout(armQuit, 3000, false) : 0;
-  text($('quit'), on ? 'End for everyone?' : 'Quit game');
+// This ends the match for everyone, so it takes a second click.
+let endTimer = 0;
+function armEnd(on: boolean) {
+  clearTimeout(endTimer);
+  endTimer = on ? window.setTimeout(armEnd, 3000, false) : 0;
+  text($('endmatch'), on ? 'End for everyone?' : 'End match');
 }
-$('quit').onclick = () => {
-  $('quit').blur();
-  if (quitTimer) send({ t: 'setup' });
-  armQuit(!quitTimer);
+$('endmatch').onclick = () => {
+  $('endmatch').blur();
+  if (endTimer) send({ t: 'setup' });
+  armEnd(!endTimer);
 };

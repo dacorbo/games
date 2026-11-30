@@ -27,7 +27,7 @@ export function gasAt(center: number, elapsed: number, time: number, max: number
   return { center, radius, next: radius, wait: 0 };
 }
 
-// What the host can change before a game. Only the listed values are ever accepted.
+// What the host can change before a match. Only the listed values are ever accepted.
 export const SIZES = [[19, 15], [25, 19], [31, 23], [37, 29]];
 export const SETTINGS = {
   size: { label: 'Map size', value: 0, options: [[0, 'Small'], [1, 'Medium'], [2, 'Large'], [3, 'Huge']] },
@@ -77,7 +77,7 @@ export type Input = { seq: number; dx: number; dy: number; a: boolean };
 export type Body = Vec & { angle: number };
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
-/** Everything that depends on the size of the map. Games on one server can differ, so each has its own. */
+/** Everything that depends on the size of the map. Matches on one server can differ, so each has its own. */
 export type Grid = ReturnType<typeof makeGrid>;
 export function makeGrid(W: number, H: number) {
   const cellOf = (x: number, y: number) => Math.floor(y) * W + Math.floor(x);

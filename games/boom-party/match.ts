@@ -19,7 +19,7 @@ export class BoomMatch implements Match {
   phase: G.Phase = 'countdown';
   left = 3; settle = 0; time = 0; winner = 0;
   result: string | null = null;
-  readonly size: number; // players who started this game
+  readonly size: number; // players who started this match
   private gasDist: number[] = [];
   private gasMax = 0; // radius that covers the whole map
   private level = 0; // how intense the battle music is
@@ -159,7 +159,7 @@ export class BoomMatch implements Match {
       for (const c of cells) this.map[c] = G.FLOOR;
       if (cells.length) { this.mapDirty = true; this.events.push({ e: 'crumble', cells }); }
     }
-    if (this.settle) return; // the game is decided, so the gas can't turn a win into a draw
+    if (this.settle) return; // the match is decided, so the gas can't turn a win into a draw
     for (const p of this.players) {
       if (p.life !== 'alive') continue;
       if (this.gasDist[this.grid.cellOf(p.x, p.y)] <= gas.radius) p.gas = Math.max(0, p.gas - dt / 2);

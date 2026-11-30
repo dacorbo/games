@@ -33,7 +33,7 @@ test('every game has its own id and valid defaults', () => {
   for (const { info } of games) for (const s of Object.values(info.settings)) assert.ok(s.options.some(o => o[0] === s.value), info.id + ' ' + s.label);
 });
 
-test('only the host picks, configures, starts, rematches, and quits', () => {
+test('only the host picks, configures, starts, rematches, and ends a match', () => {
   const { room, ps: [a, b], match } = setup(2);
   room.pick(b, 'one'); assert.equal(room.phase, 'pick');
   room.start(a); assert.equal(room.phase, 'pick'); // nothing picked yet
@@ -41,14 +41,14 @@ test('only the host picks, configures, starts, rematches, and quits', () => {
   room.pick(a, 'one'); assert.equal(room.phase, 'setup');
   room.configure(b, 'size', 2); assert.equal(room.settings.size, 1);
   room.start(b); assert.equal(room.phase, 'setup');
-  room.start(a); assert.equal(room.phase, 'game');
+  room.start(a); assert.equal(room.phase, 'match');
   room.toSetup(b); room.pick(a, ''); room.configure(a, 'size', 2);
-  assert.equal(room.phase, 'game'); assert.equal(room.settings.size, 1);
+  assert.equal(room.phase, 'match'); assert.equal(room.settings.size, 1);
   match().result = 'done'; room.tick();
   assert.equal(room.phase, 'ended');
   room.start(b); room.toSetup(b); assert.equal(room.phase, 'ended');
   const old = room.match;
-  room.start(a); assert.equal(room.phase, 'game'); assert.notEqual(room.match, old);
+  room.start(a); assert.equal(room.phase, 'match'); assert.notEqual(room.match, old);
   room.toSetup(a); assert.equal(room.phase, 'setup'); assert.equal(room.match, null);
   assert.equal(room.music.cues.at(-1)!.mode, 'lobby');
   room.pick(a, ''); assert.equal(room.phase, 'pick');
@@ -66,11 +66,11 @@ test('settings take only listed values, and each game keeps its own', () => {
   room.reset(a); assert.deepEqual(room.settings, { size: 1 });
 });
 
-test('a game starts only with a number of players it allows', () => {
+test('a match starts only with a number of players it allows', () => {
   const { room, ps: [a], run } = setup(3);
   room.pick(a, 'duo'); room.start(a); assert.equal(room.phase, 'setup');
   room.leave(room.players[2], true); run(0.1);
-  room.start(a); assert.equal(room.phase, 'game');
+  room.start(a); assert.equal(room.phase, 'match');
 });
 
 test('a disconnected player returns with their token; the host passes on only once they are gone', () => {

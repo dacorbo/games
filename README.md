@@ -5,7 +5,7 @@ Multiplayer browser games that friends play together in a room. The server runs 
 - Run: `npm install && npm start`, then open http://localhost:3000 (set `PORT` to change it). Needs Node 22.18+.
 - Test: `npm test` and `npm run check`
 - Join room joins the room with that code, or starts one if nobody is using it. Create room makes up a code.
-- The host chooses a game, sets it up, and can quit or switch games. Press M to mute.
+- The host chooses a game, sets it up, and can end a match or switch games. Press M to mute.
 - Music is generated from a seed in `shared/music.ts` and played against the server's clock, so everyone hears the same thing at once.
 - Docker: `docker compose up -d --build`. Set `HOST_BIND=0.0.0.0 TRUST_PROXY=0` to allow other computers, and `HOST_PORT` to change the port.
 - Per-visitor connection and room limits are in `shared/server/limits.ts`.

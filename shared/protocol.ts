@@ -22,16 +22,16 @@ export const cleanSettings = (s: Record<string, Setting>, raw: unknown): Setting
   Object.fromEntries(Object.entries(raw && typeof raw === 'object' ? raw : {}).filter(([k, v]) => allowed(s, k, v)));
 
 /** pick: the host chooses a game. setup: they choose its settings. */
-export type Phase = 'pick' | 'setup' | 'game' | 'ended';
+export type Phase = 'pick' | 'setup' | 'match' | 'ended';
 export type Person = { id: number; name: string; color: number; connected: boolean };
-/** Sent whenever anything in it changes. `round` counts games started. */
+/** Sent whenever anything in it changes. `matches` counts those started. */
 export type RoomView = {
   phase: Phase; game: string; settings: Settings; host: number; players: Person[];
-  round: number; result: string | null; music: Cue[]; clock: number;
+  matches: number; result: string | null; music: Cue[]; clock: number;
 };
 export type ServerMsg =
   | { t: 'room'; room: RoomView }
-  | { t: 'view'; view: unknown; own: unknown } // 30 times a second while a game is on; only that game knows what is inside
+  | { t: 'view'; view: unknown; own: unknown } // 30 times a second while a match is on; only its game knows what is inside
   | { t: 'sync'; at: number; clock: number }
   | { t: 'joined'; id: number; code: string; token: string; created: boolean }
   | { t: 'error'; text: string };
@@ -41,7 +41,7 @@ export type ClientMsg =
   | { t: 'set'; key: string; value: number } // host
   | { t: 'reset' } // host: default settings
   | { t: 'start' } // host: begin, or rematch
-  | { t: 'setup' } // host: back to settings, quitting any game in progress
+  | { t: 'setup' } // host: back to settings, ending any match in progress
   | { t: 'input'; data: unknown }
   | { t: 'sync'; at: number } // measures the clock difference
   | { t: 'leave' };
