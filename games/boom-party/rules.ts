@@ -1,8 +1,7 @@
-import type { Cue } from './music.ts';
+import { TICK, defaultsOf, type GameInfo, type Setting } from '../../shared/protocol.ts';
 
 // Rules used by both sides: the server runs them, the client predicts with them.
 export const FLOOR = 0, BOX = 1, FIXED = 2;
-export const TICK = 1 / 60;
 export const GHOST_SPEED = 6, HALF = 0.36;
 export const LOB_FLIGHT = 0.9, LOB_FUSE = 1.2, LOB_BLAST = 1, LOB_CHARGE = 1;
 export const DIG = 1; // how far from a bomb bricks break; the blast itself reaches further
@@ -28,9 +27,8 @@ export function gasAt(center: number, elapsed: number, time: number, max: number
   return { center, radius, next: radius, wait: 0 };
 }
 
-// What the admin can change in the lobby. Only the listed values are ever accepted.
+// What the host can change before a game. Only the listed values are ever accepted.
 export const SIZES = [[19, 15], [25, 19], [31, 23], [37, 29]];
-export type Setting = { label: string; value: number; options: [value: number, text: string][] };
 export const SETTINGS = {
   size: { label: 'Map size', value: 0, options: [[0, 'Small'], [1, 'Medium'], [2, 'Large'], [3, 'Huge']] },
   boxes: { label: 'Brick walls', value: 0.42, options: [[0.3, 'Few'], [0.42, 'Normal'], [0.55, 'Lots']] }, // share of the map
@@ -44,17 +42,19 @@ export const SETTINGS = {
   lobs: { label: 'Ghost bombs', value: 6, options: [[0, 'No ghosts'], [10, 'Rare'], [6, 'Normal'], [3, 'Frequent']] }, // seconds between lobs
 } satisfies Record<string, Setting>;
 export type Settings = Record<keyof typeof SETTINGS, number>;
-export const KEYS = Object.keys(SETTINGS) as (keyof Settings)[];
-export const defaults = () => Object.fromEntries(KEYS.map(k => [k, SETTINGS[k].value])) as Settings;
-export const allowed = (key: unknown, value: unknown): key is keyof Settings =>
-  KEYS.includes(key as keyof Settings) && SETTINGS[key as keyof Settings].options.some(o => o[0] === value);
+export const defaults = () => defaultsOf(SETTINGS) as Settings;
+export const INFO: GameInfo = {
+  id: 'boom-party', name: 'Boom Party', players: [1, MAX_PLAYERS], settings: SETTINGS,
+  tagline: 'Blow your way out of your box.',
+  about: 'Bomb through the bricks, trap the other tanks, and stay ahead of the gas. Last tank standing wins.',
+};
 
 export type Vec = { x: number; y: number };
-export type Phase = 'lobby' | 'countdown' | 'play' | 'over' | 'ended';
+export type Phase = 'countdown' | 'play' | 'over';
 export type Life = 'alive' | 'dying' | 'ghost' | 'spectator';
 export type PlayerView = Vec & {
-  id: number; name: string; color: number; angle: number; life: Life;
-  cooldown: number; charge: number; connected: boolean; gas: number; // seconds of gas breathed
+  id: number; color: number; angle: number; life: Life;
+  cooldown: number; charge: number; gas: number; // seconds of gas breathed
 };
 export type BombView = { id: number; color: number; cell: number; fuse: number; range: number; ghost: boolean; pass: number[] };
 export type LobView = { id: number; color: number; from: Vec; cell: number; left: number };
@@ -64,25 +64,15 @@ export type GameEvent =
   | { e: 'drop'; cell: number }
   | { e: 'lob'; cell: number }
   | { e: 'crumble'; cells: number[] }
-  | { e: 'gas' } // it starts moving
-  | { e: 'join' };
-export type Snapshot = {
-  t: 'snap'; time: number; ack: number; phase: Phase; left: number; host: number;
-  winner: number; solo: boolean; players: PlayerView[]; bombs: BombView[]; lobs: LobView[];
-  flames: number[]; gas: Gas | null; events: GameEvent[];
-  map?: { w: number; h: number; cells: number[] }; settings?: Settings;
-  clock: number; music?: Cue[]; // the server's steady clock, and what to play on it
+  | { e: 'gas' }; // it starts moving
+/** What everyone sees. Each player's own `ack` is added on the way out. */
+export type View = {
+  time: number; clock: number; phase: Phase; left: number; winner: number; solo: boolean;
+  players: PlayerView[]; bombs: BombView[]; lobs: LobView[]; gas: Gas | null; events: GameEvent[];
+  map?: { w: number; h: number; cells: number[] };
 };
-export type ServerMsg = Snapshot | { t: 'sync'; at: number; clock: number } | { t: 'joined'; id: number; code: string; token: string } | { t: 'error'; text: string };
-export type ClientMsg =
-  | { t: 'join'; name: string; code: string; token: string }
-  | { t: 'input'; seq: number; dx: number; dy: number; a: boolean }
-  | { t: 'start' } // admin: begin, or rematch once the game has ended
-  | { t: 'set'; key: keyof Settings; value: number } // admin: change a setting in the lobby
-  | { t: 'reset' } // admin: default settings
-  | { t: 'lobby' } // admin: back to the lobby, quitting any game in progress
-  | { t: 'sync'; at: number } // measures the clock difference
-  | { t: 'leave' };
+export type Snapshot = View & { ack: number };
+export type Input = { seq: number; dx: number; dy: number; a: boolean };
 
 export type Body = Vec & { angle: number };
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));

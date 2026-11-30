@@ -2,7 +2,7 @@ import type { IncomingMessage } from 'node:http';
 
 export const LIMITS = {
   connections: 500, perIp: 24, // a full household or classroom behind one address, with spare tabs
-  connectsPerMin: 60, createsPer10Min: 10, openGamesPerIp: 5, badCodesPerMin: 15,
+  connectsPerMin: 60, createsPer10Min: 10, openRoomsPerIp: 5, badCodesPerMin: 15,
 };
 
 /** At most `max` uses per key in any `windowMs`. */

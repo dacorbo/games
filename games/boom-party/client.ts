@@ -1,0 +1,283 @@
+import './style.css';
+import * as G from './rules.ts';
+import * as S from './sounds.ts';
+import art from './art.svg';
+import { COLORS } from '../../shared/protocol.ts';
+import * as A from '../../shared/client/audio.ts';
+import { controls } from '../../shared/client/controls.ts';
+import { fit, hash, pen, shade } from '../../shared/client/draw.ts';
+import type { ClientGame, GameContext, GameScreen } from '../../shared/client/game.ts';
+import { Timeline } from '../../shared/client/timeline.ts';
+
+const INK = '#1d1712', KRAFT = '#f0d3a3', RED = '#e2402b';
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+type SeenPlayer = G.PlayerView & { name: string; connected: boolean };
+type Seen = Omit<G.View, 'players'> & { players: SeenPlayer[] };
+
+// Settings were saved under this key back when this was the only game.
+try {
+  const old = localStorage.getItem('settings');
+  if (old !== null) { localStorage.setItem('settings:' + G.INFO.id, old); localStorage.removeItem('settings'); }
+} catch { /* private mode */ }
+
+function open(ctx: GameContext): GameScreen {
+  const { myId } = ctx, settings = ctx.settings as G.Settings;
+  let grid = G.makeGrid(0, 0), map: number[] = [], snap: Seen | null = null, gasDist: number[] = [];
+  let seq = 0, pending: { seq: number; dx: number; dy: number }[] = [], body: G.Body | null = null, bodyLife: G.Life = 'spectator';
+  let err = { x: 0, y: 0 }, shake = 0;
+  let booms: { cells: number[]; at: number }[] = [], bits: { x: number; y: number; vx: number; vy: number; at: number; r: number }[] = [];
+  const timeline = new Timeline<Seen>(), read = controls(ctx.signal);
+  const cv = document.createElement('canvas'), g = cv.getContext('2d')!;
+  cv.setAttribute('aria-label', 'Game board');
+  ctx.stage.append(cv);
+  const { box, disc, ring, pill, line, pixels } = pen(g);
+
+  function view(m: G.View, own: { ack: number }) {
+    const now = performance.now() / 1000, room = ctx.players();
+    if (m.map) {
+      map = m.map.cells;
+      if (grid.W !== m.map.w || grid.H !== m.map.h) grid = G.makeGrid(m.map.w, m.map.h);
+      gasDist = m.gas ? grid.gasDistances(map, m.gas.center) : [];
+    }
+    snap = { ...m, players: m.players.map(p => { const who = room.find(q => q.id === p.id); return { ...p, name: who?.name ?? '', connected: !!who?.connected }; }) };
+    timeline.push(snap, now);
+    for (const e of m.events) onEvent(e, now, m.clock);
+    reconcile(snap, own.ack);
+    hud(snap);
+  }
+
+  function reconcile(m: Seen, ack: number) {
+    const me = m.players.find(p => p.id === myId);
+    if (!me || (me.life !== 'alive' && me.life !== 'ghost')) { body = null; pending = []; return; }
+    const before = body;
+    body = { x: me.x, y: me.y, angle: me.angle };
+    pending = pending.filter(i => i.seq > ack);
+    if (m.phase === 'play') for (const i of pending) move(body, i.dx, i.dy, me.life, m);
+    else pending = [];
+    if (before && bodyLife === me.life) {
+      err.x += before.x - body.x; err.y += before.y - body.y;
+      if (Math.hypot(err.x, err.y) > 1.5) err = { x: 0, y: 0 };
+    } else err = { x: 0, y: 0 };
+    bodyLife = me.life;
+  }
+  function move(b: G.Body, dx: number, dy: number, life: G.Life, s: Seen) {
+    if (life === 'alive') grid.moveTank(b, dx, dy, myId, map, s.bombs, settings.speed);
+    else grid.moveGhost(b, dx, dy);
+  }
+
+  function tick() {
+    const { dx, dy, a } = read();
+    if (snap?.phase !== 'play') return;
+    ctx.send({ seq: ++seq, dx, dy, a } satisfies G.Input);
+    if (!body) return;
+    pending.push({ seq, dx, dy });
+    if (pending.length > 120) pending.shift();
+    move(body, dx, dy, bodyLife, snap);
+  }
+
+  function hud(s: Seen) {
+    const me = s.players.find(p => p.id === myId), win = s.players.find(p => p.id === s.winner), t = Math.ceil(s.left);
+    const mmss = (n: number) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
+    const gasNote = !s.gas ? '' : s.gas.wait > 0 ? ` · Gas in ${mmss(Math.ceil(s.gas.wait))}` : s.gas.radius > s.gas.next ? ' · Gas closing in!' : '';
+    const choking = !!me && !!s.gas && me.life === 'alive' && gasDist[grid.cellOf(me.x, me.y)] > s.gas.radius;
+    ctx.clock(s.phase === 'play' ? mmss(t) + gasNote : '');
+    ctx.marks(new Map(s.players.map(p => [p.id, { out: p.life !== 'alive', note: p.life === 'ghost' ? 'ghost' : '' }])));
+    const over = s.phase === 'over' && s.left === 0; // the platform's result panel takes over
+    ctx.banner(s.phase === 'countdown' ? String(Math.max(1, t))
+      : s.phase === 'over' && !over ? (win ? `${win.name} wins!` : s.solo ? 'Boom! Practice over' : 'Draw!')
+      : s.phase === 'play' && s.left > settings.time - 0.8 ? 'DIG!' : '');
+    ctx.hint(!me || over ? '' : choking ? 'You are in the gas! Get back to clear ground.' : me.life === 'alive' ? 'WASD or arrows to drive. Space drops a bomb. Get out of the marked squares!'
+      : me.life === 'ghost' ? (me.cooldown > 0 ? `Next lob in ${Math.ceil(me.cooldown)}` : 'You are a ghost. Drive around the rim, hold Space to aim, release to lob.')
+      : me.life === 'dying' ? settings.lobs ? 'You blew up. Coming back as a ghost…' : 'You blew up.' : 'You are in the next game.');
+  }
+
+  // ---- events ----
+  const pan = (c: number) => (grid.center(c).x / grid.W) * 2 - 1;
+  function debris(cells: number[], count: number, now: number) {
+    for (const c of cells) for (let i = 0; i < count; i++) {
+      const p = grid.center(c), a = Math.random() * 7, v = 1 + Math.random() * 3;
+      bits.push({ ...p, vx: Math.cos(a) * v, vy: Math.sin(a) * v, at: now, r: 0.08 + Math.random() * 0.14 });
+    }
+  }
+  function onEvent(e: G.GameEvent, now: number, clock: number) {
+    if (e.e === 'drop') A.effect(S.drop, clock, pan(e.cell));
+    else if (e.e === 'lob') A.effect(S.lob, clock, pan(e.cell));
+    else if (e.e === 'boom') {
+      booms.push({ cells: e.cells, at: now });
+      if (!reduced) shake = 0.25;
+      A.effect(S.boom(e.boxes.length), clock, pan(e.cells[0]));
+      debris(e.boxes, 6, now);
+    } else if (e.e === 'crumble') debris(e.cells, 3, now);
+    else if (e.e === 'gas') A.effect(S.gas, clock);
+    else {
+      A.effect(e.id === myId ? S.myDeath : S.dead, clock);
+      const find = (id: number) => ctx.players().find(p => p.id === id)?.name ?? 'Someone';
+      ctx.feed(!e.by ? `The gas got ${find(e.id)}` : e.id === e.by ? `${find(e.id)} blew themselves up` : `${find(e.by)} got ${find(e.id)}`);
+    }
+  }
+
+  // ---- drawing ----
+  function tank(p: SeenPlayer, x: number, y: number, angle: number, now: number) {
+    const ghost = p.life === 'ghost', c = COLORS[p.color];
+    g.save();
+    g.translate(x, y + (ghost ? Math.sin(now * 3 + p.id) * 0.08 : 0));
+    if (ghost) {
+      // An upright ghost: its eyes and a small arrow show where it aims.
+      const w = 0.31, h = 0.34;
+      g.globalAlpha = 0.85;
+      g.beginPath(); g.moveTo(-w, h); g.lineTo(-w, -h + w); g.arc(0, -h + w, w, Math.PI, 0); g.lineTo(w, h);
+      for (let i = 0; i < 3; i++) { const x0 = w - i * 2 * w / 3, x1 = x0 - 2 * w / 3; g.quadraticCurveTo((x0 + x1) / 2, h - 0.14 - 0.04 * Math.sin(now * 5 + p.id + i * 2), x1, h); }
+      g.closePath(); g.lineJoin = 'round';
+      g.fillStyle = shade(c, 0.35); g.fill(); g.strokeStyle = shade(c, -0.3); g.lineWidth = 0.045; g.stroke();
+      pill(-0.2, -0.27, 0.16, 0.06, 0.03, '#fff9');
+      for (const ex of [-0.11, 0.11]) { disc(ex, -0.07, 0.085, '#fff'); disc(ex + Math.cos(angle) * 0.035, -0.07 + Math.sin(angle) * 0.035, 0.045, INK); }
+      g.fillStyle = INK; g.beginPath(); g.ellipse(0, 0.1, 0.05, 0.07, 0, 0, 7); g.fill();
+      g.save(); g.rotate(angle);
+      g.beginPath(); g.moveTo(0.43, -0.07); g.lineTo(0.53, 0); g.lineTo(0.43, 0.07); g.closePath();
+      g.fillStyle = c; g.fill(); g.strokeStyle = INK; g.lineWidth = 0.02; g.stroke();
+      g.restore();
+    } else {
+      // A round toy tank facing +x. No gun: it drops bombs.
+      const dark = shade(c, -0.45);
+      g.save(); g.rotate(angle);
+      g.fillStyle = '#0004'; g.beginPath(); g.ellipse(0, 0.05, 0.42, 0.4, 0, 0, 7); g.fill();
+      for (const s of [-0.43, 0.23]) pill(-0.36, s, 0.72, 0.2, 0.1, '#2b2622', INK, 0.04);
+      pill(-0.33, -0.3, 0.66, 0.6, 0.17, c, dark);
+      pill(-0.22, -0.23, 0.3, 0.08, 0.04, '#fff7');
+      disc(-0.1, 0, 0.14, shade(c, 0.3)); ring(-0.1, 0, 0.14, dark, 0.04);
+      for (const ey of [-0.12, 0.12]) { disc(0.19, ey, 0.085, '#fff'); disc(0.215, ey, 0.04, INK); }
+      g.restore();
+    }
+    g.globalAlpha = p.connected ? 1 : 0.5;
+    if (p.gas > 0 && p.life === 'alive') { box(-0.42, 0.46, 0.84, 0.16, '#1d1712'); box(-0.38, 0.5, 0.76 * Math.max(0, 1 - p.gas / G.GAS_LIMIT), 0.08, '#d6e04f'); }
+    // Canvas spaces letters badly at sub-pixel font sizes, so set the label in real pixels.
+    const px = g.getTransform().a;
+    g.scale(1 / px, 1 / px);
+    g.font = `700 ${Math.max(12, px * 0.48)}px "Courier Prime"`; g.textAlign = 'center'; g.lineWidth = 4; g.lineJoin = 'round'; g.strokeStyle = '#1d1712'; g.fillStyle = '#fff';
+    g.strokeText(p.name, 0, -0.55 * px); g.fillText(p.name, 0, -0.55 * px);
+    g.restore();
+  }
+  function bomb(x: number, y: number, fuse: number, ghost: boolean, color: number, scale = 1) {
+    const hot = Math.sin((fuse * fuse * -6 + fuse * 2) * 4) > 0.2 || fuse < 0.2;
+    const left = fuse / (ghost ? G.LOB_FUSE : settings.fuse), c = COLORS[color];
+    g.save(); g.translate(x, y); g.scale(scale, scale);
+    if (ghost) {
+      // A skull ball; the dashed ring is the fuse left.
+      disc(0, 0, 0.27, hot ? KRAFT : c); ring(0, 0, 0.27, INK, 0.05);
+      disc(-0.1, -0.04, 0.065, INK); disc(0.1, -0.04, 0.065, INK);
+      for (const t of [-0.08, 0, 0.08]) box(t - 0.012, 0.1, 0.024, 0.1, INK);
+      g.setLineDash([0.08, 0.06]); ring(0, 0, 0.38, KRAFT, 0.045, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left);
+    } else {
+      // A pixel bomb; the bar underneath is the fuse left.
+      pixels(['........y...', '.......f....', '......f.....', '....kkkk....', '...kkkkkk...', '..kkwkkkkk..', '..kwkkkkkk..', '..kkkkkkkk..', '..kkkkkkkk..', '...kkkkkk...', '....kkkk....', '............'],
+        { k: hot ? KRAFT : c, w: hot ? '#fff' : shade(c, 0.5), f: '#c9a36a', y: Math.floor(fuse * 10) % 2 ? '#f2c230' : '#fff' }, 0.84);
+      for (let i = 0; i < 8; i++) box(-0.28 + i * 0.07, 0.37, 0.06, 0.06, i < left * 8 ? '#f2c230' : '#3a3a3a');
+    }
+    g.restore();
+  }
+  // A wooden crate, a little smaller than its square so neighbors don't quite touch.
+  function crate(x: number, y: number) {
+    g.save(); g.translate(x + 0.5, y + 0.5);
+    const wood = g.createLinearGradient(0, -0.46, 0, 0.46); wood.addColorStop(0, '#b98a4e'); wood.addColorStop(1, '#8a5f2e');
+    g.beginPath(); g.roundRect(-0.46, -0.46, 0.92, 0.92, 0.03); g.fillStyle = wood; g.fill();
+    for (let i = 1; i < 4; i++) box(-0.468 + i * 0.23, -0.46, 0.016, 0.92, '#0004');
+    line(-0.36, -0.36, 0.36, 0.36, '#7a5326', 0.1); line(0.36, -0.36, -0.36, 0.36, '#7a5326', 0.1); line(-0.36, -0.39, 0.39, 0.36, '#d7ab6c55', 0.015);
+    g.strokeStyle = '#6e4a22'; g.lineWidth = 0.1; g.strokeRect(-0.41, -0.41, 0.82, 0.82);
+    g.strokeStyle = '#d7ab6c66'; g.lineWidth = 0.015; g.strokeRect(-0.455, -0.455, 0.91, 0.91);
+    for (const a of [-0.41, 0.41]) for (const b of [-0.41, 0.41]) disc(a, b, 0.025, '#2a1c0c');
+    box(-0.46, 0.38, 0.92, 0.08, '#0003');
+    g.restore();
+  }
+
+  function drawGas(gas: G.Gas, now: number) {
+    const closing = gas.wait === 0 && gas.radius > gas.next;
+    g.beginPath();
+    map.forEach((_, c) => {
+      const x = c % grid.W, y = Math.floor(c / grid.W), d = gasDist[c];
+      // The next squares to go fill up gradually, so the edge reads as moving.
+      const a = Math.max(0, Math.min(1, d - gas.radius + (closing ? 1 : 0)));
+      if (d > gas.radius) {
+        box(x, y, 1, 1, `rgba(166,178,44,${0.46 + (reduced ? 0 : Math.sin(now * 1.6 + hash(c) * 7) * 0.08)})`);
+        g.fillStyle = '#e6ec8b2e';
+        g.fillRect(x + 0.15 + hash(c) * 0.3, y + 0.15 + hash(c + 999) * 0.3, 0.4, 0.4);
+      } else if (a) box(x, y, 1, 1, `rgba(214,224,79,${a * 0.3})`);
+      // Outline of where the gas will stop: every side between a square that stays clear and one that doesn't.
+      if (d > gas.next) return;
+      const out = (cx: number, cy: number) => cx < 0 || cy < 0 || cx >= grid.W || cy >= grid.H || gasDist[cy * grid.W + cx] > gas.next;
+      if (out(x, y - 1)) { g.moveTo(x, y); g.lineTo(x + 1, y); }
+      if (out(x, y + 1)) { g.moveTo(x, y + 1); g.lineTo(x + 1, y + 1); }
+      if (out(x - 1, y)) { g.moveTo(x, y); g.lineTo(x, y + 1); }
+      if (out(x + 1, y)) { g.moveTo(x + 1, y); g.lineTo(x + 1, y + 1); }
+    });
+    g.strokeStyle = '#1d1712'; g.lineWidth = 0.2; g.stroke();
+    g.strokeStyle = '#fff'; g.lineWidth = 0.09; g.stroke();
+  }
+
+  function draw(now: number, dt: number) {
+    const { w: pw, h: ph } = fit(g);
+    if (!snap || !map.length) return;
+    const k = Math.min(pw / (grid.W + 4.4), ph / (grid.H + 4.4));
+    shake = Math.max(0, shake - dt);
+    g.setTransform(k, 0, 0, k, (pw - grid.W * k) / 2 + (Math.random() - 0.5) * shake * k * 0.8, (ph - grid.H * k) / 2 + (Math.random() - 0.5) * shake * k * 0.8);
+
+    g.strokeStyle = '#f0d3a355'; g.lineWidth = 0.06; g.setLineDash([0.3, 0.3]); g.strokeRect(-G.RIM, -G.RIM, grid.W + 2 * G.RIM, grid.H + 2 * G.RIM); g.setLineDash([]);
+    box(-0.3, -0.3, grid.W + 0.6, grid.H + 0.6, '#2a2a2a');
+    box(0, 0, grid.W, grid.H, '#0e0d0c');
+    for (let i = 0; i <= grid.W; i++) for (let j = 0; j <= grid.H; j++) { box(i - 0.07, j - 0.009, 0.14, 0.018, '#f0d3a33d'); box(i - 0.009, j - 0.07, 0.018, 0.14, '#f0d3a33d'); }
+
+    // Squares about to be blasted get red stripes that darken as the fuse runs down.
+    const slide = reduced ? 0 : (now * 0.3) % 0.25;
+    for (const b of snap.bombs) for (const c of grid.blast(map, b.cell, b.range).cells) {
+      const x = c % grid.W, y = Math.floor(c / grid.W);
+      g.save(); g.beginPath(); g.rect(x, y, 1, 1); g.clip();
+      g.globalAlpha = 0.35 + (1 - b.fuse / settings.fuse) * 0.6; g.fillStyle = RED;
+      for (let i = -6; i < 6; i++) { const l = x + i * 0.25 + slide; g.beginPath(); g.moveTo(l, y); g.lineTo(l + 0.12, y); g.lineTo(l + 1.12, y + 1); g.lineTo(l + 1, y + 1); g.fill(); }
+      g.restore();
+    }
+    map.forEach((v, c) => {
+      if (v === G.FLOOR) return;
+      const x = c % grid.W, y = Math.floor(c / grid.W);
+      if (v === G.BOX) crate(x, y);
+      else {
+        box(x, y, 1, 1, '#737d83');
+        box(x, y, 1, 0.125, '#c6ced2'); box(x, y, 0.125, 1, '#c6ced2');
+        box(x + 0.875, y, 0.125, 1, '#2b3034'); box(x, y + 0.875, 1, 0.125, '#2b3034');
+        for (const a of [0.125, 0.75]) for (const b of [0.125, 0.75]) box(x + a, y + b, 0.125, 0.125, '#3d454a');
+      }
+    });
+    booms = booms.filter(b => now - b.at < 0.4);
+    for (const b of booms) {
+      const a = 1 - (now - b.at) / 0.4;
+      for (const c of b.cells) { const p = grid.center(c), s = 0.5 * (0.6 + a * 0.4); box(p.x - s, p.y - s, s * 2, s * 2, `rgba(242,138,36,${a})`); box(p.x - s / 2, p.y - s / 2, s, s, `rgba(255,243,200,${a})`); }
+    }
+    bits = bits.filter(b => now - b.at < 0.7);
+    for (const b of bits) { b.x += b.vx * dt; b.y += b.vy * dt; box(b.x - b.r, b.y - b.r, b.r * 2, b.r * 2, `rgba(169,122,62,${1 - (now - b.at) / 0.7})`); }
+    if (snap.gas) drawGas(snap.gas, now);
+    for (const b of snap.bombs) { const p = grid.center(b.cell); bomb(p.x, p.y, b.fuse, b.ghost, b.color); }
+
+    const { a: A, b: B, f } = timeline.at(now);
+    err.x *= Math.exp(-dt * 14); err.y *= Math.exp(-dt * 14);
+    for (const p of snap.players) {
+      if (p.life === 'spectator' || p.life === 'dying') continue;
+      if (p.id === myId && body) { tank(p, body.x + err.x, body.y + err.y, body.angle, now); continue; }
+      const a = A.players.find(q => q.id === p.id) ?? p, b = B.players.find(q => q.id === p.id) ?? a;
+      const jump = a.life !== b.life || Math.hypot(a.x - b.x, a.y - b.y) > 2;
+      tank(p, jump ? b.x : a.x + (b.x - a.x) * f, jump ? b.y : a.y + (b.y - a.y) * f, b.angle, now);
+    }
+    for (const l of snap.lobs) {
+      const to = grid.center(l.cell), u = 1 - l.left / G.LOB_FLIGHT;
+      g.save(); g.shadowColor = '#ff4d3d'; g.shadowBlur = 0.14 * k; g.setLineDash([0.16, 0.1]); g.lineDashOffset = reduced ? 0 : -now * 0.5;
+      ring(to.x, to.y, 0.36, '#ff4d3d', 0.05); disc(to.x, to.y, 0.05, '#ff4d3d'); g.restore();
+      bomb(l.from.x + (to.x - l.from.x) * u, l.from.y + (to.y - l.from.y) * u - Math.sin(u * Math.PI) * 2, G.LOB_FUSE, true, l.color, 1 + Math.sin(u * Math.PI) * 0.5);
+    }
+    const me = snap.players.find(p => p.id === myId);
+    if (me?.life === 'ghost' && me.charge && body) {
+      const c = grid.lobTarget(body, me.charge, map);
+      if (c >= 0) { const p = grid.center(c); g.setLineDash([0.1, 0.08]); ring(p.x, p.y, 0.38, '#fff', 0.06); g.setLineDash([]); disc(p.x, p.y, 0.05, '#fff'); }
+    }
+  }
+
+  return { view, tick, frame: draw };
+}
+
+export const boomParty: ClientGame = { info: G.INFO, art, open };

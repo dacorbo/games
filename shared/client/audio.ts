@@ -1,5 +1,5 @@
 // Plays the shared soundtrack and the sound effects, locked to the server's clock.
-import * as M from '../shared/music.ts';
+import * as M from '../music.ts';
 
 const AHEAD = 0.3, HIDDEN_AHEAD = 2.5; // hidden tabs wake about once a second, so they queue further ahead
 let ctx: AudioContext | null = null, master: GainNode, music: GainNode, fx: GainNode, room: DelayNode;
@@ -172,40 +172,20 @@ function pump() {
 }
 
 // ---- effects ----
-export type Fx = 'drop' | 'boom' | 'dead' | 'mydeath' | 'lob' | 'join' | 'gas';
+/** What a game draws its sounds with. `n` gives notes of the chord now playing; `duck` pulls the music back for a moment. */
+export type Kit = { t: number; out: AudioNode; n: (i: number) => number; tone: typeof tone; hiss: typeof hiss; noise: AudioBuffer; crunch: AudioBuffer; duck: () => void };
 /** Plays at the same instant everywhere: a moment after server time `clock`. `x` is -1 left to 1 right. */
-export function effect(name: Fx, clock: number, x = 0, size = 0) {
+export function effect(sound: (k: Kit) => void, clock: number, x = 0) {
   if (!ctx || ctx.state !== 'running') return;
   if (lag === null) measure();
   const at = clock + M.LEAD, t = Math.max(audioTime(at) ?? 0, ctx.currentTime);
-  const out = ctx.createStereoPanner(), cue = M.cueAt(cues, at), n = (i: number) => hz(M.chordTone(cue, at, i));
+  const out = ctx.createStereoPanner(), cue = M.cueAt(cues, at);
   out.pan.value = x * 0.6; out.connect(fx);
   setTimeout(() => out.disconnect(), 3000);
-  switch (name) {
-    case 'drop':
-      tone({ wave: 'p25', from: n(4), t, len: 0.06, vol: 0.22, out });
-      tone({ wave: 'p25', from: n(2), to: n(0), t: t + 0.05, len: 0.1, vol: 0.22, out }); break;
-    case 'boom':
-      hiss(crunch, t, 0.6 + size * 0.03, 0.5, out, ['lowpass', 5000, 200]);
-      tone({ wave: 'triangle', from: 190, to: 28, t, len: 0.5, vol: 0.9, out });
-      tone({ wave: 'p50', from: 110, to: 30, t, len: 0.25, vol: 0.2, out });
-      for (let i = 0; i < Math.min(5, size); i++) tone({ wave: 'p12', from: n(6 - i), t: t + 0.12 + i * 0.045, len: 0.05, vol: 0.1, out });
-      // Pull the music back under the blast for a moment.
-      music.gain.cancelScheduledValues(t); music.gain.setTargetAtTime(0.26, t, 0.01); music.gain.setTargetAtTime(0.5, t + 0.12, 0.12); break;
-    case 'dead':
-      for (let i = 0; i < 6; i++) tone({ wave: 'p25', from: n(8 - i), t: t + i * 0.07, len: 0.08, vol: 0.2, out }); break;
-    case 'mydeath':
-      for (let i = 0; i < 9; i++) tone({ wave: 'p50', from: n(9) / 2 ** (i / 6), t: t + i * 0.06, len: 0.07, vol: 0.26, out });
-      tone({ wave: 'triangle', from: 220, to: 40, t: t + 0.54, len: 0.7, vol: 0.5, out, vibrato: true }); break;
-    case 'lob':
-      tone({ wave: 'p12', from: n(7) * 2, to: n(1), t, len: 0.85, vol: 0.16, out, hold: true, vibrato: true }); break;
-    case 'gas':
-      hiss(noise, t, 1.4, 0.25, out, ['bandpass', 500, 3500]);
-      for (let i = 0; i < 3; i++) tone({ wave: 'p25', from: n(2), to: n(5), t: t + i * 0.3, len: 0.25, vol: 0.2, out, hold: true }); break;
-    case 'join':
-      [0, 1, 2, 3].forEach(i => tone({ wave: 'p25', from: n(i + 3), t: t + i * 0.07, len: 0.12, vol: 0.2, out })); break;
-  }
+  const duck = () => { music.gain.cancelScheduledValues(t); music.gain.setTargetAtTime(0.26, t, 0.01); music.gain.setTargetAtTime(0.5, t + 0.12, 0.12); };
+  sound({ t, out, n: i => hz(M.chordTone(cue, at, i)), tone, hiss, noise, crunch, duck });
 }
+export const joinSound = ({ t, out, n, tone }: Kit) => [0, 1, 2, 3].forEach(i => tone({ wave: 'p25', from: n(i + 3), t: t + i * 0.07, len: 0.12, vol: 0.2, out }));
 /** Button blip: only the person who clicked hears it. */
 export function click() {
   if (!ctx || ctx.state !== 'running') return;

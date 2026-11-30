@@ -1,0 +1,281 @@
+import './style.css';
+import { games } from '../../games/client.ts';
+import { CODE, COLORS, MAX_PLAYERS, TICK, cleanSettings, type ClientMsg, type RoomView, type ServerMsg, type Settings } from '../protocol.ts';
+import * as A from './audio.ts';
+import type { ClientGame, GameContext, GameScreen } from './game.ts';
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const el = (tag: string, cls: string, ...kids: (Node | string)[]) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; };
+const text = (e: HTMLElement, s: string) => { if (e.textContent !== s) e.textContent = s; };
+const load = (k: string) => { try { return sessionStorage.getItem(k) ?? ''; } catch { return ''; } };
+const save = (k: string, v: string) => { try { sessionStorage.setItem(k, v); } catch { /* private mode */ } };
+// Settings this player picked as host. They carry over to the next room they host.
+const loadPicks = (g: ClientGame): Settings => {
+  try { return cleanSettings(g.info.settings, JSON.parse(localStorage.getItem('settings:' + g.info.id) ?? '{}')); } catch { return {}; }
+};
+const savePicks = (g: ClientGame, p: Settings) => { try { localStorage.setItem('settings:' + g.info.id, JSON.stringify(p)); } catch { /* private mode */ } };
+
+let ws: WebSocket | null = null, myId = 0, code = '', token = '', name = load('name'), joined = false, retries = 0;
+let room: RoomView | null = null;
+let screen: GameScreen | null = null, closing: AbortController | null = null, marks: Parameters<GameContext['marks']>[0] = new Map();
+const send = (m: ClientMsg) => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
+const current = () => games.find(g => g.info.id === room?.game);
+const isHost = () => room?.host === myId;
+
+// ---- joining ----
+const nameBox = $<HTMLInputElement>('name'), codeBox = $<HTMLInputElement>('room');
+const tiles = [...$('tiles').querySelectorAll('i')];
+function showTiles() {
+  codeBox.value = codeBox.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  tiles.forEach((t, i) => { t.textContent = codeBox.value[i] ?? ''; t.className = i === Math.min(codeBox.value.length, 2) ? 'at' : ''; });
+}
+codeBox.oninput = showTiles;
+nameBox.value = name;
+codeBox.value = location.hash.slice(1, 4);
+showTiles();
+$('form').onsubmit = e => { e.preventDefault(); enter(codeBox.value, true); };
+$('create').onclick = () => enter('', false);
+function enter(to: string, joining: boolean) {
+  if (!nameBox.reportValidity()) return;
+  if (joining && !CODE.test(to)) { $('error').textContent = 'Enter a 3-character room code.'; codeBox.focus(); return; }
+  $('error').textContent = '';
+  name = nameBox.value.trim();
+  code = to;
+  save('name', name);
+  token = load('token:' + code);
+  A.startAudio();
+  connect();
+}
+
+function connect() {
+  const prev = ws; ws = null; prev?.close();
+  const sock = (ws = new WebSocket(location.origin.replace(/^http/, 'ws')));
+  sock.onopen = () => send({ t: 'join', name, code, token, back: joined });
+  sock.onmessage = e => { if (sock === ws) receive(JSON.parse(e.data)); };
+  sock.onclose = e => {
+    if (sock !== ws) return;
+    if (!joined) { if (!$('error').textContent) $('error').textContent = "Can't reach the server. Try again."; return; }
+    if (e.code === 4001) return exit('You opened this room in another tab.');
+    if (++retries > 12) return exit('Lost the connection.');
+    text($('banner'), 'Reconnecting…');
+    text($('notice'), 'Reconnecting…');
+    setTimeout(() => { if (joined && sock === ws) connect(); }, 1000);
+  };
+}
+function exit(message: string) {
+  A.stopMusic(); closeGame();
+  joined = false; ws = null; room = null;
+  $('error').textContent = message;
+  document.body.dataset.screen = 'join';
+  document.title = 'Game Night'; text($('mark'), 'Game Night');
+  codeBox.value = location.hash.slice(1, 4); showTiles();
+}
+
+const sync = () => { if (joined) send({ t: 'sync', at: performance.now() / 1000 }); };
+setInterval(sync, 2000);
+
+function receive(m: ServerMsg) {
+  const sock = ws;
+  if (m.t === 'view') screen?.view(m.view, m.own);
+  else if (m.t === 'sync') A.clockSample(m.at, m.clock);
+  else if (m.t === 'error') { if (joined) { exit(m.text); sock?.close(); } $('error').textContent = m.text; }
+  else if (m.t === 'joined') {
+    A.resetClock(); for (let i = 0; i < 8; i++) setTimeout(() => { if (ws === sock) sync(); }, i * 120);
+    text($('notice'), m.created && code ? `No one was using ${m.code}, so you started a new room with it.` : '');
+    text($('banner'), '');
+    closeGame(); // a reconnect starts the game's screen afresh
+    joined = true; retries = 0; room = null; myId = m.id; code = m.code; token = m.token;
+    save('token:' + code, token);
+    history.replaceState(null, '', '#' + code);
+    text($('code'), code); $('bigcode').replaceChildren(...[...code].map(c => el('i', '', c)));
+    $('error').textContent = '';
+  } else update(m.room);
+}
+
+// ---- the room ----
+const SHELF = 9; // slots on the shelf; ones without a game yet stay empty
+let shelfKey = '', setupKey = '', seatsKey = '';
+function update(next: RoomView) {
+  const was = room;
+  room = next;
+  if (was && next.players.some(p => !was.players.some(q => q.id === p.id))) A.effect(A.joinSound, next.clock);
+  A.setCues(next.music);
+  const g = current(), playing = !!g && (next.phase === 'game' || next.phase === 'ended');
+  document.body.dataset.screen = playing ? 'game' : 'lobby';
+  document.body.dataset.phase = next.phase;
+  document.body.dataset.game = playing ? g.info.id : '';
+  if (was?.phase !== next.phase || was?.round !== next.round || was?.game !== next.game) {
+    scrollTo(0, 0);
+    $('lobby').scrollTop = 0;
+    (document.activeElement as HTMLElement | null)?.blur();
+    if (next.phase !== 'pick') text($('notice'), '');
+  }
+  if (!playing) closeGame();
+  else if (!screen || was?.round !== next.round) openGame(g);
+  text($('mark'), playing ? g.info.name : 'Game Night');
+  document.title = playing ? g.info.name : 'Game Night';
+  $('quit').hidden = !isHost() || next.phase !== 'game';
+  if ($('quit').hidden) armQuit(false);
+  seats(); shelf(); setup(); roster();
+  text($('champ'), next.result ?? '');
+  $('endbtns').hidden = !isHost(); $('endwait').hidden = isHost();
+  $<HTMLButtonElement>('rematch').disabled = !!blocked(g);
+}
+const host = () => room!.players.find(p => p.id === room!.host)?.name ?? 'the host';
+const headcount = () => room!.players.filter(p => p.connected).length;
+/** Why this many people can't play it, if they can't. */
+function blocked(g: ClientGame | undefined) {
+  if (!g) return '';
+  const [min, max] = g.info.players, n = headcount();
+  return n < min ? `Needs ${min} players` : n > max ? `Only fits ${max} players` : '';
+}
+const range = ([a, b]: [number, number]) => (a === b ? `${a}` : `${a}–${b}`) + (b === 1 ? ' player' : ' players');
+
+function seats() {
+  const r = room!, key = JSON.stringify([r.players, r.host]);
+  if (key === seatsKey) return;
+  seatsKey = key;
+  $('seats').replaceChildren(...Array.from({ length: MAX_PLAYERS }, (_, i) => {
+    const p = r.players[i];
+    if (!p) { const free = el('li', 'free', el('i', '')); free.ariaHidden = 'true'; return free; }
+    const li = el('li', p.connected ? '' : 'away', el('i', ''), el('b', '', p.name), el('small', '', [p.id === myId ? 'You' : '', p.id === r.host ? 'Host' : '', p.connected ? '' : 'Away'].filter(Boolean).join(', ')));
+    li.style.setProperty('--c', COLORS[p.color]);
+    return li;
+  }));
+}
+
+function cover(g: ClientGame) {
+  const art = el('div', 'art');
+  art.innerHTML = g.art; // our own files, bundled at build time
+  art.ariaHidden = 'true';
+  return art;
+}
+function shelf() {
+  const r = room!;
+  text($('pickhead'), isHost() ? 'Choose a game' : `${host()} is choosing a game`);
+  const key = JSON.stringify([isHost(), games.map(blocked)]);
+  if (key === shelfKey) return;
+  shelfKey = key;
+  const cards = games.map(g => {
+    const why = blocked(g), card = el('button', 'cover', cover(g), el('b', '', g.info.name), el('span', '', g.info.tagline), el('small', '', why || range(g.info.players))) as HTMLButtonElement;
+    card.disabled = !isHost() || !!why;
+    if (why) card.classList.add('unfit');
+    card.onclick = () => send({ t: 'pick', game: g.info.id, settings: loadPicks(g) });
+    return card;
+  });
+  const empty = Array.from({ length: Math.max(0, SHELF - cards.length) }, () => { const e = el('div', 'slot'); e.ariaHidden = 'true'; return e; });
+  $('shelf').replaceChildren(...cards, ...empty);
+}
+
+let selects: { key: string; select: HTMLSelectElement }[] = [], selectsFor = '';
+function setup() {
+  const r = room!, g = current();
+  if (!g) return;
+  if (selectsFor !== g.info.id) {
+    selectsFor = g.info.id; setupKey = '';
+    $('box').replaceChildren(el('div', 'cover', cover(g), el('b', '', g.info.name), el('span', '', g.info.tagline), el('small', '', range(g.info.players))));
+    text($('about'), g.info.about);
+    selects = [];
+    $('settings').replaceChildren(...Object.entries(g.info.settings).map(([key, s]) => {
+      const select = document.createElement('select');
+      select.append(...s.options.map(([v, label]) => new Option(label, String(v))));
+      select.onchange = () => {
+        const value = Number(select.value);
+        savePicks(g, { ...loadPicks(g), [key]: value });
+        send({ t: 'set', key, value });
+      };
+      selects.push({ key, select });
+      return el('label', '', s.label, select);
+    }));
+  }
+  // Redrawn only on a real change, so a choice doesn't flicker back while it is on its way to the server.
+  const key = JSON.stringify([r.settings, isHost(), r.phase]);
+  if (key !== setupKey) {
+    setupKey = key;
+    for (const { key, select } of selects) { select.value = String(r.settings[key]); select.disabled = !isHost(); }
+    $<HTMLButtonElement>('reset').disabled = selects.every(({ key }) => r.settings[key] === g.info.settings[key].value);
+  }
+  const why = blocked(g);
+  $('reset').hidden = $('start').hidden = $('change').hidden = !isHost();
+  $<HTMLButtonElement>('start').disabled = !!why;
+  text($('start'), headcount() > 1 ? 'Start game' : 'Practice alone');
+  text($('wait'), isHost() ? why : `Waiting for ${host()} to start`);
+}
+$('reset').onclick = () => { const g = current(); if (g) savePicks(g, {}); send({ t: 'reset' }); };
+$('start').onclick = () => send({ t: 'start' });
+$('rematch').onclick = () => send({ t: 'start' });
+$('again').onclick = () => send({ t: 'setup' });
+$('change').onclick = $('other').onclick = () => send({ t: 'pick', game: '' });
+
+// ---- the game on screen ----
+function closeGame() {
+  closing?.abort(); closing = null; screen = null; marks = new Map();
+  $('stage').replaceChildren(); $('feed').replaceChildren();
+  for (const id of ['clock', 'hint', 'banner']) text($(id), '');
+}
+function openGame(g: ClientGame) {
+  closeGame();
+  closing = new AbortController();
+  screen = g.open({
+    stage: $('stage'), myId, settings: room!.settings, signal: closing.signal,
+    players: () => room?.players ?? [],
+    send: data => send({ t: 'input', data }),
+    clock: s => text($('clock'), s), hint: s => text($('hint'), s), banner: s => text($('banner'), s),
+    feed: s => { $('feed').prepend(el('p', '', s)); while ($('feed').children.length > 6) $('feed').lastChild!.remove(); },
+    marks: m => { marks = m; roster(); },
+  });
+}
+let rosterKey = '';
+function roster() {
+  if (!room) return;
+  const key = JSON.stringify([room.players, [...marks], myId]);
+  if (key === rosterKey) return;
+  rosterKey = key;
+  $('roster').replaceChildren(...room.players.map(p => {
+    const mark = marks.get(p.id), i = el('i', ''), note = p.connected ? mark?.note : 'away';
+    i.style.background = COLORS[p.color];
+    return el('li', mark?.out ? 'out' : '', i, el('span', '', p.name + (p.id === myId ? ' (you)' : '') + (note ? ` (${note})` : '')));
+  }));
+}
+let last = performance.now(), owed = 0;
+function frame(ms: number) {
+  const dt = Math.min(0.1, Math.max(0, (ms - last) / 1000));
+  last = ms; owed += dt;
+  for (; owed >= TICK; owed -= TICK) if (room?.phase === 'game' && ws?.readyState === 1) screen?.tick?.();
+  screen?.frame?.(performance.now() / 1000, dt);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// ---- toolbar ----
+const invite = async (b: HTMLElement) => {
+  const old = [...b.childNodes];
+  if (b.dataset.copied) return;
+  try { await navigator.clipboard.writeText(location.href); } catch { prompt('Copy this link', location.href); return; } // clipboard needs https off localhost
+  b.dataset.copied = '1'; b.replaceChildren('Copied');
+  setTimeout(() => { b.replaceChildren(...old); delete b.dataset.copied; }, 1200);
+};
+function mute() { A.toggleMute(); showMute(); }
+function showMute() { $('mute').textContent = A.isMuted() ? 'Sound off' : 'Sound on'; $('mute').setAttribute('aria-pressed', String(A.isMuted())); }
+showMute();
+// Focus is dropped so Space goes to the game, not the button.
+$('mute').onclick = () => { $('mute').blur(); mute(); };
+addEventListener('keydown', e => {
+  if (e.code === 'KeyM' && joined && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLSelectElement)) mute();
+});
+addEventListener('click', e => { if ((e.target as Element).closest?.('button')) A.click(); });
+$('copy').onclick = () => invite($('copy'));
+$('share').onclick = () => { $('share').blur(); void invite($('share')); };
+$('leave').onclick = () => { send({ t: 'leave' }); history.replaceState(null, '', location.pathname); exit(''); };
+// Quitting ends the game for everyone, so it takes a second click.
+let quitTimer = 0;
+function armQuit(on: boolean) {
+  clearTimeout(quitTimer);
+  quitTimer = on ? window.setTimeout(armQuit, 3000, false) : 0;
+  text($('quit'), on ? 'End for everyone?' : 'Quit game');
+}
+$('quit').onclick = () => {
+  $('quit').blur();
+  if (quitTimer) send({ t: 'setup' });
+  armQuit(!quitTimer);
+};

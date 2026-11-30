@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as G from '../shared/game.ts';
-import { Room, type Player } from '../server/room.ts';
+import * as G from './rules.ts';
+import { BoomMatch } from './match.ts';
+import { COLORS } from '../../shared/protocol.ts';
+import { Music } from '../../shared/server/music.ts';
 
 test('random maps: starts are sealed, escapable, and diggable to each other', () => {
   for (let n = 1; n <= 8; n++) for (let k = 0; k < 60; k++) {
@@ -18,18 +20,17 @@ test('random maps: starts are sealed, escapable, and diggable to each other', ()
   }
 });
 
-function setup(n: number) {
-  const room = new Room('TEST'), ps: Player[] = [];
-  for (let i = 0; i < n; i++) ps.push(room.join('p' + i, 't' + i, () => {}) as Player);
-  room.start(ps[0]);
+function setup(n: number, change: Partial<G.Settings> = {}) {
+  const people = COLORS.slice(0, n).map((_, i) => ({ id: i + 1, name: 'p' + i, color: i, connected: true }));
+  const room = new BoomMatch({ players: () => people, settings: { ...G.defaults(), ...change }, music: new Music() }), ps = [...room.players];
   while (room.phase !== 'play') room.tick();
   let seq = 0;
-  const go = (p: Player, dx: number, dy: number, a: boolean, ticks = 1) => {
-    for (let i = 0; i < ticks; i++) { room.input(p, { seq: ++seq, dx, dy, a }); room.tick(); }
+  const go = (p: { id: number }, dx: number, dy: number, a: boolean, ticks = 1) => {
+    for (let i = 0; i < ticks; i++) { room.input(p.id, { seq: ++seq, dx, dy, a }); room.tick(); }
   };
   return { room, ps, go };
 }
-const run = (room: Room, s: number) => { for (let i = 0; i < s * 60; i++) room.tick(); };
+const run = (room: BoomMatch, s: number) => { for (let i = 0; i < s * 60; i++) room.tick(); };
 
 test('a bomb breaks boxes, spares steel, and kills its owner', () => {
   const { room, ps, go } = setup(3);
@@ -60,31 +61,25 @@ test('dead players become ghosts on the rim and can lob without breaking boxes',
   assert.equal(room.map.filter(v => v === G.BOX).length, boxes);
 });
 
-test('last tank wins and the game ends, with a new map on rematch', () => {
+test('last tank wins and the game ends', () => {
   const { room, ps, go } = setup(2);
-  const old = room.map;
   go(ps[0], 0, 0, true);
   run(room, G.defaults().fuse + 1.5);
   assert.equal(room.phase, 'over');
   assert.equal(room.winner, ps[1].id);
   run(room, 4.1);
-  assert.equal(room.phase, 'ended');
-  run(room, 10);
-  assert.equal(room.phase, 'ended');
-  room.start(ps[0]);
-  assert.equal(room.phase, 'countdown');
-  assert.notDeepEqual(room.map, old);
+  assert.equal(room.result, 'p1 wins!');
 });
 
 test('flooding inputs cannot make a tank faster than real time', () => {
   const { room, ps } = setup(2);
   let seq = 0;
   const p = ps[0];
-  for (let t = 0; t < 120; t++) { for (let k = 0; k < 10; k++) room.input(p, { seq: ++seq, dx: 0, dy: 0, a: false }); room.tick(); }
+  for (let t = 0; t < 120; t++) { for (let k = 0; k < 10; k++) room.input(p.id, { seq: ++seq, dx: 0, dy: 0, a: false }); room.tick(); }
   assert.ok(p.ack <= seq);
   let applied = 0;
   (room as any).apply = () => applied++;
-  for (let t = 0; t < 120; t++) { for (let k = 0; k < 10; k++) room.input(p, { seq: ++seq, dx: 0, dy: 0, a: false }); room.tick(); }
+  for (let t = 0; t < 120; t++) { for (let k = 0; k < 10; k++) room.input(p.id, { seq: ++seq, dx: 0, dy: 0, a: false }); room.tick(); }
   assert.ok(applied <= 132, String(applied));
 });
 
@@ -96,30 +91,6 @@ test('tanks never end up inside a wall', () => {
     room.left = 99;
     room.map.forEach((v, c) => { if (v !== G.FLOOR) assert.ok(!room.grid.overlaps(ps[0], c)); });
   }
-});
-
-test('a disconnected player can return with their token; others cannot take the seat', () => {
-  const { room, ps } = setup(2);
-  room.leave(ps[0]);
-  run(room, 1);
-  assert.equal(room.host, ps[0].id);
-  assert.equal(room.join('p0', 't0', () => {}), ps[0]);
-  assert.equal(ps[0].life, 'alive');
-  room.leave(ps[0]); run(room, 15.1);
-  assert.ok(!room.players.includes(ps[0]));
-  assert.equal(room.host, ps[1].id);
-});
-
-test('only the admin can start, rematch, or go back to the lobby', () => {
-  const { room, ps, go } = setup(2);
-  while (room.phase as string !== 'ended') {
-    if (room.phase === 'play' && ps[0].life === 'alive') go(ps[0], 0, 0, room.bombs.length === 0);
-    room.tick();
-  }
-  room.start(ps[1]); room.toLobby(ps[1]);
-  assert.equal(room.phase, 'ended');
-  room.start(ps[0]);
-  assert.equal(room.phase, 'countdown');
 });
 
 test('every mix of map settings gives a full game a fair map', () => {
@@ -137,55 +108,15 @@ test('every mix of map settings gives a full game a fair map', () => {
     }
 });
 
-test('only the admin changes settings, only in the lobby, and only to listed values', () => {
-  const room = new Room('TEST');
-  const [a, b] = ['a', 'b'].map(n => room.join(n, n, () => {}) as Player);
-  room.configure(b, { size: 3 });
-  assert.equal(room.settings.size, G.defaults().size);
-  room.configure(a, { size: 3 });
-  room.start(a);
-  assert.deepEqual([room.grid.W, room.grid.H], G.SIZES[3]);
-  room.configure(a, { size: 0 });
-  assert.equal(room.settings.size, 3);
-  assert.ok(G.allowed('size', 0));
-  for (const [k, v] of [['size', 4], ['size', '0'], ['speed', 99], ['__proto__', 1], ['toString', 0], [null, 0]]) assert.ok(!G.allowed(k, v));
-});
-
 test('with ghosts off, the dead sit out the rest of the game', () => {
-  const room = new Room('TEST'), ps = [0, 1, 2].map(i => room.join('p' + i, 't' + i, () => {}) as Player);
-  room.configure(ps[0], { lobs: 0, fuse: 2, time: 60 });
-  room.start(ps[0]);
-  while (room.phase !== 'play') room.tick();
+  const { room, ps } = setup(3, { lobs: 0, fuse: 2, time: 60 });
   assert.equal(room.left, 60);
-  room.input(ps[0], { seq: 1, dx: 0, dy: 0, a: true });
+  room.input(ps[0].id, { seq: 1, dx: 0, dy: 0, a: true });
   run(room, 2.1);
   assert.equal(ps[0].life, 'dying');
   run(room, 2);
   assert.equal(ps[0].life, 'spectator');
   assert.equal(room.phase, 'play');
-});
-
-test('only the admin can quit a game early, and the next game starts clean', () => {
-  for (const when of ['countdown', 'play', 'over']) {
-    const { room, ps, go } = setup(2);
-    go(ps[0], 0, 0, true);
-    assert.equal(room.bombs.length, 1);
-    if (when === 'over') while (room.phase as string !== when) room.tick();
-    if (when === 'countdown') { room.toLobby(ps[0]); room.start(ps[0]); }
-    room.toLobby(ps[1]);
-    assert.equal(room.phase, when);
-    room.toLobby(ps[0]);
-    assert.equal(room.phase, 'lobby');
-    assert.equal(room.music.at(-1)!.mode, 'lobby');
-    assert.deepEqual([room.bombs, room.lobs, room.flames], [[], [], []]);
-    run(room, 10);
-    assert.equal(room.phase, 'lobby');
-    room.configure(ps[0], { size: 3 });
-    assert.equal(room.settings.size, 3);
-    room.start(ps[0]);
-    assert.equal(room.phase, 'countdown');
-    assert.deepEqual(ps.map(p => p.life), ['alive', 'alive']);
-  }
 });
 
 test('a tank can drop ten bombs back to back, one per square, and no more', () => {
@@ -205,8 +136,7 @@ test('a draw ends the game too', () => {
   const { room } = setup(2);
   room.left = 0.01;
   run(room, 4.2);
-  assert.equal(room.phase, 'ended');
-  assert.equal(room.winner, 0);
+  assert.equal(room.result, 'Draw!');
 });
 
 test('a blast reaches tanks further away but only breaks the bricks touching the bomb', () => {
@@ -248,12 +178,8 @@ test('gas closes in stages, always leaves a connected safe area, and ends up eve
 test('a tank always has time to outrun the gas, even in the worst case', () => {
   const speed = 3.7;
   for (let k = 0; k < 20; k++) {
-    const { room, ps } = setup(1);
+    const { room, ps } = setup(1, { size: 3, time: 60, speed, gas: 1 });
     const p = ps[0];
-    room.toLobby(p);
-    room.configure(p, { size: 3, time: 60, speed, gas: 1 });
-    room.start(p);
-    while (room.phase !== 'play') room.tick();
     const dist = room.grid.gasDistances(room.map, room.gas!.center);
     let seq = 1e6, worst = 0;
     while (room.gas!.radius > 1) {
@@ -262,7 +188,7 @@ test('a tank always has time to outrun the gas, even in the worst case', () => {
       const at = room.grid.center(n ?? c), near = (v: number) => (Math.abs(v) < 0.04 ? 0 : Math.sign(v));
       const dx = near(at.x - p.x), dy = near(at.y - p.y);
       const sideways = n !== undefined && Math.abs(n - c) === 1 ? dy : dx; // line up first
-      room.input(p, n !== undefined && Math.abs(n - c) === 1
+      room.input(p.id, n !== undefined && Math.abs(n - c) === 1
         ? { seq: ++seq, dx: sideways ? 0 : dx, dy: sideways, a: false } : { seq: ++seq, dx: sideways, dy: sideways ? 0 : dy, a: false });
       room.tick();
       worst = Math.max(worst, p.gas);
@@ -287,11 +213,32 @@ test('gas kills after a few seconds, wears off outside it, and leaves the last t
   run(next.room, 1);
   assert.ok(Math.abs(next.ps[0].gas - 1.5) < 0.05);
 
-  const off = new Room('TEST'), p = off.join('a', 'a', () => {}) as Player;
-  off.configure(p, { gas: 0 });
-  off.start(p);
-  while (off.phase !== 'play') off.tick();
+  const { room: off, ps: [p] } = setup(1, { gas: 0 });
   off.left = 10;
   run(off, 9);
   assert.equal(p.life, 'alive');
+});
+
+test('a reconnecting player is sent the map again and their inputs restart; a late one waits', () => {
+  const { room, ps, go } = setup(2);
+  go(ps[0], 0, 0, false, 5);
+  room.view();
+  assert.equal(room.view().map, undefined);
+  room.leave(1); room.join(1, 0);
+  assert.deepEqual(room.viewFor(1), { ack: 0 });
+  assert.ok(room.view().map);
+  assert.equal(ps[0].life, 'alive');
+  room.join(9, 2);
+  assert.equal(room.players.at(-1)!.life, 'spectator');
+  room.remove(1);
+  assert.deepEqual(room.players.map(p => p.id), [2, 9]);
+});
+
+test('junk from a browser is ignored', () => {
+  const { room, ps } = setup(2);
+  for (const junk of [null, undefined, 'x', 5, [], {}, { seq: 'a' }, { seq: 1.5 }]) room.input(1, junk);
+  room.input(99, { seq: 1, dx: 1, dy: 0, a: true });
+  assert.equal(ps[0].queue.length, 0);
+  room.input(1, { seq: 1, dx: 50, dy: '1', a: 1 });
+  assert.deepEqual(ps[0].queue, [{ seq: 1, dx: 0, dy: 0, a: false }]);
 });

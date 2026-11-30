@@ -1,0 +1,5 @@
+import type { ClientGame } from '../shared/client/game.ts';
+import { boomParty } from './boom-party/client.ts';
+
+/** In the order they appear on the game shelf. */
+export const games: ClientGame[] = [boomParty];

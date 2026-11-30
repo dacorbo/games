@@ -1,20 +1,22 @@
 {
-  "name": "boom-party",
+  "name": "games",
   "private": true,
   "type": "module",
   "engines": {
     "node": ">=22.18"
   },
   "scripts": {
-    "build": "esbuild client/main.ts --bundle --minify --outdir=dist --loader:.woff2=dataurl --loader:.woff=empty && cp client/index.html dist/",
-    "start": "npm run build && node server/main.ts",
+    "build": "esbuild shared/client/main.ts --bundle --minify --outdir=dist --loader:.woff2=dataurl --loader:.woff=empty --loader:.svg=text && cp shared/client/index.html dist/",
+    "start": "npm run build && node shared/server/main.ts",
     "check": "tsc --noEmit",
-    "test": "node --test test/*.test.ts"
+    "test": "node --test shared/test/*.test.ts games/*/*.test.ts"
   },
   "dependencies": {
     "ws": "^8.23.1"
   },
   "devDependencies": {
+    "@fontsource/bagel-fat-one": "^5.3.0",
+    "@fontsource/bricolage-grotesque": "^5.3.0",
     "@fontsource/courier-prime": "^5.3.0",
     "@fontsource/stardos-stencil": "^5.3.0",
     "@types/node": "^26.6.11",

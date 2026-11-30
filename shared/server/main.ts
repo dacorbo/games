@@ -3,12 +3,14 @@ import { readFile } from 'node:fs/promises';
 import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { TICK, allowed, defaults, type ServerMsg } from '../shared/game.ts';
-import { Room, clock, type Player } from './room.ts';
+import { CODE, TICK, type ServerMsg } from '../protocol.ts';
+import { games } from '../../games/server.ts';
+import { clock } from './music.ts';
+import { Room, type Player } from './room.ts';
 import { LIMITS, Window, visitor } from './limits.ts';
 
 const port = Number(process.env.PORT ?? 3000);
-const dist = new URL('../dist/', import.meta.url);
+const dist = new URL('../../dist/', import.meta.url);
 const files: Record<string, [string, string]> = {
   '/': ['index.html', 'text/html; charset=utf-8'], '/main.js': ['main.js', 'text/javascript'], '/main.css': ['main.css', 'text/css'],
 };
@@ -54,7 +56,7 @@ wss.on('connection', (ws, req) => {
   if (wss.clients.size > LIMITS.connections) return refuse('The server is full. Try again soon.');
   if (open >= LIMITS.perIp || !connects.take(ip)) return refuse('Too many connections from your network. Try again in a minute.');
   online.set(ip, open + 1);
-  // Sockets that never join a game don't get to hold a slot.
+  // Sockets that never join a room don't get to hold a slot.
   const joinBy = setTimeout(() => { if (!me) ws.terminate(); }, 10_000);
   let room: Room | undefined, me: Player | undefined, budget = 200, alive = true;
   const refill = setInterval(() => (budget = 200), 1000);
@@ -77,37 +79,38 @@ wss.on('connection', (ws, req) => {
     if (m.t === 'join' && !me) {
       const name = String(m.name ?? '').replace(/[\p{C}]/gu, '').trim().slice(0, 14);
       if (!name) return fail('Enter a name first.');
-      let code = String(m.code ?? '').toUpperCase();
-      if (!code) {
-        if (rooms.size >= 200) return fail('The server is full. Try again soon.');
-        if ([...creator.values()].filter(v => v === ip).length >= LIMITS.openGamesPerIp) return fail('Your network has too many open games. Close one, or wait a minute.');
-        if (!creates.take(ip)) return fail('Too many new games. Try again in a few minutes.');
-        code = newCode();
-        const made = new Room(code);
+      let code = String(m.code ?? '').toUpperCase(), created = false;
+      if (code && !CODE.test(code)) return fail('Room codes are 3 letters or numbers.');
+      if (badCodes.full(ip)) return fail('Too many tries. Try again in a minute.');
+      // An unused code starts a new room, so refused ones count as guesses at other people's codes.
+      if (!rooms.has(code)) {
+        const no = (text: string) => { if (code) badCodes.take(ip); fail(text); };
+        if (m.back === true) return no('That room has closed.');
+        if (rooms.size >= 200) return no('The server is full. Try again soon.');
+        if ([...creator.values()].filter(v => v === ip).length >= LIMITS.openRoomsPerIp) return no('Your network has too many open rooms. Close one, or wait a minute.');
+        if (!creates.take(ip)) return no('Too many new rooms. Try again in a few minutes.');
+        code ||= newCode();
+        const made = new Room(code, games);
         rooms.set(code, made); creator.set(made, ip);
+        created = true;
       }
-      if (badCodes.full(ip)) return fail('Too many wrong codes. Try again in a minute.');
-      room = rooms.get(code);
-      if (!room) badCodes.take(ip);
-      if (!room) return fail(`No game called ${code.slice(0, 3)}. Check the code.`);
+      room = rooms.get(code)!;
       const token = typeof m.token === 'string' && m.token ? m.token.slice(0, 64) : randomUUID();
       const r = room.join(name, token, s => { if (ws.bufferedAmount < 65536) ws.send(s); else ws.terminate(); });
       if (typeof r === 'string') return fail(r);
       const old = sockets.get(r);
       me = r; sockets.set(me, ws);
       old?.close(4001, 'opened in another tab');
-      ws.send(JSON.stringify({ t: 'joined', id: me.id, code, token }));
+      ws.send(JSON.stringify({ t: 'joined', id: me.id, code, token, created } satisfies ServerMsg));
     } else if (me && room && sockets.get(me) === ws) {
       if (m.t === 'sync' && Number.isFinite(m.at)) ws.send(JSON.stringify({ t: 'sync', at: m.at, clock: clock() } satisfies ServerMsg));
       else if (m.t === 'start') room.start(me);
-      else if (m.t === 'set') { if (allowed(m.key, m.value)) room.configure(me, { [m.key]: m.value }); }
-      else if (m.t === 'reset') room.configure(me, defaults());
-      else if (m.t === 'lobby') room.toLobby(me);
+      else if (m.t === 'pick') room.pick(me, m.game, m.settings);
+      else if (m.t === 'set') room.configure(me, m.key, m.value);
+      else if (m.t === 'reset') room.reset(me);
+      else if (m.t === 'setup') room.toSetup(me);
+      else if (m.t === 'input') room.input(me, m.data);
       else if (m.t === 'leave') { sockets.delete(me); room.leave(me, true); me = undefined; ws.close(); }
-      else if (m.t === 'input' && Number.isSafeInteger(m.seq)) {
-        const axis = (v: unknown) => (v === 1 || v === -1 ? v : 0);
-        room.input(me, { seq: m.seq, dx: axis(m.dx), dy: axis(m.dy), a: m.a === true });
-      }
     }
   });
 });
@@ -122,6 +125,6 @@ setInterval(() => {
 }, 4);
 
 http.listen(port, () => {
-  console.log(`Boom Party: http://localhost:${port}`);
+  console.log(`Games: http://localhost:${port}`);
   for (const a of Object.values(networkInterfaces()).flat()) if (a?.family === 'IPv4' && !a.internal) console.log(`  on network: http://${a.address}:${port}`);
 });

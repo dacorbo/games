@@ -1,0 +1,47 @@
+// What the server and browsers agree on, whatever the game.
+import type { Cue } from './music.ts';
+
+export const TICK = 1 / 60;
+export const MAX_PLAYERS = 8;
+export const CODE = /^[A-Z0-9]{3}$/;
+export const COLORS = ['#e2402b', '#3fa7e0', '#f2c230', '#b06be0', '#ff8ab5', '#8ed04b', '#f5f1e6', '#f08a24'];
+
+/** One thing the host can change. Only the listed values are ever accepted. */
+export type Setting = { label: string; value: number; options: [value: number, text: string][] };
+export type Settings = Record<string, number>;
+export type GameInfo = {
+  id: string; name: string; tagline: string; about: string;
+  players: [min: number, max: number];
+  settings: Record<string, Setting>;
+};
+export const defaultsOf = (s: Record<string, Setting>): Settings => Object.fromEntries(Object.entries(s).map(([k, v]) => [k, v.value]));
+export const allowed = (s: Record<string, Setting>, key: unknown, value: unknown): key is string =>
+  typeof key === 'string' && Object.hasOwn(s, key) && s[key].options.some(o => o[0] === value);
+/** Only the valid entries of something untrusted. */
+export const cleanSettings = (s: Record<string, Setting>, raw: unknown): Settings =>
+  Object.fromEntries(Object.entries(raw && typeof raw === 'object' ? raw : {}).filter(([k, v]) => allowed(s, k, v)));
+
+/** pick: the host chooses a game. setup: they choose its settings. */
+export type Phase = 'pick' | 'setup' | 'game' | 'ended';
+export type Person = { id: number; name: string; color: number; connected: boolean };
+/** Sent whenever anything in it changes. `round` counts games started. */
+export type RoomView = {
+  phase: Phase; game: string; settings: Settings; host: number; players: Person[];
+  round: number; result: string | null; music: Cue[]; clock: number;
+};
+export type ServerMsg =
+  | { t: 'room'; room: RoomView }
+  | { t: 'view'; view: unknown; own: unknown } // 30 times a second while a game is on; only that game knows what is inside
+  | { t: 'sync'; at: number; clock: number }
+  | { t: 'joined'; id: number; code: string; token: string; created: boolean }
+  | { t: 'error'; text: string };
+export type ClientMsg =
+  | { t: 'join'; name: string; code: string; token: string; back?: boolean } // no code makes one up; `back` never starts a new room
+  | { t: 'pick'; game: string; settings?: Settings } // host: choose a game, or '' to go back to choosing
+  | { t: 'set'; key: string; value: number } // host
+  | { t: 'reset' } // host: default settings
+  | { t: 'start' } // host: begin, or rematch
+  | { t: 'setup' } // host: back to settings, quitting any game in progress
+  | { t: 'input'; data: unknown }
+  | { t: 'sync'; at: number } // measures the clock difference
+  | { t: 'leave' };

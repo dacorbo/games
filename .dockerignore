@@ -2,5 +2,4 @@
 !package.json
 !package-lock.json
 !shared
-!client
-!server
+!games

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 200" preserveAspectRatio="xMaxYMid slice">
+  <rect width="500" height="200" fill="#15110d"/>
+  <path stroke="#f0d3a3" stroke-opacity=".09" d="M0 50h500M0 100h500M0 150h500M50 0v200M100 0v200M150 0v200M200 0v200M250 0v200M300 0v200M350 0v200M400 0v200M450 0v200"/>
+  <path fill="#e2402b" d="m345 -30 22 72 58-50-8 74 88-20-62 58 75 36-84 12 34 72-72-38-25 70-28-68-74 40 34-70-82-10 74-38-58-54 82 14z"/>
+  <path fill="#f28a24" d="m350 12 15 56 44-34-8 56 58-8-42 38 48 24-58 6 18 48-48-28-22 46-20-48-48 26 22-48-56-8 52-24-40-38 56 8z"/>
+  <path fill="#ffe49a" d="m352 56 9 30 28-14-8 30 32 6-28 16 12 28-30-10-16 26-12-26-32 8 14-28-28-14 32-8-10-28 28 12z"/>
+  <g id="crate" stroke="#5c3b19" stroke-width="5" stroke-linejoin="round">
+    <path fill="#b98a4e" d="M452 152h46v46h-46zM404 152h46v46h-46zM452 104h46v46h-46z"/>
+    <path fill="none" d="m452 152 46 46m0-46-46 46m-48-46 46 46m0-46-46 46m48-94 46 46m0-46-46 46"/>
+    <path fill="#b98a4e" d="m436 10 40 14-14 40-40-14z"/><path fill="none" d="m436 10 26 54m14-40-54 26"/>
+  </g>
+  <g transform="translate(296 140) rotate(-12)" stroke="#1d1712" stroke-width="5">
+    <rect x="-52" y="-50" width="104" height="26" rx="13" fill="#2b2622"/><rect x="-52" y="24" width="104" height="26" rx="13" fill="#2b2622"/>
+    <rect x="-46" y="-38" width="92" height="76" rx="22" fill="#3fa7e0"/><circle cx="-14" r="19" fill="#8fcdf0"/>
+    <circle cx="24" cy="-15" r="11" fill="#fff"/><circle cx="24" cy="15" r="11" fill="#fff"/>
+    <g stroke="none" fill="#1d1712"><circle cx="28" cy="-14" r="5"/><circle cx="28" cy="14" r="5"/></g>
+  </g>
+  <g transform="translate(382 98)">
+    <path fill="none" stroke="#c9a36a" stroke-width="6" stroke-linecap="round" d="M16-24q8-18 24-14"/>
+    <circle r="31" fill="#1d1712"/><path fill="#1d1712" d="m8-36 18 10-6 11-18-10z"/><ellipse cx="-11" cy="-11" rx="8" ry="5" fill="#6d6259" transform="rotate(-40 -11 -11)"/>
+    <path fill="#fff" d="m42-52 3 10 10-3-7 8 7 8-10-2-4 10-3-10-10 2 7-8-7-8 10 3z"/>
+  </g>
+</svg>

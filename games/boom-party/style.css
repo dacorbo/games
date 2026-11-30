@@ -1,0 +1,5 @@
+@import "@fontsource/stardos-stencil/latin-700.css";
+@import "@fontsource/courier-prime/latin-400.css";
+@import "@fontsource/courier-prime/latin-700.css";
+[data-screen=game][data-game=boom-party]{--display:"Stardos Stencil";--body:"Courier Prime",monospace;--bg:#000;--text:#f0d3a3;--card:#d9a566;--card-ink:#1d1712;--edge:#8d6234;--go:#e2402b;--go-edge:#8c1505;--go-ink:#fff;
+background-image:repeating-linear-gradient(0deg,#ffffff0b 0 1px,transparent 1px 40px),repeating-linear-gradient(90deg,#ffffff0b 0 1px,transparent 1px 40px)}

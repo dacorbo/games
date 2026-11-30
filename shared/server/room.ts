@@ -1,0 +1,124 @@
+import { MAX_PLAYERS, TICK, allowed, cleanSettings, defaultsOf, type Person, type Phase, type ServerMsg, type Settings } from '../protocol.ts';
+import type { Match, ServerGame } from './match.ts';
+import { Music, clock } from './music.ts';
+
+export type Player = Person & { token: string; send: ((s: string) => void) | null; gone: number };
+
+/** A group of players under one code. It outlives the games they play. */
+export class Room {
+  players: Player[] = [];
+  phase: Phase = 'pick';
+  game: ServerGame | null = null;
+  match: Match | null = null;
+  host = 0; empty = 0; round = 0;
+  readonly music: Music;
+  readonly code: string;
+  private games: ServerGame[];
+  private saved = new Map<string, Settings>(); // per game, so switching games and back loses nothing
+  private nextId = 1;
+  private ticks = 0;
+  private dirty = true;
+  constructor(code: string, games: ServerGame[], now: () => number = clock) {
+    this.code = code; this.games = games; this.music = new Music(now); this.music.cue('lobby');
+  }
+
+  get settings(): Settings { return this.game ? this.saved.get(this.game.info.id)! : {}; }
+
+  join(name: string, token: string, send: (s: string) => void): Player | string {
+    const back = this.players.find(p => p.token === token);
+    if (!back && this.players.length >= MAX_PLAYERS) return 'That room is full.';
+    const used = this.players.map(p => p.color);
+    const p = back ?? { id: this.nextId++, name, color: [...Array(MAX_PLAYERS).keys()].find(c => !used.includes(c))!, token, send, connected: true, gone: 0 };
+    if (back) Object.assign(back, { send, connected: true, gone: 0, name });
+    else this.players.push(p);
+    if (!this.players.some(q => q.id === this.host)) this.host = p.id;
+    this.match?.join(p.id, p.color);
+    this.dirty = true;
+    return p;
+  }
+
+  leave(p: Player, forGood = false) {
+    Object.assign(p, { send: null, connected: false, gone: forGood ? Infinity : 0 });
+    this.match?.leave(p.id);
+    this.dirty = true;
+  }
+
+  /** `picks` are the host's remembered settings, used the first time this room opens the game. */
+  pick(p: Player, id: unknown, picks?: unknown) {
+    if (p.id !== this.host || this.phase === 'game') return;
+    const game = this.games.find(g => g.info.id === id);
+    if (!game && id !== '') return;
+    this.game = game ?? null; this.match = null; this.phase = game ? 'setup' : 'pick';
+    if (game && !this.saved.has(game.info.id)) this.saved.set(game.info.id, { ...defaultsOf(game.info.settings), ...cleanSettings(game.info.settings, picks) });
+    this.dirty = true;
+  }
+
+  /** Only during setup, so the rules never change mid-game. */
+  configure(p: Player, key: unknown, value: unknown) {
+    if (p.id !== this.host || this.phase !== 'setup' || !allowed(this.game!.info.settings, key, value)) return;
+    this.settings[key] = value as number;
+    this.dirty = true;
+  }
+  reset(p: Player) {
+    if (p.id !== this.host || this.phase !== 'setup') return;
+    Object.assign(this.settings, defaultsOf(this.game!.info.settings));
+    this.dirty = true;
+  }
+
+  start(p: Player) {
+    if (p.id !== this.host || (this.phase !== 'setup' && this.phase !== 'ended')) return;
+    const [min, max] = this.game!.info.players, count = this.players.filter(q => q.connected).length;
+    if (count < min || count > max) return;
+    this.match = this.game!.start({ players: () => this.players, settings: { ...this.settings }, music: this.music });
+    this.phase = 'game'; this.round++;
+    this.dirty = true;
+  }
+
+  /** After a game, or partway through to quit it early for everyone. */
+  toSetup(p: Player) {
+    if (p.id !== this.host || (this.phase !== 'game' && this.phase !== 'ended')) return;
+    if (this.phase === 'game') this.music.cue('lobby'); // once ended, lobby music is already on
+    this.phase = 'setup'; this.match = null;
+    this.dirty = true;
+  }
+
+  input(p: Player, data: unknown) { if (this.phase === 'game') this.match!.input(p.id, data); }
+
+  tick() {
+    this.empty = this.players.some(p => p.connected) ? 0 : this.empty + TICK;
+    for (const p of this.players) if (!p.connected) p.gone += TICK;
+    const gone = this.players.filter(p => p.gone >= 15);
+    if (gone.length) {
+      this.players = this.players.filter(p => p.gone < 15);
+      for (const p of gone) this.match?.remove(p.id);
+      this.dirty = true;
+    }
+    // The host keeps the role through a refresh; it passes on only once they are gone for good.
+    if (this.players.length && !this.players.some(p => p.id === this.host))
+      this.host = (this.players.find(p => p.connected) ?? this.players[0]).id;
+
+    if (this.phase === 'game') {
+      this.match!.tick();
+      if (this.match!.result) { this.phase = 'ended'; this.dirty = true; }
+    }
+    if (++this.ticks % 2 === 0) this.broadcast();
+  }
+
+  private broadcast() {
+    // The room goes first, so a browser has the game open before its first view arrives.
+    if (this.dirty || this.music.dirty) {
+      const msg = JSON.stringify({
+        t: 'room', room: {
+          phase: this.phase, game: this.game?.info.id ?? '', settings: this.settings, host: this.host, round: this.round,
+          result: this.match?.result ?? null, music: this.music.cues, clock: this.music.now(),
+          players: this.players.map(({ id, name, color, connected }) => ({ id, name, color, connected })),
+        },
+      } satisfies ServerMsg);
+      for (const p of this.players) p.send?.(msg);
+      this.dirty = this.music.dirty = false;
+    }
+    if (!this.match) return;
+    const view = this.match.view();
+    for (const p of this.players) p.send?.(JSON.stringify({ t: 'view', view, own: this.match.viewFor?.(p.id) ?? null } satisfies ServerMsg));
+  }
+}
