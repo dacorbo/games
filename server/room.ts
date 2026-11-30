@@ -163,7 +163,7 @@ export class Room {
         this.apply(p, p.queue.shift()!);
       }
     }
-    for (const l of this.lobs) if ((l.left -= dt) <= 0) this.place(l.cell, l.owner, true);
+    for (const l of this.lobs) if ((l.left -= dt) <= 0) this.place(l.cell, l.owner, l.color, true);
     this.lobs = this.lobs.filter(l => l.left > 0);
     for (const b of this.bombs) {
       b.fuse -= dt;
@@ -234,7 +234,7 @@ export class Room {
       this.grid.moveTank(p, i.dx, i.dy, p.id, this.map, this.bombs, this.settings.speed);
       const c = this.grid.cellOf(p.x, p.y);
       if (pressed && !this.bombs.some(b => b.cell === c) &&
-        this.bombs.filter(b => b.owner === p.id && !b.ghost).length < this.settings.bombs) this.place(c, p.id, false);
+        this.bombs.filter(b => b.owner === p.id && !b.ghost).length < this.settings.bombs) this.place(c, p.id, p.color, false);
     } else if (p.life === 'ghost') {
       this.grid.moveGhost(p, i.dx, i.dy);
       const ready = p.cooldown === 0 && !this.settle;
@@ -243,7 +243,7 @@ export class Room {
       else if (!i.a && p.holding) {
         const cell = this.grid.lobTarget(p, p.holding, this.map);
         if (cell >= 0 && ready) {
-          this.lobs.push({ id: this.nextId++, from: { x: p.x, y: p.y }, cell, left: G.LOB_FLIGHT, owner: p.id });
+          this.lobs.push({ id: this.nextId++, color: p.color, from: { x: p.x, y: p.y }, cell, left: G.LOB_FLIGHT, owner: p.id });
           this.events.push({ e: 'lob', cell });
           // Ghosts slow down once it's a duel so they don't decide it.
           p.cooldown = this.settings.lobs * (this.players.filter(q => q.life === 'alive').length <= 2 ? 2 : 1);
@@ -255,9 +255,9 @@ export class Room {
     p.held = i.a;
   }
 
-  private place(cell: number, owner: number, ghost: boolean) {
+  private place(cell: number, owner: number, color: number, ghost: boolean) {
     this.bombs.push({
-      id: this.nextId++, cell, owner, ghost, fuse: ghost ? G.LOB_FUSE : this.settings.fuse, range: ghost ? G.LOB_BLAST : this.settings.blast,
+      id: this.nextId++, color, cell, owner, ghost, fuse: ghost ? G.LOB_FUSE : this.settings.fuse, range: ghost ? G.LOB_BLAST : this.settings.blast,
       pass: this.players.filter(p => p.life === 'alive' && this.grid.overlaps(p, cell)).map(p => p.id),
     });
     this.events.push({ e: 'drop', cell });

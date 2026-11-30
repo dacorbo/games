@@ -298,13 +298,13 @@ function tank(p: G.PlayerView, x: number, y: number, angle: number, now: number)
   g.strokeText(p.name, 0, -0.55 * px); g.fillText(p.name, 0, -0.55 * px);
   g.restore();
 }
-function bomb(x: number, y: number, fuse: number, ghost: boolean, scale = 1) {
+function bomb(x: number, y: number, fuse: number, ghost: boolean, color: number, scale = 1) {
   const hot = Math.sin((fuse * fuse * -6 + fuse * 2) * 4) > 0.2 || fuse < 0.2;
   g.save(); g.translate(x, y); g.scale(scale, scale);
   g.fillStyle = '#0005'; g.beginPath(); g.ellipse(0.04, 0.25, 0.37, 0.2, 0, 0, 7); g.fill();
-  g.fillStyle = hot ? '#e2402b' : ghost ? '#8fd9cf' : '#26211c'; g.beginPath(); g.arc(0, 0, ghost ? 0.27 : 0.37, 0, 7); g.fill();
+  g.fillStyle = hot ? '#26211c' : COLORS[color]; g.beginPath(); g.arc(0, 0, ghost ? 0.27 : 0.37, 0, 7); g.fill();
   g.strokeStyle = '#f0d3a3aa'; g.lineWidth = 0.04; g.stroke();
-  box(-0.37, -0.06, 0.74, 0.12, '#f0d3a3');
+  box(-0.37, -0.06, 0.74, 0.12, hot ? '#f0d3a3' : '#26211c');
   g.strokeStyle = '#f2c230'; g.lineWidth = 0.06; g.beginPath(); g.arc(0, 0, 0.45, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (fuse / (ghost ? G.LOB_FUSE : settings.fuse))); g.stroke();
   g.restore();
 }
@@ -383,7 +383,7 @@ function draw(now: number, dt: number) {
   bits = bits.filter(b => now - b.at < 0.7);
   for (const b of bits) { b.x += b.vx * dt; b.y += b.vy * dt; box(b.x - b.r, b.y - b.r, b.r * 2, b.r * 2, `rgba(176,83,66,${1 - (now - b.at) / 0.7})`); }
   if (snap.gas) drawGas(snap.gas, now);
-  for (const b of snap.bombs) { const p = grid.center(b.cell); bomb(p.x, p.y, b.fuse, b.ghost); }
+  for (const b of snap.bombs) { const p = grid.center(b.cell); bomb(p.x, p.y, b.fuse, b.ghost, b.color); }
 
   // Everyone else is drawn slightly in the past, blended between two known positions.
   const t = now - offset - 0.1;
@@ -402,7 +402,7 @@ function draw(now: number, dt: number) {
   for (const l of snap.lobs) {
     const to = grid.center(l.cell), u = 1 - l.left / G.LOB_FLIGHT;
     g.strokeStyle = '#e2402b'; g.lineWidth = 0.1; g.strokeRect(to.x - 0.45, to.y - 0.45, 0.9, 0.9);
-    bomb(l.from.x + (to.x - l.from.x) * u, l.from.y + (to.y - l.from.y) * u - Math.sin(u * Math.PI) * 2, G.LOB_FUSE, true, 1 + Math.sin(u * Math.PI) * 0.5);
+    bomb(l.from.x + (to.x - l.from.x) * u, l.from.y + (to.y - l.from.y) * u - Math.sin(u * Math.PI) * 2, G.LOB_FUSE, true, l.color, 1 + Math.sin(u * Math.PI) * 0.5);
   }
   const me = snap.players.find(p => p.id === myId);
   if (me?.life === 'ghost' && me.charge && body) {

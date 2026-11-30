@@ -56,8 +56,8 @@ export type PlayerView = Vec & {
   id: number; name: string; color: number; angle: number; life: Life;
   cooldown: number; charge: number; connected: boolean; gas: number; // seconds of gas breathed
 };
-export type BombView = { id: number; cell: number; fuse: number; range: number; ghost: boolean; pass: number[] };
-export type LobView = { id: number; from: Vec; cell: number; left: number };
+export type BombView = { id: number; color: number; cell: number; fuse: number; range: number; ghost: boolean; pass: number[] };
+export type LobView = { id: number; color: number; from: Vec; cell: number; left: number };
 export type GameEvent =
   | { e: 'boom'; cells: number[]; boxes: number[] }
   | { e: 'dead'; id: number; by: number } // by 0 is the gas
