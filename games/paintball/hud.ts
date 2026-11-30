@@ -23,7 +23,7 @@ type Score = { score: number; team: number; color: string };
 const Score = ({ cls, side: s }: { cls: string; side: Score | null }) =>
   s && h('span', { class: cls, style: { background: s.color, color: s.team < 0 ? (dark(s.color) ? '#fff' : '#20283a') : undefined }, 'aria-label': G.TEAM_NAMES[s.team] }, h(Badge, { team: s.team }), s.team < 0 ? s.score : h('em', null, s.score));
 type Slot = { key: number; name: string; n: number | null; on: boolean };
-type Bar = { slots: Slot[]; streak: number };
+type Bar = { slots: Slot[]; streak: number; light: boolean | null };
 type Board = { groups: { label: string; color?: string; rows: (Who & { id: number; me: boolean; away: boolean; nums: (string | number)[] })[] }[]; hill: boolean };
 /** Both teams in one table, so that their columns line up. */
 const Table = ({ groups, hill }: Board) => h('table', null, groups.map((g, i) => h('tbody', { key: i },
@@ -35,7 +35,11 @@ export type State = {
   v: K.View; own: K.Own; now: number; myId: number; spectating: boolean;
   /** How far from the middle of the screen the next ball may go, in pixels. */
   gap: number;
-  gun: G.Gun; item: G.Item; scoped: boolean; ammo: number; reload: number; alive: boolean;
+  gun: G.Gun; item: G.Item; scoped: boolean;
+  /** Looking through the binoculars. */
+  thermal: boolean;
+  /** Whether a light of theirs is on, or null by day. */
+  light: boolean | null; ammo: number; reload: number; alive: boolean;
   /** Who is being watched, by a spectator. 0 is the whole field. */
   watching: number; auto: boolean;
   scores: boolean;
@@ -60,6 +64,7 @@ export class Hud {
   private count = el('span', '');
   private ammo = el('div', 'pb-ammo', el('div', '', ...this.cells), this.count);
   private scope = el('div', 'pb-scope');
+  private lenses = el('div', 'pb-lenses');
   private mark = el('div', 'pb-mark', el('i', ''), el('span', ''));
   private tags = new Map<number, HTMLElement>();
   private tagBox = el('div', 'pb-tags');
@@ -75,9 +80,9 @@ export class Hud {
   constructor(stage: HTMLElement, signal: AbortSignal, people: () => readonly Person[], myId: number, choose: (g: G.Gun) => void) {
     this.people = people; this.myId = myId; this.signal = signal;
     this.splash.className = 'pb-splash'; this.splash.hidden = true;
-    for (const e of [this.scope, this.splash, this.cross, this.tagBox, this.mark]) e.ariaHidden = 'true';
+    for (const e of [this.scope, this.lenses, this.splash, this.cross, this.tagBox, this.mark]) e.ariaHidden = 'true';
     stage.append(this.root);
-    this.root.append(this.scope, this.tagBox, this.mark, this.splash, this.cross);
+    this.root.append(this.scope, this.lenses, this.tagBox, this.mark, this.splash, this.cross);
     this.top = this.part<{ left: Score | null; right: Score | null; time: string; hurry: boolean }>('pb-top', m => [
       h(Score, { cls: 'l', side: m.left }), h('b', { class: m.hurry ? 'hurry' : '' }, m.time), h(Score, { cls: 'r', side: m.right }),
     ]);
@@ -86,6 +91,7 @@ export class Hud {
     this.root.append(this.ammo);
     this.bar = this.part<Bar>('pb-bar', m => [
       m.slots.map((s, i) => h('div', { key: i, class: `${s.on ? 'on ' : ''}${s.n === 0 ? 'none' : ''}` }, h('kbd', null, s.key), s.name, s.n ? h('b', null, `×${s.n}`) : null)),
+      m.light !== null && h('div', { key: 'light', class: m.light ? 'on' : '' }, h('kbd', null, 'T'), m.light ? 'Light on' : 'Light off'),
       h('p', { key: 'streak' }, m.streak ? `${m.streak} in a row` : ''),
     ]);
     this.big = this.part<string>('pb-big', s => s);
@@ -144,7 +150,7 @@ export class Hud {
     this.status.show(this.line(s, me) || null);
     // Your own things.
     const mine = !s.spectating && s.alive && v.phase !== 'over';
-    show(this.cross, mine);
+    show(this.cross, mine && !s.thermal); show(this.lenses, mine && s.thermal);
     this.wide += (s.gap - this.wide) * 0.4;
     // Through the scope, its own lines are enough while the aim is true.
     css(this.cross, '--g', `${Math.max(2, this.wide).toFixed(1)}px`); this.cross.classList.toggle('true', this.wide < 3);
@@ -157,8 +163,8 @@ export class Hud {
       text(this.count, s.reload > 0 ? '…' : String(s.ammo));
       this.ammo.classList.toggle('low', s.ammo <= g.hopper / 5 || s.reload > 0);
     }
-    const kit = own.kit ?? { streak: 0, grenades: 0, sentries: 0 }, count = [null, null, kit.grenades, kit.sentries];
-    this.bar.show(mine ? { slots: G.ITEMS.map((name, i) => ({ name, n: count[i], on: i === s.item, key: i + 1 })).filter((_, i) => i > G.SNIPER || i === s.gun), streak: kit.streak } : null);
+    const kit = own.kit ?? { streak: 0, grenades: 0, sentries: 0 }, count = [null, null, kit.grenades, kit.sentries, null];
+    this.bar.show(mine ? { slots: G.ITEMS.map((name, i) => ({ name, n: count[i], on: i === s.item, key: i + 1 })).filter((_, i) => i === G.THERMAL ? s.light !== null : i > G.SNIPER || i === s.gun), light: s.light, streak: kit.streak } : null);
     // The middle of the screen.
     let big = '', sub: { words: string; by?: Who } = { words: '' };
     const out = !s.spectating && own.back !== undefined;

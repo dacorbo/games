@@ -159,6 +159,9 @@ export class Kit {
       const u = e ? b - ramp : a + ramp;
       for (const s of [-1, 1]) this.bar(ax, 0.5, 0.6, 0.4, C.wood, ax === 'x' ? u : at + s * (w / 2 + 0.2), 0, ax === 'x' ? at + s * (w / 2 + 0.2) : u, { off: true });
       this.bar(ax, 0.5, 0.5, w + 1.2, C.dark, ax === 'x' ? u : at, 0.6, ax === 'x' ? at : u, { off: true });
+      // Beside the way down, out of everybody's headroom.
+      const out: Side = ax === 'x' ? (e ? 'e' : 'w') : e ? 's' : 'n', [i, j] = OUT[out];
+      this.bracket(ax === 'x' ? u + i * 0.25 : at + w / 2 - 0.2, 0.75, ax === 'x' ? at + w / 2 - 0.2 : u + j * 0.25, out);
     }
     const from = a + (ends[0] ? ramp : 0), to = b - (ends[1] ? ramp : 0);
     for (let u = from + 1.5, i = 0; u <= to - 1; u += 4, i++) this.timbers.push({ ax, u, v: at, w, floor: -depth, top: top - 0.35, lamp: lamps, beam: beams });
@@ -256,6 +259,14 @@ export class Kit {
       this.wall('x', x, z - d / 2 + 0.2, w, h, at(f, 'n'), c, y); this.wall('x', x, z + d / 2 - 0.2, w, h, at(f, 's'), c, y);
       this.wall('z', x - w / 2 + 0.2, z, d - 0.8, h, at(f, 'w'), c, y); this.wall('z', x + w / 2 - 0.2, z, d - 0.8, h, at(f, 'e'), c, y);
       for (const i of [-1, 1]) for (const j of [-1, 1]) this.deco(0.5, h, 0.5, C.dark, x + i * (w / 2 - 0.2), y, z + j * (d / 2 - 0.2));
+      // A lantern by the first door of each side, where there is wall for one and no window.
+      for (const s of ['n', 's', 'e', 'w'] as const) {
+        const q = at(f, s).find(o => o[2] === 0), l = s === 'n' || s === 's' ? w : d;
+        const spot = q && [1, -1].map(i => q[0] + i * (q[1] / 2 + 0.4)).find(u => Math.abs(u) < l / 2 - 0.3 && !at(f, s).some(o => o !== q && Math.abs(u - o[0]) < o[1] / 2 + 0.15));
+        if (spot === undefined) continue;
+        const [i, j] = OUT[s];
+        this.bracket(x + (i ? i * w / 2 : spot), y + 2, z + (j ? j * d / 2 : spot), s);
+      }
       const up = !last || r === 'flat' && !o.noHatch, holes: Rect[] = [];
       if (up) {
         const room = (s: Side) => (s === 'e' || s === 'w' ? z1 - z0 : x1 - x0) >= STAIR_L + 1.6 && !at(f, s).some(q => q[2] < 0.6);
@@ -289,6 +300,7 @@ export class Kit {
     this.box(3.6, 0.3, 3.6, C.wood, x, y + h, z);
     this.railing([x - 1.8, z - 1.8, x + 1.8, z + 1.8], y + h + 0.3, [[side, 0, 1.4], ...gaps], 0.7, C.wood);
     this.off(4.2, 0.4, 4.2, rc, x, y + h + 2.4, z); this.off(2.6, 0.4, 2.6, rc, x, y + h + 2.8, z);
+    this.hang(x, y + h + 2.4, z, 0.5);
     const [i, j] = OUT[side];
     this.ladder(x + i * 1.8, z + j * 1.8, y, y + h + 0.3, side);
   }
@@ -299,6 +311,7 @@ export class Kit {
     this.railing([x - 2.5, z - 2.5, x + 2.5, z + 2.5], y + 4.3, [[side, 0, 1.4], ...gaps], 0.8, C.dark);
     this.off(6.4, 2.2, 6.4, C.leaf, x, y + 7.2, z); this.off(4.4, 1.8, 4.4, C.leaf2, x, y + 9.4, z); this.off(2.2, 1.2, 2.2, C.leaf3, x, y + 11.2, z);
     const [i, j] = OUT[side];
+    this.hang(x - i * 1.8, y + 4, z - j * 1.8, 0.7); this.bracket(x + i * 0.7, y + 6.2, z + j * 0.7, side);
     this.ladder(x + i * 2.5, z + j * 2.5, y, y + 4.3, side);
   }
   /** Teeth along the top of a wall. */
@@ -337,7 +350,7 @@ export class Kit {
   stall(x: number, z: number, c: string = C.red, y = this.height(x, z)) {
     this.off(3, 1.1, 1.2, C.wood, x, y, z);
     for (const i of [-1, 1]) this.off(0.2, 2.6, 0.2, C.dark, x + i * 1.42, y, z - 0.6);
-    this.off(3.4, 0.2, 2, c, x, y + 2.6, z);
+    this.off(3.4, 0.2, 2, c, x, y + 2.6, z); this.hang(x, y + 2.6, z + 0.2, 0.4);
     for (const i of [-1, 1]) this.deco(0.7, 0.22, 2.02, C.cream, x + i * 0.8, y + 2.59, z);
   }
   /** A heap of five logs. */
@@ -347,6 +360,24 @@ export class Kit {
   /** Decoration: a mill wheel against an east or west wall. y is the middle. */
   wheel(x: number, y: number, z: number, r = 2.2, n = 8) { for (let i = 0; i < n; i++) { const a = i * Math.PI * 2 / n; this.deco(1, 0.35, r * 1.18, C.dark, x, y + Math.sin(a) * r - 0.175, z + Math.cos(a) * r, { rx: -a }); } }
   lamp(x: number, y: number, z: number, i = 9) { this.deco(0.4, 0.2, 0.4, '#fff0b0', x, y, z, { glow: true }); this.lamps.push({ x, y: y - 0.3, z, i }); }
+  /** A lantern hanging in the air, its light in the middle. It hangs there by day too, but gives no light. */
+  lantern(x: number, y: number, z: number, i = 5) {
+    this.deco(0.22, 0.28, 0.22, '#ffd98a', x, y - 0.14, z, { glow: true });
+    this.deco(0.32, 0.08, 0.32, C.ink, x, y + 0.14, z); this.deco(0.32, 0.06, 0.32, C.ink, x, y - 0.2, z);
+    for (const a of [-1, 1]) for (const b of [-1, 1]) this.deco(0.04, 0.28, 0.04, C.ink, x + a * 0.12, y - 0.14, z + b * 0.12);
+    this.lamps.push({ x, y, z, i, night: true });
+  }
+  /** A lantern on a bracket, out from a wall that faces a side. x, z is on the wall, and y the middle of the lantern. */
+  bracket(x: number, y: number, z: number, out: Side) {
+    const [i, j] = OUT[out], ax: Axis = i ? 'x' : 'z';
+    this.bar(ax, 0.5, 0.07, 0.07, C.ink, x + i * 0.25, y + 0.32, z + j * 0.25, { deco: true });
+    this.deco(0.05, 0.12, 0.05, C.ink, x + i * 0.42, y + 0.22, z + j * 0.42);
+    this.lantern(x + i * 0.42, y, z + j * 0.42);
+  }
+  /** A lantern hung from something above, whose underside is at `top`. */
+  hang(x: number, top: number, z: number, drop = 0.5) { this.deco(0.05, drop - 0.2, 0.05, C.ink, x, top - drop + 0.2, z); this.lantern(x, top - drop, z); }
+  /** A lantern on a post, hanging out to a side. */
+  post(x: number, z: number, out: Side = 's', y = this.height(x, z)) { this.off(0.18, 2.75, 0.18, C.dark, x, y, z); const [i, j] = OUT[out]; this.bracket(x + i * 0.09, y + 2.3, z + j * 0.09, out); }
   flag(x: number, y: number, z: number, c: string = C.red) { this.flags.push({ x, y, z, c }); }
   /** The hill, with its yellow outline and flag. Its flag moves with `fx, fz`, from its middle. */
   zone(x: number, y: number, z: number, w: number, d: number, { h = 2.5, fx = 0, fz = 0 } = {}) {
@@ -392,7 +423,7 @@ export class Kit {
         this.bar(t.ax, 0.35, 0.25, t.w, C.wood, t.ax === 'x' ? t.u : t.v, t.top - 0.25, t.ax === 'x' ? t.v : t.u, { deco: true });
       }
       const lx = t.ax === 'x' ? t.u + 2 : t.v, lz = t.ax === 'x' ? t.v : t.u + 2, lc = this.cell(lx, lz);
-      if (t.lamp && lc >= 0 && covered(lc) && !this.lamps.some(l => Math.hypot(l.x - lx, l.z - lz) < 3.5 && Math.abs(l.y - t.top) < 2)) this.lamp(lx, t.top - 0.2, lz);
+      if (t.lamp && lc >= 0 && covered(lc) && !this.lamps.some(l => !l.night && Math.hypot(l.x - lx, l.z - lz) < 3.5 && Math.abs(l.y - t.top) < 2)) this.lamp(lx, t.top - 0.2, lz);
     }
     for (const s of [-1, 1]) {
       for (let x = -w / 2; x <= w / 2; x += 3) this.deco(0.3, 1.8, 0.3, C.cream, x, 0, s * d / 2);

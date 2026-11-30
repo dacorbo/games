@@ -8,6 +8,7 @@ export const MAP_NAMES = ['Old Town', 'Red Rock Quarry', 'Fort Paintball', 'Mill
 export const SETTINGS = {
   mode: { label: 'Mode', value: 0, options: [[0, 'Team Battle'], [1, 'Free-for-All'], [2, 'Capture the Hill'], [3, 'King of the Hill']] },
   map: { label: 'Map', value: -1, options: [[-1, 'Surprise me'], ...MAP_NAMES.map((n, i): [number, string] => [i, n])] },
+  time: { label: 'Time of day', value: 0, options: [[0, 'Day'], [1, 'Night']] },
   minutes: { label: 'Match length', value: 5, options: [[3, '3 min'], [5, '5 min'], [8, '8 min'], [10, '10 min']] },
   goal: { label: 'Score to win', value: 0, options: [[0, 'No limit'], [10, '10'], [25, '25'], [50, '50']] },
   respawn: { label: 'Respawn', value: 5, options: [[3, '3 sec'], [5, '5 sec']] },
@@ -75,9 +76,9 @@ export const MARKER = 0, SNIPER = 1;
 export type Gun = typeof MARKER | typeof SNIPER;
 
 // The hotbar, in the order of its number keys. The guns come first, so a Gun is an item too.
-export const GRENADE = 2, SENTRY = 3;
-export type Item = Gun | typeof GRENADE | typeof SENTRY;
-export const ITEMS = ['Marker', 'Sniper', 'Grenade', 'Sentry'] as const;
+export const GRENADE = 2, SENTRY = 3, THERMAL = 4;
+export type Item = Gun | typeof GRENADE | typeof SENTRY | typeof THERMAL;
+export const ITEMS = ['Marker', 'Sniper', 'Grenade', 'Sentry', 'Thermal'] as const;
 /** Splats in a row, without being splatted, that earn one of each. Every time, so twice as many earn two. */
 export const GRENADE_STREAK = 3, SENTRY_STREAK = 10;
 /** Ticks between two uses. */
@@ -89,6 +90,15 @@ export const SENTRY_RANGE = 20, SENTRY_ARC = 20 * Math.PI / 180, SENTRY_TURN = 2
 export const SENTRY_LIFE = ticks(90), SENTRY_ENDS = ticks(10);
 /** Metres along the ground between sentries of one side, and from the walls of any base its owner may be kept out of. Without teams that is both. */
 export const SENTRY_GAP = 15, SENTRY_BASE = 10;
+
+// At night. Everyone has a flashlight and thermal binoculars, the marker lights up when they look down it, and the sniper's scope sees in the dark.
+export const isNight = (s: { time: number }) => s.time === 1;
+/** Half of how wide a light shines, in radians, and how far. */
+export const BEAM = 0.8, BEAM_FAR = 32;
+/** How near to a lamp someone has to be to show, and how near to you with no light at all. */
+export const LAMP_NEAR = 4.5, DARK_NEAR = 6;
+/** How many times nearer the binoculars bring things. Their view is narrow, and the sniper's narrower still. */
+export const THERMAL_ZOOM = 2.4;
 
 /** How many old paint marks the server remembers for newcomers. Browsers may keep more. */
 export const PAINT_KEPT = 300, FEED_KEPT = 5;

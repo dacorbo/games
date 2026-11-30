@@ -5,13 +5,13 @@ import type { Gun, Item } from './rules.ts';
 
 // ---- Browser to server
 
-/** USE throws or places what is in hand, once for each control that has it. ITEM is two bits that say what that is: not a press, so that a lost control can't lose a choice. ZOOM is held while they look down their gun. */
-export const JUMP = 1, CROUCH = 2, FIRE = 4, RELOAD = 8, ITEM = 48, USE = 64, ZOOM = 128, BUTTONS = 255;
+/** USE throws or places what is in hand, once for each control that has it. ITEM is three bits that say what that is: not a press, so that a lost control can't lose a choice. ZOOM is held while they look down their gun or through their binoculars, and LIGHT while their flashlight is on. */
+export const JUMP = 1, CROUCH = 2, FIRE = 4, RELOAD = 8, ITEM = 112, USE = 128, ZOOM = 256, LIGHT = 512, BUTTONS = 1023;
 export const holding = (item: Item) => item << 4;
 export const itemOf = (k: { b: number }) => (k.b & ITEM) >> 4 as Item;
 /** What a player does in one 60 Hz tick. Both sides must run physics on a `tidy` one, so they agree exactly. */
 export type Control = {
-  /** Held buttons: JUMP | CROUCH | FIRE | RELOAD | ITEM | USE | ZOOM. */
+  /** Held buttons: JUMP | CROUCH | FIRE | RELOAD | ITEM | USE | ZOOM | LIGHT. */
   b: number;
   /** -1 to 1: right of, and ahead of, where they look. */
   side: number; fwd: number;
@@ -48,8 +48,8 @@ export const mm = (n: number) => Math.round(n * 1000) / 1000;
 /** ready: the countdown, frozen. play. over: final scores, frozen, for OVER seconds before the match has a result. */
 export type Phase = 'ready' | 'play' | 'over';
 
-/** Bits of PlayerView.f. FIRING is set for views in which they fired. */
-export const ALIVE = 1, CROUCHED = 2, RELOADING = 4, SHIELDED = 8, GROUNDED = 16, CLIMBING = 32, AWAY = 64, FIRING = 128, WADING = 256, SNIPING = 512, STEAMING = 1024;
+/** Bits of PlayerView.f. FIRING is set for views in which they fired. SHINING is a light of theirs being on, and PEERING is holding up their binoculars, both only at night. */
+export const ALIVE = 1, CROUCHED = 2, RELOADING = 4, SHIELDED = 8, GROUNDED = 16, CLIMBING = 32, AWAY = 64, FIRING = 128, WADING = 256, SNIPING = 512, STEAMING = 1024, SHINING = 2048, PEERING = 4096;
 export type PlayerView = {
   /** Below 0 for a robot, which also has its name here. */
   id: number; bot?: string;

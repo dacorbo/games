@@ -25,7 +25,8 @@ export const CAP = 0.35, BEDROCK = -8;
 export type Ladder = { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; nx: number; nz: number };
 /** `y` is the surface. */
 export type Water = { x0: number; z0: number; x1: number; z1: number; y: number };
-export type Lamp = { x: number; y: number; z: number; i: number };
+/** `night` is a lantern, lit only then. */
+export type Lamp = { x: number; y: number; z: number; i: number; night?: boolean };
 /** The foot of a pole. The browser draws them. `hill` takes the holder's colour, the rest wear `c`. */
 export type Flag = { x: number; y: number; z: number; c: string; hill?: boolean };
 /** A rectangle on the floor at y: feet within it and from 0.5 below to `h` above count. */

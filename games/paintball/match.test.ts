@@ -99,7 +99,7 @@ test('a lag spike: a little is made up for, the rest is dropped, and nothing is 
 test('nonsense is ignored', () => {
   const { m, go, input } = setup(2);
   const bad: unknown[] = [null, 1, 'x', [], {}, { a: 'run' }, { a: 'run', k: 5 }, { a: 'run', k: 'abc' }, { a: 'run', k: [null] }, { a: 'run', k: [[1, 0, 0, 0, 0]] }, { a: 'run', k: [[1, 0, 0, 0, 0, 0, 0]] },
-    { a: 'run', k: [[NaN, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[1e9, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[Number.MAX_SAFE_INTEGER, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[-1, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[1, 256, 0, 0, 0, 0]] }, { a: 'run', k: [[1, 0, 101, 0, 0, 0]] },
+    { a: 'run', k: [[NaN, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[1e9, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[Number.MAX_SAFE_INTEGER, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[-1, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[1, 1024, 0, 0, 0, 0]] }, { a: 'run', k: [[1, 0, 101, 0, 0, 0]] },
     { a: 'run', k: [[1, 0, 0, 0, NaN, 0]] }, { a: 'run', k: [[1, 0, 0, 0, 0, 99999]] }, { a: 'run', k: [['1', 0, 0, 0, 0, 0]] }, { a: 'run', k: [[1, 0, 0.5, 0, 0, 0]] }, { a: 'run', k: Array(13).fill([1, 0, 0, 0, 0, 0]) }, { a: 'run', k: { length: 1, 0: [1, 0, 0, 0, 0, 0] } }];
   const was = JSON.stringify(m.players[0].body);
   for (const b of bad) for (const id of [1, 77, SPECTATOR]) input(id, b);

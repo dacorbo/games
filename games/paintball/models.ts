@@ -1,5 +1,5 @@
 // The fighters, the marker in your hands and the flags, out of boxes.
-import { BLUE, GRENADE, MARKER, RED, SENTRY, SNIPER, type Gun, type Item } from './rules.ts';
+import { BLUE, GRENADE, MARKER, RED, SENTRY, SNIPER, THERMAL, type Gun, type Item } from './rules.ts';
 import { C } from './look.ts';
 import type { Rig } from './rig.ts';
 
@@ -27,6 +27,8 @@ export type Pose = {
   /** Seconds since they were splatted, or -1, and in what colour. */
   out: number; paint: string;
   gun: Gun;
+  /** Holding up their binoculars. */
+  peer?: boolean;
 };
 export const POSE: Pose = { c: '#f0503c', team: RED, stride: 0, pace: 0, crouch: 0, pitch: 0, climb: false, air: false, reload: -1, kick: 0, out: -1, paint: '#2f7de0', gun: MARKER };
 /** How long a splatted fighter stays. */
@@ -57,6 +59,7 @@ export function fighter(r: Rig, p: Pose) {
   const top = sh + 0.02;
   if (dead) for (const s of [-1, 1]) { r.limb(s * 0.4, top - 0.04, 0, s * 0.72, top + 0.3, -0.12, 0.16, c); r.box(0.17, 0.17, 0.17, cream, s * 0.78, top + 0.36, -0.14); }
   else if (p.climb) for (const s of [-1, 1]) { const y = top + 0.25 + Math.sin(p.stride + (s > 0 ? Math.PI : 0)) * 0.2; r.limb(s * 0.4, top - 0.04, 0, s * 0.26, y, -0.36, 0.16, c); r.box(0.16, 0.16, 0.16, cream, s * 0.26, y + 0.06, -0.4); }
+  else if (p.peer) for (const s of [-1, 1]) { r.limb(s * 0.42, top - 0.06, 0, s * 0.2, top + 0.24, -0.4, 0.16, c); r.box(0.16, 0.16, 0.16, cream, s * 0.2, top + 0.28, -0.42); }
   else {
     const re = p.reload >= 0 ? Math.sin(Math.min(1, p.reload) * Math.PI) : 0;
     r.push().move(0, top - 0.08, 0).rx(p.pitch + lean - re * 0.35).move(0, 0, p.kick * 0.06);
@@ -70,6 +73,7 @@ export function fighter(r: Rig, p: Pose) {
   r.move(0, top + 0.05, 0).rx(lean + (dead ? 0.3 : Math.max(-0.5, Math.min(0.6, p.pitch * 0.6))));
   r.up(0.46, 0.44, 0.46, skin); r.box(0.52, 0.28, 0.12, ink, 0, 0.18, -0.23); r.box(0.42, 0.14, 0.06, lens, 0, 0.23, -0.29);
   for (let i = -1; i < 2; i++) r.box(0.07, 0.05, 0.02, lens, i * 0.12, 0.1, -0.295);
+  if (p.peer) binoculars(r.push().move(0, 0.23, -0.42), c).pop();
   r.up(0.52, 0.13, 0.52, c, 0, 0.41, 0); r.up(0.46, 0.05, 0.24, c, 0, 0.41, -0.33);
   badge(r, p.team, 0.1, 0, 0.475, -0.262, 0.02);
   if (dead) for (const [x, y, s] of [[-0.1, 0.22, 0.2], [0.12, 0.3, 0.14], [0.05, 0.1, 0.12]]) r.box(s, s, 0.05, p.paint, x, y, -0.32);
@@ -89,6 +93,13 @@ export function sniper(r: Rig, c: string, k = 1) {
   r.pop();
 }
 
+/** Thermal ones, about their middle, looking along -z. */
+export function binoculars(r: Rig, c: string) {
+  for (const s of [-1, 1]) r.box(0.13, 0.13, 0.3, ink, s * 0.09, 0, 0).box(0.15, 0.15, 0.06, STEEL, s * 0.09, 0, -0.16).box(0.11, 0.11, 0.02, '#8c2f39', s * 0.09, 0, -0.19);
+  return r.box(0.08, 0.08, 0.16, STEEL, 0, 0.02, 0.02).box(0.12, 0.05, 0.14, c, 0, 0.08, 0);
+}
+/** A flashlight, or the light under a marker. Its lens is drawn apart, as it glows. */
+export function torch(r: Rig) { return r.box(0.07, 0.07, 0.22, ink).box(0.1, 0.1, 0.06, STEEL, 0, 0, -0.12); }
 /** About its middle. */
 export function grenade(r: Rig, c: string) { r.box(0.18, 0.2, 0.18, c).box(0.2, 0.05, 0.2, ink).box(0.09, 0.07, 0.09, STEEL, 0, 0.13, 0).box(0.04, 0.16, 0.05, yellow, 0.09, 0.09, 0); }
 /** Feet at the rig. `yaw` is the way its legs face and `aim` the way its head does. */
@@ -103,11 +114,18 @@ export function sentry(r: Rig, c: string, yaw: number, aim: number, pitch: numbe
 
 const light = new Map<string, string>();
 const lighter = (c: string) => { let l = light.get(c); if (!l) light.set(c, l = '#' + [1, 3, 5].map(i => { const n = parseInt(c.slice(i, i + 2), 16); return Math.round(n + (255 - n) * 0.24).toString(16).padStart(2, '0'); }).join('')); return l; };
-export type Hold = { c: string; ammo: number; reload: number; kick: number; bobX: number; bobY: number; lagX: number; lagY: number; tall: boolean; draw: number; item: Item; /** 0 at the hip to 1 looking down it. */ aim: number };
+export type Hold = { c: string; ammo: number; reload: number; kick: number; bobX: number; bobY: number; lagX: number; lagY: number; tall: boolean; draw: number; item: Item; /** 0 at the hip to 1 looking down it. */ aim: number; /** There is a light under the barrel. */ torch?: boolean };
 /** Your own marker and hands, as the camera sees them. `reload` is 0 to 1, or -1. */
 export function hands(r: Rig, h: Hold) {
   const { c } = h, u = h.reload, re = u < 0 ? 0 : Math.min(1, u / 0.18, (1 - u) / 0.16), alt = lighter(c);
   r.push().move((h.tall ? 0.2 : 0.36) * (1 - h.aim) + h.bobX + h.lagX, -0.38 - h.aim * 0.06 + h.bobY + h.lagY - h.draw * 0.5, -0.8 + h.kick * 0.07).rx(0.03 + h.kick * 0.05 - re * 0.16 - h.draw * 0.6).ry(0.1 * (1 - h.aim) + re * 0.22).rz(-re * 0.2).move(-re * 0.1, re * 0.05, 0).scale(h.tall ? 0.6 : 0.68);
+  if (h.item === THERMAL) {
+    r.move(-0.1, 0.1 + h.aim * 0.3, 0.05);
+    for (const s of [-1, 1]) r.limb(s * 0.24, -0.05, 0.1, s * 0.6, -0.4, 0.8, 0.2, c).box(0.15, 0.2, 0.22, cream, s * 0.24, -0.02, 0.02);
+    binoculars(r.push().scale(1.7), c).pop();
+    r.pop();
+    return;
+  }
   if (h.item === GRENADE || h.item === SENTRY) {
     if (h.item === GRENADE) grenade(r.push().move(0, 0.08, -0.1).scale(1.7), c); else sentry(r.push().move(0, -0.1, -0.2).scale(0.4), c, 0, 0, 0);
     r.pop();
@@ -117,6 +135,7 @@ export function hands(r: Rig, h: Hold) {
   }
   // Furthest first, for the tutorial, which paints them in this order.
   if (u < 0) r.limb(-0.16, -0.14, -0.14, -0.6, -0.34, 0.42, 0.2, c).box(0.2, 0.15, 0.2, cream, -0.07, -0.08, -0.22);
+  if (h.torch) torch(r.push().move(0, -0.13, -0.36)).pop();
   if (h.item === SNIPER) long(r, h, alt); else {
     r.box(0.12, 0.12, 0.06, c, 0, 0.03, -0.74).box(0.09, 0.09, 0.5, STEEL, 0, 0.03, -0.5).box(0.17, 0.18, 0.6, ink).box(0.18, 0.06, 0.5, c, 0, 0.02, 0.02).box(0.1, 0.22, 0.13, ink, 0, -0.17, 0.12);
     r.box(0.26, 0.05, 0.34, yellow, 0, 0.12, 0.02).box(0.26, 0.17, 0.03, yellow, 0, 0.21, -0.14).box(0.03, 0.17, 0.34, yellow, -0.115, 0.21, 0.02);

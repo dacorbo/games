@@ -1,5 +1,5 @@
 import { CAP } from '../world.ts';
-import { C, Kit, cut, door, win, type Rect } from '../kit.ts';
+import { C, Kit, cut, door, win, type Rect, type Side } from '../kit.ts';
 
 const EARTH = '#9c7647', SAND = '#dcc088', CLAY = '#b9a27a', HAY = '#e3b94a', GREEN = ['#8fcf5f', '#78bd4e', '#83c957'];
 /** Middle of the creek. */
@@ -49,6 +49,7 @@ export function millCreek() {
   for (const [x, z] of [[-32, 6.4], [-13.6, 25], [-14.4, -24.6], [-5.4, -25], [20.4, -25.2], [32, -24.6], [-19.6, 25], [8, 25.6], [32.4, 3.4], [-32.2, -6.6], [-32, 25], [24, -19.4]]) k.tree(x, z, 1.25);
   for (const [x, z] of [[-27.4, 10.4], [17.4, 9], [7, -9.4], [-13.4, -9.2], [30, 6.2], [-2, 22], [16, 24.6], [-10.6, 12], [24.4, -6.4], [-20.6, -11], [28.4, -24.6]]) k.bush(x, z);
   for (const [x, z, w, d] of [[-30, -7.4, 5, 1.2], [26, 8.2, 5, 1.2], [18.6, 11.6, 1.2, 4]] as const) hedge(k, x, z, w, d);
+  for (const [x, z, o] of [[8.4, -5.4, 'e'], [13.6, 9.4, 'w'], [-26.2, -5.8, 'e'], [-21.8, 6, 'w'], [25.4, -5.6, 'e'], [-8, 15.4, 's'], [-10.8, -22.6, 'w'], [26.6, 20, 'w'], [-28, -8.8, 'n'], [-2, -20.6, 'n'], [9.6, 16.4, 'e'], [23.6, -22.4, 'w'], [-30.8, 18.2, 'e'], [2.2, 6.6, 'n']] as [number, number, Side][]) k.post(x, z, o, 0);
   k.base(0, -30.6, -13.4, 'e'); k.base(1, 29.2, 23.6, 'n');
   return k.done();
 }
@@ -89,6 +90,8 @@ function mill(k: Kit) {
   for (const [a, b] of [[12.6, -14.9], [12.6, -13.8], [13.6, -15.4], [18.4, -8.6]]) barrel(k, a, b, 3);
   table(k, 15.4, -9, 3);
   k.lamp(16, 2.7, -11, 6);
+  for (const [x, z] of [[12, -16.1], [21, -7.9], [12, -7.9]]) k.lantern(x, 7, z, 4);
+  k.hang(17, 5.7, -12, 0.5); k.bracket(12.6, 2.2, -18.4, 'n');
 }
 
 /** A tunnel under the creek that jogs east, with a branch to a smugglers' den and on to a cellar. */
@@ -137,5 +140,6 @@ function hillock(k: Kit) {
   barrel(k, -2.8, -9); barrel(k, -2.8, -9.95); k.crate(-0.3, -12.5, 1);
   k.rope('x', -11.2, 3, 11.5, 6, 0.6);
   for (const s of [-1, 1]) k.off(0.25, 1, 0.25, C.dark, 2.85, 6, -11.2 + s * 0.8);
+  k.lantern(2.85, 7.2, -10.4, 4); k.bracket(-7.22, 2.2, -10.4, 'w'); k.bracket(3.22, 2.2, -8.2, 'e');
   k.bush(-5.6, -7.8, 0.6, 4); k.bush(1.4, -13, 0.6, 6);
 }

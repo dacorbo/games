@@ -35,6 +35,7 @@ export const reload = (vol: number, long: number) => ({ t, out, tone, hiss, nois
   for (let i = 0; i * 0.065 < long - 0.75; i++) { tone({ wave: 'triangle', from: 900 + (i * 137) % 500, to: 500, t: t + 0.4 + i * 0.065, len: 0.04, vol: vol * 0.22, out }); hiss(noise, t + 0.4 + i * 0.065, 0.02, vol * 0.08, out, ['highpass', 3000]); }
   tone({ wave: 'p50', from: 160, to: 320, t: t + long - 0.12, len: 0.06, vol: vol * 0.3, out });
 };
+export const click = ({ t, out, tone }: Kit) => { tone({ wave: 'p50', from: 900, to: 620, t, len: 0.02, vol: 0.14, out }); };
 export const empty = ({ t, out, tone }: Kit) => { tone({ wave: 'p50', from: 240, to: 200, t, len: 0.03, vol: 0.2, out }); };
 /** The hill is yours, or it isn't. */
 export const hill = (mine: boolean) => ({ t, out, n, tone }: Kit) => { (mine ? [3, 5, 7, 8] : [5, 3, 2]).forEach((k, i) => tone({ wave: 'p25', from: n(k), t: t + i * 0.09, len: 0.16, vol: 0.18, out })); };

@@ -85,7 +85,7 @@ test('replaying from a JSON copy gives exactly the same, and is cheap', () => {
 test('controls survive packing, and nonsense is refused', () => {
   const k = K.tidy({ b: K.FIRE | K.JUMP, side: 0.123, fwd: -5, yaw: 9.87654, pitch: 8 });
   assert.deepEqual(K.unpack(JSON.parse(JSON.stringify(K.pack(7, k)))), { seq: 7, k });
-  for (const bad of [null, [], [1, 2, 3, 4, 5], [0, 0, 0, 0, 0, 0], [1, 256, 0, 0, 0, 0], [1, 0, 101, 0, 0, 0], [1, 0, 0, 0, NaN, 0], [1, 0, 0, 0, 0, '0']]) assert.equal(K.unpack(bad), null);
+  for (const bad of [null, [], [1, 2, 3, 4, 5], [0, 0, 0, 0, 0, 0], [1, 1024, 0, 0, 0, 0], [1, 0, 101, 0, 0, 0], [1, 0, 0, 0, NaN, 0], [1, 0, 0, 0, 0, '0']]) assert.equal(K.unpack(bad), null);
 });
 
 const stood: P.Body = { ...P.newBody(0, 0, 0), ground: true }, steady = P.newMarker();

@@ -11,6 +11,7 @@ import { crowded, placeFor } from './gear.ts';
 import { Hand, bell } from './hand.ts';
 import { camp, choose, clears, flank, lob, open, outlook, overlook, perch, weigh, type Kind } from './plan.ts';
 import { daring, Mood, SKILLS, skillOf, temperOf, type Skill, type Temper } from './temper.ts';
+import { falls, glows } from './night.ts';
 import type { PaintballMatch, Player } from './match.ts';
 import type { Step } from './inbox.ts';
 import { angle as spin, clamp } from '../../kit/math.ts';
@@ -23,6 +24,8 @@ const VIEW = 1, EARSHOT = 24, NEAR = 2;
 const CLOSE = 10;
 /** Through a scope far things are nearer: seen from further off, and sooner. */
 const SCOPE = 1.6;
+/** How far a flashlight shows them someone, and half of how wide they see at night through the Sniper's scope. */
+const TORCH = 18, NARROW = 0.16;
 /** Ticks between looks round, as seeing is the costly part. */
 const LOOK = 6;
 /** Milliseconds of a tick that may go on learning a map, and on finding ways. */
@@ -40,6 +43,15 @@ type Trace = Spot & { id: number; vx: number; vz: number; at: number; sure: numb
 /** Whether someone is in plain sight, whichever way they are facing. */
 export const plain = (m: PaintballMatch, p: Player, o: Player) => !baseAt(m.world, p.body.x, p.body.y, p.body.z) && !baseAt(m.world, o.body.x, o.body.y, o.body.z) && [1.5, 0.9].some(h => sees(m.world, p.body.x, eyeOf(p.body), p.body.z, o.body.x, o.body.y + (o.body.crouch ? h * 0.66 : h), o.body.z));
 const toward = (from: Spot, to: Spot) => Math.atan2(from.x - to.x, from.z - to.z);
+
+/** How far off they could make someone out. At night that takes a light, one they carry or one that falls on them, unless they are close. */
+export function visible(m: PaintballMatch, p: Player, o: Player, far: number): number {
+  if (!m.night || o.lit || o.fired) return far;
+  const { x, z } = o.body, y = o.body.y + (o.body.crouch ? 0.7 : 1.1), near = Math.min(far, G.DARK_NEAR);
+  if (Math.hypot(x - p.body.x, z - p.body.z) < near) return near;
+  if (glows(m.world, x, y, z)) return far;
+  return m.players.some(q => q !== o && q.alive && q.lit && falls(m.world, { x: q.body.x, y: eyeOf(q.body), z: q.body.z, yaw: q.yaw, pitch: q.pitch }, x, y, z, TORCH)) ? far : near;
+}
 
 /** Finds ways a bit at a time, in turn with the rest of the crew. */
 class Feet extends Walker {
@@ -106,6 +118,8 @@ export class Robot {
   private many = 0;
   /** A sentry that shot at them. */
   private nest: Spot | null = null;
+  /** Whether their flashlight is on, and ticks until they think again about that. */
+  private torch = false; private dwell = 0;
   /** When they may next think again about where to put a sentry. */
   private mull = 0;
   constructor(c: Crew, id: number) {
@@ -166,7 +180,10 @@ export class Robot {
   }
   private spots(p: Player, o: Player) {
     const b = p.body, dx = o.body.x - b.x, dz = o.body.z - b.z, d = Math.hypot(dx, dz);
-    return d < this.skill.far * (p.marker.gun === G.SNIPER ? SCOPE : 1) && (d < 2 || Math.abs(spin(Math.atan2(-dx, -dz) - this.hand.yaw)) < VIEW) && plain(this.c.m, p, o);
+    const sn = p.marker.gun === G.SNIPER, far = this.skill.far * (sn ? SCOPE : 1), off = Math.abs(spin(Math.atan2(-dx, -dz) - this.hand.yaw));
+    if (d >= far || d >= 2 && off >= VIEW || !plain(this.c.m, p, o)) return false;
+    // The Sniper's scope sees in the dark: holding a spot they look through it, and at whoever they are on.
+    return sn && off < NARROW && (this.waiting || this.foe === o.id) || d < visible(this.c.m, p, o, far);
   }
   /** Who they see, and how far along they are with noticing each. Slower at the edge of sight and far off, for someone still or crouched; quicker close, in the middle, for someone moving or firing, or where they were expecting someone. */
   private look(p: Player) {
@@ -291,7 +308,14 @@ export class Robot {
     else { this.foe = 0; k = this.wander(p); }
     // What they meant to do with their feet still holds while they turn.
     const a = spin(h.yaw - was), { side, fwd } = k, hand = this.act ? this.act.item : this.gun;
-    return K.tidy({ b: k.b & ~K.ITEM | K.holding(hand), side: side * Math.cos(a) + fwd * Math.sin(a), fwd: fwd * Math.cos(a) - side * Math.sin(a), yaw: h.yaw, pitch: h.pitch });
+    let light = 0;
+    if (m.night) {
+      // On to find the way or to see who it is, and off now and then so as not to be seen. With the Sniper the scope does for a fight, or holding a spot.
+      if (--this.dwell <= 0) { this.dwell = G.ticks(this.r(3, 8)); this.torch = this.chance(0.75 - 0.4 * this.temper.patient); }
+      const scoped = this.gun === G.SNIPER && (foe?.alive || this.waiting);
+      if (!scoped && (this.torch || foe?.alive)) light = K.LIGHT;
+    }
+    return K.tidy({ b: k.b & ~K.ITEM | K.holding(hand) | light, side: side * Math.cos(a) + fwd * Math.sin(a), fwd: fwd * Math.cos(a) - side * Math.sin(a), yaw: h.yaw, pitch: h.pitch });
   }
   /** The moment after paint from nowhere: a duck or a jump, a twitch of the hand. Then round to face it, or off to cover. */
   private flinch(p: Player): K.Control {

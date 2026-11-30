@@ -162,8 +162,34 @@ const hill = (team: boolean) => pic(7, 1.6, (k, t) => {
   k.tag(contested ? 'Contested: nobody scores' : `${team ? 'Red holds' : 'Held'}: +${secs}`, 500, 505, { size: 5, color: contested ? C.yellow : C.navy, ink: contested ? C.navy : '#fff' });
 });
 
+/** In the dark: what a light shows, and who can see it. */
+const dark = (key: string) => pic(5, 1.6, (k, t) => {
+  const on = t > 0.8 && t < 4, { g } = k;
+  field(k, s => { s.eye(0, 1.65, 6, 0, 0, 62); ground(s); fence(s, -13); tree(s, -6, -10, 1.3); tree(s, 7, -11, 1.5); crate(s, 3.4, -3); man(s, 0.2, 0, -3, 0.2, { c: RED, team: 0 }); s.paint(); });
+  if (on) { const l = g.createRadialGradient(W / 2, H / 2, H * 0.2, W / 2, H / 2, H * 0.7); l.addColorStop(0, '#05070e22'); l.addColorStop(1, '#05070eee'); g.fillStyle = l; } else g.fillStyle = '#05070ee0';
+  g.fillRect(0, 0, W, H);
+  cross(k); k.key(key, 120, 490, on && t < 1.2);
+  if (on) k.tag('Others see it too', 500, 500, { size: 4.4, color: C.navy, ink: '#fff' });
+});
+const heat = pic(5, 2, (k, t) => {
+  const up = t > 1 && t < 4.2, { g } = k, x = Math.sin(t) * 0.8;
+  field(k, s => { s.eye(0, 1.65, 6, 0, 0, up ? 30 : 62); ground(s); fence(s, -13); tree(s, -6, -10, 1.3); cover(s, 1.6, -2.6, 2, 0.8, BLUE); s.paint(); });
+  g.fillStyle = up ? '#0b0d10e8' : '#05070ee0'; g.fillRect(0, 0, W, H);
+  if (!up) return;
+  const s = new Sketch(g, W, H);
+  const put = s.rig.put; s.rig.put = (m, w, h, d, c) => put(m, w, h, d, c === C.ink || c === C.lens ? '#b4b8bd' : '#f4f6f8');
+  s.eye(0, 1.65, 6, 0, 0, 30); man(s, x, 0, -3.4, 0.2, { c: '#ffffff', team: -1, stride: t * 7, pace: 0.5 }); s.paint();
+  g.fillStyle = '#020304'; g.beginPath(); g.rect(0, 0, W, H); g.moveTo(W / 2 + H * 0.62, H / 2); g.ellipse(W / 2, H / 2, H * 0.62, H * 0.4, 0, 0, Math.PI * 2); g.fill('evenodd');
+});
+
 export function tutorial(all: Settings): Tutorial {
   const s = all as G.Settings, team = G.isTeams(s.mode), hills = G.isHill(s.mode), goal = G.goalOf(s), side = team ? 'your team' : 'you';
+  const after: Step[] = [
+    { title: 'Find your way', text: 'It’s dark. Lanterns and lamps glow faintly, and you can make out little else. Press [T] for your **flashlight**. Its beam is wide, but everyone can see it shining, and who is holding it.', picture: dark('T') },
+    { title: 'Look for heat', text: 'Everyone carries **thermal binoculars**. Press [5], then hold the right mouse button or press [F] to look through them. People show up white, even in the dark, but you can’t tell whose side they’re on, your view is narrow, and you can’t shoot. Nobody sees a light from them.', picture: heat },
+    { title: 'Aim in the dark', text: 'Looking down the **marker** turns on the light under its barrel, which gives you away like a flashlight. The **sniper’s** scope has night vision instead: the narrowest view of all, and no light to give you away.', picture: dark('F') },
+    { title: 'Robots and sentries', text: 'Robots have flashlights too, and can’t see you unless you’re close, under a lamp, in someone’s beam, showing a light, firing, or in a sniper’s scope. Sentries find you by heat, so the dark won’t hide you from them.', picture: heat },
+  ];
   const modes: Step[] = [
     team ? { title: 'Red against blue', text: `Everyone is dealt into two even teams. Red wears a **square** and blue wears **two bars**, on vests, caps and flags. ${s.friendly ? 'Friendly fire is **on**, so watch who you shoot.' : 'Your paint can’t hurt your own side.'}`, picture: teams }
       : { title: 'Everyone for themselves', text: 'You wear your own colour, and so does your paint.', picture: everyone },
@@ -173,7 +199,7 @@ export function tutorial(all: Settings): Tutorial {
   ];
   return {
     goal: hills ? `Hold the hill for as many seconds as you can. ${team ? 'Every second one team has it alone scores a point' : 'Every second you have it alone is a point'}. ${goal ? `First to **${goal}**, or the most` : 'The most'} after ${s.minutes} minutes wins.` : `Splat ${team ? 'the other team' : 'everyone'} with paintballs. ${goal ? `First to **${goal}** splats, or the most` : 'The most splats'} after ${s.minutes} minutes wins.`,
-    controls: [['Move', '[W] [A] [S] [D] or arrows'], ['Look and fire', 'Mouse, click'], ['Jump, crouch', '[Space], and [C] or [Shift]'], ['Reload', '[R]. It also happens when you run out'], ['Zoom, throw or place', 'Right-click, or [F]'], ['Hotbar', '[1] to [4], or [Q] for the next'], ['Scores, menu', 'Hold [Tab], and [Esc]'], ['Controller', 'Sticks move and look, RT fires, A jumps, B crouches, X reloads, LT zooms, throws or places, LB picks the next item, Y shows scores'], ['Touch', 'Drag on the left to move and on the right to look, with buttons for the rest']],
+    controls: [['Move', '[W] [A] [S] [D] or arrows'], ['Look and fire', 'Mouse, click'], ['Jump, crouch', '[Space], and [C] or [Shift]'], ['Reload', '[R]. It also happens when you run out'], ['Zoom, throw or place', 'Right-click, or [F]'], ['Hotbar', `[1] to [${G.isNight(s) ? 5 : 4}], or [Q] for the next`], ...(G.isNight(s) ? [['Flashlight', '[T], Up on a controller, or Light on a touch screen'] as [string, string]] : []), ['Scores, menu', 'Hold [Tab], and [Esc]'], ['Controller', 'Sticks move and look, RT fires, A jumps, B crouches, X reloads, LT zooms, throws or places, LB picks the next item, Y shows scores'], ['Touch', 'Drag on the left to move and on the right to look, with buttons for the rest']],
     chapters: [
       { title: 'Playing', steps: [
         { title: 'Get about', text: 'Click the game and the mouse looks around. Walk with [W] [A] [S] [D]. Press [Esc] to get your mouse back and to change how fast you look.', picture: walk },
@@ -190,6 +216,7 @@ export function tutorial(all: Settings): Tutorial {
         { title: 'Climb', text: 'Walk into a ladder to climb it. Almost every roof, tower, rampart and treehouse has a way up, and you can jump off anything without getting hurt.', picture: climb },
         { title: 'Go underground', text: 'Every field has tunnels. They’re a safe way across until someone is waiting at the other end.', picture: under },
       ] },
+      ...(G.isNight(s) ? [{ title: 'At night', steps: after }] : []),
       { title: hills ? 'Scoring' : 'Teams and scores', steps: modes },
     ].map(c => ({ ...c, title: c.title === 'Teams and scores' && !team ? 'Scores' : c.title })),
     tips: ['Paint stays where it lands, so you can see where people have been shooting.', 'Other players’ names only show when you can see them and aim near them.' + (team ? ' Your own team’s always show.' : ''), 'Steps up to about knee height need no jump.', ...(hills ? ['The flag takes the colour of whoever held the hill last.'] : []), ...(s.map < 0 ? ['The map is a surprise each match.'] : [])],

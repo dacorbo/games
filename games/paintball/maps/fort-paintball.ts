@@ -33,6 +33,9 @@ export function fortPaintball() {
     const own = s > 0 ? C.blue : C.red, other = s > 0 ? C.red : C.blue;
     for (const a of [-3.2, 3.2]) { span(X + 0.5, 1.7, a - 0.5, X + 0.56, 3.6, a + 0.5, own, { deco: true }); span(a - 0.5, 1.7, Z + 0.5, a + 0.5, 3.6, Z + 0.56, s > 0 ? C.yellow : other, { deco: true }); span(X + 0.55, 2.4, a - 0.2, X + 0.6, 2.9, a + 0.2, C.cream, { deco: true }); }
 
+    for (const a of [-2.7, 2.7]) { k.bracket(s * (X + 0.5), 2.3, a, side('e')); k.bracket(s * (X - 0.5), 2.3, a, side('w')); k.bracket(a, 2.4, s * (Z + 0.5), side('s')); k.bracket(a, 2.4, s * (Z - 0.5), side('n')); }
+    for (const a of [-10, 6.6]) k.bracket(s * a, 2.4, s * (Z - 0.5), side('n'));
+    k.post(s * 23.5, s * 1.2, side('w'), 0); k.post(s * 3.2, s * 24.6, side('n'), 0); k.post(s * -22.9, s * 23.6, side('e'), 0); k.post(s * 12.6, s * 22.4, side('s'), 0); k.post(s * 24.5, s * -19, side('n'), 0); k.post(s * 10.6, s * -9.6, side('s'), 0); k.post(s * 29.6, s * 10.4, side('w'), 0);
     // The yard.
     const hut = { c: '#f2d9a8', rc: own, inner: false, [side('e')]: [door()], [side('n')]: [door(s * 1.4), win(s * -1.4)], [side('s')]: [win()], [side('w')]: [win(s * 0.8)] };
     k.house(s * 11.5, s * 10, 6, 5, hut);
@@ -132,6 +135,8 @@ function keep(k: Kit) {
     k.merlons('z', s * (hx - 0.2), 0, D - 0.4, ROOF, C.stone, [[s * (z0 - 0.2), 3.2]], 0.4, 1, 1.7, 0.8);
     barrel(k, s * 5.1, s * 4.1); barrel(k, s * 4.2, s * 4.1);
     table(k, s * -4.4, s * -0.6);
+    k.bracket(s * 3.2, 2.1, s * D / 2, s > 0 ? 's' : 'n'); k.bracket(s * W / 2, 2.1, s * -0.6, s > 0 ? 'e' : 'w');
+    k.lantern(s * 5.6, ROOF + 1, s * -4.6, 4);
   }
   k.lamp(3.9, 2.9, 0, 6); k.lamp(-3.9, 2.9, 0, 6);
 }
@@ -158,5 +163,7 @@ function turret(k: Kit, i: number, j: number, c: string) {
   k.ladder(i * (X - 0.6), j * (Z + 0.8), WALK, TOP, S);
   for (const a of [-1.7, 0, 1.7]) for (const t of [-1, 1]) { s(a - 0.45, TOP, t * (T - 0.2) - 0.2, a + 0.45, TOP + 0.9, t * (T - 0.2) + 0.2, C.stone, { off: true }); if (a === 0) s(t * (T - 0.2) - 0.2, TOP, -0.45, t * (T - 0.2) + 0.2, TOP + 0.9, 0.45, C.stone, { off: true }); else s(t * (T - 0.2) - 0.2, TOP, a < 0 ? -1.9 : 1.25, t * (T - 0.2) + 0.2, TOP + 0.9, a < 0 ? -1.25 : 1.9, C.stone, { off: true }); }
   k.deco(0.06, 1.8, 0.9, c, i * (X + T + 0.02), 4.2, j * Z - j * 1.4);
+  // One for each floor.
+  k.hang(i * (X - 1.4), WALK - 0.3, j * (Z + 1.2), 0.5); k.hang(i * (X + 1.2), TOP - 0.3, j * (Z - 1.2), 0.5);
   k.flag(i * (X + 1.3), TOP, j * (Z - 1.3), c);
 }

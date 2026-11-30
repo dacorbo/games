@@ -79,6 +79,8 @@ function plaza(k: Kit) {
   k.railing([-4, -4, 4, 4], 5.5, [['e', -2.4, 1.6], ['w', 2.4, 1.6]], 0.8, C.stone, 0.3);
   for (const s of [-1, 1]) { k.stairs(s * 9.5, 0, s * -2.4, 1.6, 10, s > 0 ? 'w' : 'e', C.stone, 0.5, 0.58); k.deco(0.06, 0.8, 1.6, C.red, s * 4.02, 4.9, s * 1.2, {}); k.deco(0.07, 0.3, 1.58, C.cream, s * 4.02, 5.15, s * 1.2); }
   k.zone(0, 5.5, 0, 5, 5);
+  // Under the tower and on its corners.
+  for (const i of [-1, 1]) { k.hang(i * 2.4, 5, 0, 0.6); for (const j of [-1, 1]) k.lantern(i * 3.8, 6.52, j * 3.8, 4); }
   for (const [x, z, c] of [[-7, 6, C.red], [7.5, 7, C.blue], [-7.5, -7, C.yellow], [7, -6.6, C.green]] as [number, number, string][]) {
     k.stall(x, z, c);
     for (let i = 0; i < 4; i++) k.deco(0.5, 0.2, 0.5, [C.red, C.yellow, C.leaf3, '#e8863c'][i], x - 1 + i * 0.66, 1.1, z + 0.1);
@@ -164,8 +166,9 @@ function yards(k: Kit) {
     // Garden walls break up the long views along the fence.
     hedge(k, ...at(-11, 25.4), 1, 4.4); hedge(k, ...at(-25, 4.4), 3, 0.9); k.off(0.5, 1.9, 4, C.stone, ...at3(s, -25.6, -17.6)); k.deco(0.7, 0.2, 4.2, C.cream, -25.6 * s, 1.9, -17.6 * s);
     // Street lamps and benches.
-    for (const [x, z] of [[-10.4, 1.8], [10.4, 10.4], [-21.5, 10.4]]) { k.off(0.22, 3.2, 0.22, C.ink, x * s, 0, z * s); k.deco(0.5, 0.4, 0.5, '#fff0b0', x * s, 3.2, z * s, { glow: true }); k.deco(0.62, 0.14, 0.62, C.ink, x * s, 3.6, z * s); }
+    for (const [x, z] of [[-10.4, 1.8], [10.4, 10.4], [-21.5, 10.4]]) { k.off(0.22, 3.2, 0.22, C.ink, x * s, 0, z * s); k.deco(0.5, 0.4, 0.5, '#fff0b0', x * s, 3.2, z * s, { glow: true }); k.deco(0.62, 0.14, 0.62, C.ink, x * s, 3.6, z * s); k.lamps.push({ x: x * s, y: 3.4, z: z * s, i: 6, night: true }); }
     for (const [x, z] of [[-9.2, 10.6], [2.6, 8.4]]) { k.off(2, 0.5, 0.6, C.wood, x * s, 0, z * s); k.off(2, 0.6, 0.14, C.dark, x * s, 0.5, (z + 0.23) * s); }
+    k.post(-28.5 * s, 0.5 * s, s > 0 ? 'e' : 'w', 0); k.post(-16.5 * s, -23.5 * s, s > 0 ? 's' : 'n', 0); k.post(-2.6 * s, 13.6 * s, s > 0 ? 's' : 'n', 0);
     // A handcart of hay.
     k.off(2.4, 0.9, 1.4, '#e3c463', -26.4 * s, 0.35, -13.2 * s + 0); k.deco(2.6, 0.2, 1.6, C.dark, -26.4 * s, 0.3, -13.2 * s); for (const i of [-1, 1]) k.deco(0.7, 0.7, 0.12, C.dark, -26.4 * s, 0, -13.2 * s + i * 0.84);
   }
