@@ -154,7 +154,7 @@ test('stealing takes standing still and holding on, one thing at a time, and win
   night.delivered = night.target - 1;
   Object.assign(t, m.exits[0]); go(t.id, {});
   assert.equal(night.winner, 'thieves');
-  assert.match(night.headline(), /^Raccoons got away with 4 treasures!$/);
+  assert.match(night.headline(), /^Raccoons got away with 7 treasures!$/);
   run(G.OVER + 0.1); assert.equal(night.result, night.headline());
 });
 
@@ -303,7 +303,7 @@ test('real statues and thieves strike every pose equally often', () => {
   }
   for (const counts of [real, posed]) { const total = counts.reduce((a, b) => a + b, 0); for (const c of counts) assert.ok(Math.abs(c / total - 1 / G.POSES) < 0.09, String(counts)); }
 });
-test('a lone thief needs four treasures, carries slower and trips the alarm sooner than one of several', () => {
+test('a lone thief needs five treasures and two need seven; alone, one carries slower and trips the alarm sooner than one of several', () => {
   const steal = (n: number) => {
     const { night, m, ts: [t], go, park, beside } = setup(n);
     park(); Object.assign(t, beside(m.cases[0])); go(t.id, { a: true }, G.STEAL_TIME * 60 + 2);
@@ -314,7 +314,7 @@ test('a lone thief needs four treasures, carries slower and trips the alarm soon
     return { target: night.target, wait: wait / 60, speed: (t.x - x) * 10 };
   };
   const alone = steal(2), pair = steal(3);
-  assert.deepEqual([alone.target, pair.target], [4, 4]);
+  assert.deepEqual([alone.target, pair.target], [5, 7]);
   assert.ok(Math.abs(alone.wait - 1) < 0.1 && Math.abs(pair.wait - 2.5) < 0.1, `${alone.wait} ${pair.wait}`);
   assert.ok(Math.abs(alone.speed - 2.3) < 0.01 && Math.abs(pair.speed - 2.5) < 0.01, `${alone.speed} ${pair.speed}`);
 });

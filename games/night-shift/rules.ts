@@ -50,8 +50,8 @@ export const LOOT = [
   'Enchanted Egg', 'Opal Toothbrush', 'Mummy Burrito', 'Ivory Button',
 ];
 
-/** Enough that everyone has to steal and a lone thief is out for a while, but never the whole museum. */
-export const haulFor = (thieves: number, cases: number, extra: number) => Math.min(cases - 2, Math.max(4, 2 + Math.ceil(thieves * 0.85)) + extra);
+/** Enough to keep every thief out for most of the night, but never the whole museum. Several share the work, so they owe more than a lone thief. */
+export const haulFor = (thieves: number, cases: number, extra: number) => Math.min(cases - 2, (thieves === 1 ? 5 : 5 + Math.ceil(thieves * 0.85)) + extra);
 
 // ---- what the guard can see ----
 export type Light = Vec & { aim: number; stun: number; lit: number }; // lit: the gallery whose lights are on, or -1
