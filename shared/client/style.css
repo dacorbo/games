@@ -52,7 +52,8 @@ h1{font:clamp(4.5rem,13.5vw,12.5rem)/.8 var(--display);letter-spacing:-.02em;tex
 .cover b{font:clamp(1.7rem,2.4vw,2.3rem)/1 var(--display);margin-bottom:.45rem;max-width:62%}.cover span{max-width:48%;text-wrap:balance}.cover small{margin-top:auto;font-size:.95rem;font-weight:700}
 button.cover:hover:enabled{translate:0 -5px;box-shadow:0 12px 0 #07332a}button.cover:hover:enabled svg{scale:1.06}button.cover:active:enabled{translate:0 5px;box-shadow:0 2px 0 #07332a}
 button.cover:focus-visible{outline-width:5px}.unfit .art{filter:grayscale(1)}
-#setup{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:clamp(1.5rem,3vw,3rem);align-items:start;max-width:84rem!important}
+#setup{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:.8rem clamp(1.5rem,3vw,3rem);align-items:start;max-width:84rem!important}
+#change{grid-column:1/-1;justify-self:start;display:flex;align-items:center;gap:.5em;border:0;padding:.4em .7em;margin-left:-.7em}#change:hover{background:var(--deep)}#change svg{width:1.2em;height:1.2em}
 #about{margin:1.5rem 0 1rem;max-width:50ch;text-wrap:pretty}
 #rules{background:var(--card);color:var(--card-ink);border-radius:1.4rem;padding:1.6rem 1.8rem;box-shadow:0 8px 0 var(--edge);display:grid;grid-template-columns:1fr auto;align-items:center;gap:1.1rem}
 #settings{grid-column:1/-1;grid-row:2;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.5rem 2rem}#settings label{display:flex;align-items:center;justify-content:space-between;gap:.8rem;min-height:2.5rem}
