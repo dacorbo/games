@@ -144,3 +144,18 @@ Tow trucks on a looping track fight over one prized wreck. Only laps completed w
 - Robots fill empty seats and give them up to people. Alone without them, it's a time trial.
 - Each browser runs the race ahead of the server to hide lag (`predict.ts`), so anything that moves a truck belongs in `physics.ts`.
 - Tracks are one data file each. See [adding a track](games/repo-derby/tracks/README.md). The host's options (`SETTINGS`) are in `rules.ts`.
+
+## Short Circuit
+
+<img src="games/short-circuit/icon.svg" width="64" height="64" alt="">
+
+Toy cars race round one room, seen whole from straight above. Batteries drain, and anyone but the leader can turn out the lights.
+
+- W or up drives, A/D or left and right steer (relative to your car), S or down brakes. Hold Space to drift, which fills your boost, and Shift or E to use it. H or a click honks. Your car has the white ring.
+- Controller: left stick steers, A, RT drives, B, LT brakes, X, RB drifts, Y, LB boosts, D-pad up honks.
+- Touch: the left thumb steers and pulls back to brake, the car drives itself, and the right thumb drifts and boosts.
+- Green pads charge but drag. Bumping someone takes some of their charge. A flat battery means a crawl, not the end. Drafting halves the drain.
+- A switch darkens the room for 7 seconds, leaving headlights. Steals double, the leader can't reach it, and whoever hit it gets long beams. It then rests for 18 seconds.
+- Bots fill the grid, drive for anyone who drops, and hand their car to latecomers. Alone with no bots it is a time trial.
+- Each browser runs the race ahead of the server to hide lag (`predict.ts`), so anything that moves a car belongs in `physics.ts`.
+- Rooms are one data file each. See [adding a track](games/short-circuit/tracks/README.md). Rules and the host's options (`SETTINGS`) are in `rules.ts`; lighting is in `scene.ts` and `light.ts`.
