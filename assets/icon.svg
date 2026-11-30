@@ -1,4 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#dc2626"/>
-  <text x="32" y="32" dy="0.35em" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="32" font-weight="600" fill="#ffffff">G</text>
+  <rect width="64" height="64" rx="14" fill="#d9a566"/>
+  <g transform="translate(32 32) scale(51.2)">
+    <g fill="#e2402b" stroke="#1d1712" stroke-width=".04">
+      <rect x="-.38" y="-.26" width=".76" height=".17" rx=".03"/>
+      <rect x="-.38" y="-.085" width=".76" height=".17" rx=".03"/>
+      <rect x="-.38" y=".09" width=".76" height=".17" rx=".03"/>
+    </g>
+    <path fill="#f0d3a3" d="M.31-.24h.03v.13h-.03zM.31-.065h.03v.13h-.03zM.31.11h.03v.13h-.03zM-.13-.28h.26v.56h-.26z"/>
+    <path stroke="#1d1712" stroke-width=".03" d="M-.13-.28v.56M.13-.28v.56"/>
+    <circle r=".19" fill="#f7e2b8"/>
+    <circle r=".15" fill="#e2402b"/>
+    <circle r=".19" fill="none" stroke="#1d1712" stroke-width=".04"/>
+    <circle r=".03" fill="#1d1712"/>
+  </g>
 </svg>

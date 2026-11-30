@@ -264,31 +264,61 @@ function onEvent(e: G.GameEvent, now: number, clock: number) {
 }
 
 // ---- drawing ----
-const BRICK_GAP = 0.05; // empty space on each side of a brick wall, in squares
+const INK = '#1d1712', KRAFT = '#f0d3a3', RED = '#e2402b';
 const cv = $<HTMLCanvasElement>('c'), g = cv.getContext('2d')!;
 const box = (x: number, y: number, w: number, h: number, c: string) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+const disc = (x: number, y: number, r: number, c: string) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+const ring = (x: number, y: number, r: number, c: string, w: number, from = 0, to = 7) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.arc(x, y, r, from, to); g.stroke(); };
+const pill = (x: number, y: number, w: number, h: number, r: number, c: string, edge?: string, lw = 0.05) => {
+  g.beginPath(); g.roundRect(x, y, w, h, r); g.fillStyle = c; g.fill();
+  if (edge) { g.strokeStyle = edge; g.lineWidth = lw; g.stroke(); }
+};
+const line = (x1: number, y1: number, x2: number, y2: number, c: string, w: number) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); };
+// Lighten (f > 0) or darken (f < 0) a #rrggbb colour.
+const shade = (hex: string, f: number) => {
+  const n = parseInt(hex.slice(1), 16), to = f < 0 ? 0 : 255, a = Math.abs(f);
+  const ch = (s: number) => Math.round(((n >> s) & 255) * (1 - a) + to * a);
+  return `rgb(${ch(16)},${ch(8)},${ch(0)})`;
+};
+// Pixel art from rows of letters, centred on 0,0; each letter picks a colour from pal.
+const pixels = (rows: string[], pal: Record<string, string>, size: number) => {
+  const s = size / rows.length;
+  rows.forEach((r, y) => [...r].forEach((ch, x) => { if (pal[ch]) box(-size / 2 + x * s, -size / 2 + y * s, s + 0.004, s + 0.004, pal[ch]); }));
+};
 // Stable per-cell variety without storing anything.
 const hash = (c: number) => { const v = Math.sin(c * 127.1 + 3.7) * 43758.5; return v - Math.floor(v); };
 
 function tank(p: G.PlayerView, x: number, y: number, angle: number, now: number) {
-  const ghost = p.life === 'ghost';
+  const ghost = p.life === 'ghost', c = COLORS[p.color];
   g.save();
   g.translate(x, y + (ghost ? Math.sin(now * 3 + p.id) * 0.08 : 0));
-  g.globalAlpha = ghost ? 0.6 : 1;
-  g.save(); g.rotate(angle);
-  box(-0.38, -0.34, 0.76, 0.78, '#0005');
-  for (const s of [-0.38, 0.2]) {
-    box(-0.4, s, 0.8, 0.18, '#4a4238');
-    for (let i = 0; i < 5; i++) box(-0.36 + i * 0.16, s, 0.05, 0.18, '#766a5b');
+  if (ghost) {
+    // An upright ghost: its eyes and a small arrow show where it aims.
+    const w = 0.31, h = 0.34;
+    g.globalAlpha = 0.85;
+    g.beginPath(); g.moveTo(-w, h); g.lineTo(-w, -h + w); g.arc(0, -h + w, w, Math.PI, 0); g.lineTo(w, h);
+    for (let i = 0; i < 3; i++) { const x0 = w - i * 2 * w / 3, x1 = x0 - 2 * w / 3; g.quadraticCurveTo((x0 + x1) / 2, h - 0.14 - 0.04 * Math.sin(now * 5 + p.id + i * 2), x1, h); }
+    g.closePath(); g.lineJoin = 'round';
+    g.fillStyle = shade(c, 0.35); g.fill(); g.strokeStyle = shade(c, -0.3); g.lineWidth = 0.045; g.stroke();
+    pill(-0.2, -0.27, 0.16, 0.06, 0.03, '#fff9');
+    for (const ex of [-0.11, 0.11]) { disc(ex, -0.07, 0.085, '#fff'); disc(ex + Math.cos(angle) * 0.035, -0.07 + Math.sin(angle) * 0.035, 0.045, INK); }
+    g.fillStyle = INK; g.beginPath(); g.ellipse(0, 0.1, 0.05, 0.07, 0, 0, 7); g.fill();
+    g.save(); g.rotate(angle);
+    g.beginPath(); g.moveTo(0.43, -0.07); g.lineTo(0.53, 0); g.lineTo(0.43, 0.07); g.closePath();
+    g.fillStyle = c; g.fill(); g.strokeStyle = INK; g.lineWidth = 0.02; g.stroke();
+    g.restore();
+  } else {
+    // A round toy tank facing +x. No gun: it drops bombs.
+    const dark = shade(c, -0.45);
+    g.save(); g.rotate(angle);
+    g.fillStyle = '#0004'; g.beginPath(); g.ellipse(0, 0.05, 0.42, 0.4, 0, 0, 7); g.fill();
+    for (const s of [-0.43, 0.23]) pill(-0.36, s, 0.72, 0.2, 0.1, '#2b2622', INK, 0.04);
+    pill(-0.33, -0.3, 0.66, 0.6, 0.17, c, dark);
+    pill(-0.22, -0.23, 0.3, 0.08, 0.04, '#fff7');
+    disc(-0.1, 0, 0.14, shade(c, 0.3)); ring(-0.1, 0, 0.14, dark, 0.04);
+    for (const ey of [-0.12, 0.12]) { disc(0.19, ey, 0.085, '#fff'); disc(0.215, ey, 0.04, INK); }
+    g.restore();
   }
-  box(-0.33, -0.24, 0.66, 0.48, COLORS[p.color]);
-  box(-0.33, 0.14, 0.66, 0.1, '#0003');
-  box(0.2, -0.24, 0.07, 0.48, '#fff5');
-  g.fillStyle = COLORS[p.color]; g.strokeStyle = '#1d1712'; g.lineWidth = 0.05;
-  g.beginPath(); g.arc(-0.06, 0, 0.19, 0, 7); g.fill(); g.stroke();
-  // a rear bomb rack instead of a gun
-  g.fillStyle = '#1d1712'; g.beginPath(); g.arc(-0.06, 0, 0.09, 0, 7); g.fill();
-  g.restore();
   g.globalAlpha = p.connected ? 1 : 0.5;
   if (p.gas > 0 && p.life === 'alive') { box(-0.42, 0.46, 0.84, 0.16, '#1d1712'); box(-0.38, 0.5, 0.76 * Math.max(0, 1 - p.gas / G.GAS_LIMIT), 0.08, '#d6e04f'); }
   // Canvas spaces letters badly at sub-pixel font sizes, so set the label in real pixels.
@@ -300,12 +330,33 @@ function tank(p: G.PlayerView, x: number, y: number, angle: number, now: number)
 }
 function bomb(x: number, y: number, fuse: number, ghost: boolean, color: number, scale = 1) {
   const hot = Math.sin((fuse * fuse * -6 + fuse * 2) * 4) > 0.2 || fuse < 0.2;
+  const left = fuse / (ghost ? G.LOB_FUSE : settings.fuse), c = COLORS[color];
   g.save(); g.translate(x, y); g.scale(scale, scale);
-  g.fillStyle = '#0005'; g.beginPath(); g.ellipse(0.04, 0.25, 0.37, 0.2, 0, 0, 7); g.fill();
-  g.fillStyle = hot ? '#26211c' : COLORS[color]; g.beginPath(); g.arc(0, 0, ghost ? 0.27 : 0.37, 0, 7); g.fill();
-  g.strokeStyle = '#f0d3a3aa'; g.lineWidth = 0.04; g.stroke();
-  box(-0.37, -0.06, 0.74, 0.12, hot ? '#f0d3a3' : '#26211c');
-  g.strokeStyle = '#f2c230'; g.lineWidth = 0.06; g.beginPath(); g.arc(0, 0, 0.45, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (fuse / (ghost ? G.LOB_FUSE : settings.fuse))); g.stroke();
+  if (ghost) {
+    // A skull ball; the dashed ring is the fuse left.
+    disc(0, 0, 0.27, hot ? KRAFT : c); ring(0, 0, 0.27, INK, 0.05);
+    disc(-0.1, -0.04, 0.065, INK); disc(0.1, -0.04, 0.065, INK);
+    for (const t of [-0.08, 0, 0.08]) box(t - 0.012, 0.1, 0.024, 0.1, INK);
+    g.setLineDash([0.08, 0.06]); ring(0, 0, 0.38, KRAFT, 0.045, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left);
+  } else {
+    // A pixel bomb; the bar underneath is the fuse left.
+    pixels(['........y...', '.......f....', '......f.....', '....kkkk....', '...kkkkkk...', '..kkwkkkkk..', '..kwkkkkkk..', '..kkkkkkkk..', '..kkkkkkkk..', '...kkkkkk...', '....kkkk....', '............'],
+      { k: hot ? KRAFT : c, w: hot ? '#fff' : shade(c, 0.5), f: '#c9a36a', y: Math.floor(fuse * 10) % 2 ? '#f2c230' : '#fff' }, 0.84);
+    for (let i = 0; i < 8; i++) box(-0.28 + i * 0.07, 0.37, 0.06, 0.06, i < left * 8 ? '#f2c230' : '#3a3a3a');
+  }
+  g.restore();
+}
+// A wooden crate, a little smaller than its square so neighbors don't quite touch.
+function crate(x: number, y: number) {
+  g.save(); g.translate(x + 0.5, y + 0.5);
+  const wood = g.createLinearGradient(0, -0.46, 0, 0.46); wood.addColorStop(0, '#b98a4e'); wood.addColorStop(1, '#8a5f2e');
+  g.beginPath(); g.roundRect(-0.46, -0.46, 0.92, 0.92, 0.03); g.fillStyle = wood; g.fill();
+  for (let i = 1; i < 4; i++) box(-0.468 + i * 0.23, -0.46, 0.016, 0.92, '#0004');
+  line(-0.36, -0.36, 0.36, 0.36, '#7a5326', 0.1); line(0.36, -0.36, -0.36, 0.36, '#7a5326', 0.1); line(-0.36, -0.39, 0.39, 0.36, '#d7ab6c55', 0.015);
+  g.strokeStyle = '#6e4a22'; g.lineWidth = 0.1; g.strokeRect(-0.41, -0.41, 0.82, 0.82);
+  g.strokeStyle = '#d7ab6c66'; g.lineWidth = 0.015; g.strokeRect(-0.455, -0.455, 0.91, 0.91);
+  for (const a of [-0.41, 0.41]) for (const b of [-0.41, 0.41]) disc(a, b, 0.025, '#2a1c0c');
+  box(-0.46, 0.38, 0.92, 0.08, '#0003');
   g.restore();
 }
 
@@ -345,34 +396,27 @@ function draw(now: number, dt: number) {
 
   g.strokeStyle = '#f0d3a355'; g.lineWidth = 0.06; g.setLineDash([0.3, 0.3]); g.strokeRect(-G.RIM, -G.RIM, grid.W + 2 * G.RIM, grid.H + 2 * G.RIM); g.setLineDash([]);
   box(-0.3, -0.3, grid.W + 0.6, grid.H + 0.6, '#2a2a2a');
-  box(0, 0, grid.W, grid.H, '#0b0b0b');
-  for (let i = 0; i <= grid.W; i++) box(i - 0.015, 0, 0.03, grid.H, '#ffffff12');
-  for (let i = 0; i <= grid.H; i++) box(0, i - 0.015, grid.W, 0.03, '#ffffff12');
+  box(0, 0, grid.W, grid.H, '#0e0d0c');
+  for (let i = 0; i <= grid.W; i++) for (let j = 0; j <= grid.H; j++) { box(i - 0.07, j - 0.009, 0.14, 0.018, '#f0d3a33d'); box(i - 0.009, j - 0.07, 0.018, 0.14, '#f0d3a33d'); }
 
+  // Squares about to be blasted get red stripes that darken as the fuse runs down.
+  const slide = reduced ? 0 : (now * 0.3) % 0.25;
   for (const b of snap.bombs) for (const c of grid.blast(map, b.cell, b.range).cells) {
-    const p = grid.center(c);
-    box(p.x - 0.5, p.y - 0.5, 1, 1, `rgba(226,64,43,${0.35 + (1 - b.fuse / settings.fuse) * 0.4})`);
+    const x = c % grid.W, y = Math.floor(c / grid.W);
+    g.save(); g.beginPath(); g.rect(x, y, 1, 1); g.clip();
+    g.globalAlpha = 0.35 + (1 - b.fuse / settings.fuse) * 0.6; g.fillStyle = RED;
+    for (let i = -6; i < 6; i++) { const l = x + i * 0.25 + slide; g.beginPath(); g.moveTo(l, y); g.lineTo(l + 0.12, y); g.lineTo(l + 1.12, y + 1); g.lineTo(l + 1, y + 1); g.fill(); }
+    g.restore();
   }
   map.forEach((v, c) => {
     if (v === G.FLOOR) return;
     const x = c % grid.W, y = Math.floor(c / grid.W);
-    if (v === G.BOX) {
-      // Drawn a little smaller than its square, so neighbors don't quite touch.
-      g.save(); g.translate(x + BRICK_GAP, y + BRICK_GAP); g.scale(1 - 2 * BRICK_GAP, 1 - 2 * BRICK_GAP);
-      box(0, 0, 1, 1, '#c3ad95');
-      // Odd courses shift by half a brick, leaving half bricks at the ends.
-      for (let r = 0; r < 4; r++) for (let i = r % 2 ? -0.25 : 0; i < 1; i += 0.5) {
-        const l = Math.max(0, i + (i < 0 ? 0 : 0.02)), e = Math.min(1, i + 0.48 + (i + 0.5 > 1 ? 0.02 : 0));
-        const shade = hash(Math.round((x + i) * 4) + (y * 4 + r) * 131);
-        box(l, r * 0.25 + 0.02, e - l, 0.21, ['#a5483a', '#b05342', '#963f34'][Math.floor(shade * 3)]);
-        box(l, r * 0.25 + 0.19, e - l, 0.04, '#0003');
-      }
-      box(0, 0.88, 1, 0.12, '#0006');
-      g.restore();
-    } else {
-      box(x, y, 1, 1, '#2b3034');
-      box(x + 0.04, y + 0.04, 0.92, 0.8, '#737d83'); box(x + 0.14, y + 0.14, 0.72, 0.6, '#59636a');
-      for (const [a, b] of [[0.09, 0.09], [0.83, 0.09], [0.09, 0.73], [0.83, 0.73]]) box(x + a, y + b, 0.08, 0.08, '#c6ced2');
+    if (v === G.BOX) crate(x, y);
+    else {
+      box(x, y, 1, 1, '#737d83');
+      box(x, y, 1, 0.125, '#c6ced2'); box(x, y, 0.125, 1, '#c6ced2');
+      box(x + 0.875, y, 0.125, 1, '#2b3034'); box(x, y + 0.875, 1, 0.125, '#2b3034');
+      for (const a of [0.125, 0.75]) for (const b of [0.125, 0.75]) box(x + a, y + b, 0.125, 0.125, '#3d454a');
     }
   });
   booms = booms.filter(b => now - b.at < 0.4);
@@ -381,7 +425,7 @@ function draw(now: number, dt: number) {
     for (const c of b.cells) { const p = grid.center(c), s = 0.5 * (0.6 + a * 0.4); box(p.x - s, p.y - s, s * 2, s * 2, `rgba(242,138,36,${a})`); box(p.x - s / 2, p.y - s / 2, s, s, `rgba(255,243,200,${a})`); }
   }
   bits = bits.filter(b => now - b.at < 0.7);
-  for (const b of bits) { b.x += b.vx * dt; b.y += b.vy * dt; box(b.x - b.r, b.y - b.r, b.r * 2, b.r * 2, `rgba(176,83,66,${1 - (now - b.at) / 0.7})`); }
+  for (const b of bits) { b.x += b.vx * dt; b.y += b.vy * dt; box(b.x - b.r, b.y - b.r, b.r * 2, b.r * 2, `rgba(169,122,62,${1 - (now - b.at) / 0.7})`); }
   if (snap.gas) drawGas(snap.gas, now);
   for (const b of snap.bombs) { const p = grid.center(b.cell); bomb(p.x, p.y, b.fuse, b.ghost, b.color); }
 
@@ -401,13 +445,14 @@ function draw(now: number, dt: number) {
   }
   for (const l of snap.lobs) {
     const to = grid.center(l.cell), u = 1 - l.left / G.LOB_FLIGHT;
-    g.strokeStyle = '#e2402b'; g.lineWidth = 0.1; g.strokeRect(to.x - 0.45, to.y - 0.45, 0.9, 0.9);
+    g.save(); g.shadowColor = '#ff4d3d'; g.shadowBlur = 0.14 * k; g.setLineDash([0.16, 0.1]); g.lineDashOffset = reduced ? 0 : -now * 0.5;
+    ring(to.x, to.y, 0.36, '#ff4d3d', 0.05); disc(to.x, to.y, 0.05, '#ff4d3d'); g.restore();
     bomb(l.from.x + (to.x - l.from.x) * u, l.from.y + (to.y - l.from.y) * u - Math.sin(u * Math.PI) * 2, G.LOB_FUSE, true, l.color, 1 + Math.sin(u * Math.PI) * 0.5);
   }
   const me = snap.players.find(p => p.id === myId);
   if (me?.life === 'ghost' && me.charge && body) {
     const c = grid.lobTarget(body, me.charge, map);
-    if (c >= 0) { const p = grid.center(c); g.strokeStyle = '#fff'; g.lineWidth = 0.1; g.beginPath(); g.arc(p.x, p.y, 0.4, 0, 7); g.stroke(); }
+    if (c >= 0) { const p = grid.center(c); g.setLineDash([0.1, 0.08]); ring(p.x, p.y, 0.38, '#fff', 0.06); g.setLineDash([]); disc(p.x, p.y, 0.05, '#fff'); }
   }
 }
 
