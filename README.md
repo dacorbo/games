@@ -186,3 +186,17 @@ Race a lap in a bathtub, a hearse or a shopping cart, then everyone swaps. Last 
 - Robots fill the road, drive for anyone who drops out, and give up their seats to newcomers. Alone, there are always three.
 - Each browser runs the race ahead of the server to hide lag (`predict.ts`), so anything that moves a ride belongs in `physics.ts`.
 - Rides are in `rides.ts` and how they look in `models.ts`. Tracks are one data file each. See [adding a track](games/hand-me-downs/tracks/README.md). The host's options (`SETTINGS`) are in `rules.ts`.
+
+## Chess Club
+
+<img src="games/chess-club/icon.svg" width="64" height="64" alt="">
+
+Chess for up to eight at once, or Bughouse: two against two, where every piece you capture goes to your partner to drop on their own board.
+
+- Pick a seat first. Robots fill the rest, and latecomers can take over a robot's seat. Anyone without one watches every board.
+- Drag a piece, or click it and then a square. Drag or click one in your pocket to drop it, or press 1 to 5. Moves can be lined up while it's their turn; right-click or Esc calls one off. Arrows and Enter work too. Right-drag draws arrows.
+- Shift and 1 to 5 asks your partner for a piece. Z, X, C, V and B are the other calls.
+- Controller: stick or D-pad and A move, B cancels, LB and RB pick a piece to drop, Y reaches the buttons. Touch: drag or tap.
+- In Bughouse it's only checkmate if no piece that could ever be handed over would help. Until one arrives, your clock runs.
+- Browsers check moves with the server's own rules (`chess.ts`), so moves show at once. `layout.ts` fits the boards to the screen, and `board.ts` has the pieces.
+- Seating, clocks and the host's options (`SETTINGS`) are in `rules.ts`.

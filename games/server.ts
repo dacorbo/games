@@ -12,5 +12,6 @@ import { repoDerby } from './repo-derby/match.ts';
 import { shortCircuit } from './short-circuit/match.ts';
 import { dustToDust } from './dust-to-dust/match.ts';
 import { handMeDowns } from './hand-me-downs/match.ts';
+import { chessClub } from './chess-club/match.ts';
 
-export const games: ServerGame[] = [boomParty, divotDerby, sealedBid, offBeat, switchboard, stoolPigeon, peckingOrder, nightShift, deadWeight, repoDerby, shortCircuit, dustToDust, handMeDowns];
+export const games: ServerGame[] = [boomParty, divotDerby, sealedBid, offBeat, switchboard, stoolPigeon, peckingOrder, nightShift, deadWeight, repoDerby, shortCircuit, dustToDust, handMeDowns, chessClub];
