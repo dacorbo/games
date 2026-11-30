@@ -8,6 +8,7 @@ export const DIG = 2; // how far from a bomb bricks break; the blast itself can 
 // Turret shots bounce off everything solid and break nothing. They outrun even a Turbo tank.
 export const SHOT_SPEED = 10, SHOT_RADIUS = 0.09, SHOT_BOUNCES = 4, SHOT_RELOAD = 1.5;
 export const SHOT_ARM = 1; // a shot can hit its own tank only once it has been this far away
+export const SHIELD = 2; // seconds a tank that just came back can't be bombed or shot, unless it shoots first
 export const RIM = 1; // how far outside the map ghosts ride
 export const MAX_PLAYERS = 8;
 
@@ -33,6 +34,8 @@ export function gasAt(center: number, elapsed: number, time: number, max: number
 // What the host can change before a match. Only the listed values are ever accepted.
 export const SIZES = [[19, 15], [25, 19], [31, 23], [37, 29]];
 export const SETTINGS = {
+  lives: { label: 'Lives', value: 1, options: [[1, '1'], [2, '2'], [3, '3'], [5, '5'], [10, '10']] },
+  friendly: { label: 'Friendly fire', value: 1, options: [[0, 'Off'], [1, 'On']] }, // whether your own bombs and shots can kill you
   size: { label: 'Map size', value: 0, options: [[0, 'Small'], [1, 'Medium'], [2, 'Large'], [3, 'Huge']] },
   boxes: { label: 'Brick walls', value: 0.42, options: [[0, 'None'], [0.3, 'Few'], [0.42, 'Normal'], [0.55, 'Lots']] }, // share of the map
   steel: { label: 'Steel blocks', value: 0.16, options: [[0, 'None'], [0.095, 'Normal'], [0.16, 'Lots']] }, // share of the map
@@ -61,6 +64,7 @@ export type Life = 'alive' | 'dying' | 'ghost' | 'spectator';
 export type PlayerView = Vec & {
   id: number; color: number; angle: number; life: Life;
   cooldown: number; charge: number; gas: number; // seconds of gas breathed
+  lives: number; kills: number; shield: number; // lives left, counting this one; seconds of shield left
   aim: number; reload: number; // where the turret points, and seconds until it can fire
 };
 export type BombView = { id: number; color: number; cell: number; fuse: number; range: number; ghost: boolean; pass: number[] };

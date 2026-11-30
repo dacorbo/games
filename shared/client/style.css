@@ -63,7 +63,7 @@ select{width:8.4rem;border:0;border-radius:.5rem;background:#eadfc2;padding:.4em
 /* ---- in game ---- */
 #game{flex:1;min-height:0;padding:0 1.2rem .8rem;display:grid;grid-template:minmax(0,1fr) auto/minmax(0,1fr) 13rem;gap:.5rem 1.2rem}
 #stagewrap{position:relative;min-height:0}#stage{position:absolute;inset:0}#stage canvas{display:block;width:100%;height:100%}
-#roster li{display:flex;gap:.6rem;align-items:center;padding:.45rem 0;border-bottom:1px solid #ffffff22}#roster i{width:1rem;height:1rem;flex:none}#roster span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#roster .out span{opacity:.55}
+#roster li{display:flex;gap:.6rem;align-items:center;padding:.45rem 0;border-bottom:1px solid #ffffff22}#roster i{width:1rem;height:1rem;flex:none}#roster span{flex:1;min-width:0;overflow-wrap:anywhere}#roster .out span{opacity:.55}
 #feed{margin-top:1rem;font-size:.9rem}#feed p{margin:.3rem 0}#hint{grid-column:1/-1;text-align:center;min-height:1.4em}
 #banner{position:absolute;inset:0;display:grid;place-items:center;padding:0 15%;font:clamp(2rem,6vw,5rem)/1 var(--display);color:#fff;text-align:center;text-shadow:0 5px 0 #1d1712;pointer-events:none}
 #end{position:absolute;inset:50% auto auto 50%;translate:-50% -50%;width:max-content;max-width:94%;background:var(--card);color:var(--card-ink);padding:1.8rem 2.2rem 2rem;border-radius:1rem;text-align:center;box-shadow:0 10px 0 var(--edge)}body:not([data-phase=ended]) #end{display:none}

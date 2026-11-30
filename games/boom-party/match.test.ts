@@ -336,3 +336,92 @@ test('with turrets off, nobody can shoot', () => {
   shoot(ps[0], 0);
   assert.equal(room.shots.length, 0);
 });
+
+test('with lives to spare, a tank comes back shielded somewhere safe, and only its last death is final', () => {
+  for (let k = 0; k < 20; k++) {
+    const { room, ps } = setup(3, { lives: 2 }), p = ps[0];
+    (room as any).kill(p, ps[1].id);
+    run(room, 1.4);
+    assert.equal(p.life, 'dying');
+    run(room, 0.2);
+    assert.equal(p.life, 'alive');
+    assert.equal(p.lives, 1);
+    assert.ok(p.shield > 0);
+    const c = room.grid.cellOf(p.x, p.y);
+    assert.equal(room.map[c], G.FLOOR);
+    assert.ok(Math.max(...room.grid.flood(c, n => room.map[n] === G.FLOOR).values()) > room.settings.blast);
+    (room as any).kill(p, 0);
+    run(room, 2);
+    assert.equal(p.life, 'ghost');
+    assert.equal(room.phase, 'play');
+  }
+});
+
+test('a tank about to come back keeps the match going, and can still win it', () => {
+  const { room, ps } = setup(2, { lives: 2 });
+  (room as any).kill(ps[0], 0);
+  (room as any).kill(ps[1], 0);
+  run(room, 3);
+  assert.equal(room.phase, 'play');
+  (room as any).kill(ps[0], 0);
+  (room as any).kill(ps[1], 0);
+  run(room, 1.1);
+  assert.equal(room.phase, 'over');
+  assert.equal(room.winner, 0);
+
+  const next = setup(2, { lives: 2 });
+  next.ps[0].lives = 1;
+  (next.room as any).kill(next.ps[0], 0);
+  (next.room as any).kill(next.ps[1], 0);
+  run(next.room, 1.1);
+  assert.equal(next.room.winner, next.ps[1].id);
+});
+
+test('kills count for whoever made them, but not your own death or the gas', () => {
+  const { room, ps, shoot } = range(4);
+  shoot(ps[0], 0);
+  run(room, 0.6);
+  (room as any).kill(ps[2], ps[2].id);
+  (room as any).kill(ps[3], 0);
+  assert.deepEqual(room.view().players.map(p => p.kills), [1, 0, 0, 0]);
+});
+
+test('a shield stops blasts and shots until its tank shoots', () => {
+  const { room, ps, shoot } = range(3);
+  ps[1].shield = 2;
+  shoot(ps[0], 0);
+  (room as any).place(room.grid.cellOf(ps[1].x, ps[1].y), ps[2].id, 2, false);
+  room.bombs[0].fuse = 0.01;
+  run(room, 0.6);
+  assert.equal(ps[1].life, 'alive');
+  shoot(ps[1], Math.PI / 2);
+  assert.equal(ps[1].shield, 0);
+});
+
+test('when time runs out with several lives each, most lives wins, then most kills', () => {
+  for (const [lives, kills, winner] of [[[3, 2], [0, 5], 1], [[2, 2], [0, 1], 2], [[2, 2], [1, 1], 0]] as const) {
+    const { room, ps } = setup(2, { lives: 3 });
+    ps.forEach((p, i) => Object.assign(p, { lives: lives[i], kills: kills[i] }));
+    room.left = 0.01;
+    run(room, 0.1);
+    assert.equal(room.phase, 'over');
+    assert.equal(room.winner, winner);
+  }
+});
+
+test('with friendly fire off, your own bombs and shots pass you by but still get everyone else', () => {
+  const { room, ps, shoot, go } = range(3);
+  room.settings.friendly = 0;
+  Object.assign(ps[1], room.grid.center(1));
+  go({ id: 1 }, 0, 0, true);
+  run(room, G.defaults().fuse + 0.1);
+  assert.deepEqual(ps.map(p => p.life), ['alive', 'dying', 'alive']);
+  const s = range(3);
+  s.room.settings.friendly = 0;
+  s.shoot(s.ps[0], Math.PI / 2);
+  run(s.room, 4);
+  assert.equal(s.ps[0].life, 'alive');
+  shoot(ps[0], 0);
+  run(room, 1.2);
+  assert.equal(ps[2].life, 'dying');
+});

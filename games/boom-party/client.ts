@@ -106,14 +106,20 @@ function open(ctx: GameContext): GameScreen {
     const gasNote = !s.gas ? '' : s.gas.wait > 0 ? ` · Gas in ${mmss(Math.ceil(s.gas.wait))}` : s.gas.radius > s.gas.next ? ' · Gas closing in!' : '';
     const choking = !!me && !!s.gas && me.life === 'alive' && gasDist[grid.cellOf(me.x, me.y)] > s.gas.radius;
     ctx.clock(s.phase === 'play' ? mmss(t) + gasNote : '');
-    ctx.marks(new Map(s.players.map(p => [p.id, { out: p.life !== 'alive', note: p.life === 'ghost' ? 'ghost' : '' }])));
+    const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+    const note = (p: G.PlayerView) => [
+      p.life === 'ghost' ? 'ghost' : '',
+      settings.lives > 1 && p.lives ? count(p.lives, 'life', 'lives') : '',
+      p.life !== 'spectator' || p.kills ? count(p.kills, 'kill', 'kills') : '', // nothing for those waiting for the next match
+    ].filter(Boolean).join(', ');
+    ctx.marks(new Map(s.players.map(p => [p.id, { out: p.life !== 'alive' && !p.lives, note: note(p) }])));
     const over = s.phase === 'over' && s.left === 0; // the platform's result panel takes over
     ctx.banner(s.phase === 'countdown' ? String(Math.max(1, t))
       : s.phase === 'over' && !over ? (win ? `${win.name} wins!` : s.solo ? 'Boom! Practice over' : 'Draw!')
       : s.phase === 'play' && s.left > settings.time - 0.8 ? settings.boxes ? 'DIG!' : 'GO!' : '');
-    ctx.hint(!me || over ? '' : choking ? 'You are in the gas! Get back to clear ground.' : me.life === 'alive' ? `WASD or arrows to drive. ${settings.bombs ? 'Space drops a bomb. ' : ''}${settings.turrets ? 'Aim with the mouse, click or F fires. ' : ''}${settings.bombs ? 'Get out of the marked squares!' : 'Shots bounce!'}`
+    ctx.hint(!me || over ? '' : choking ? 'You are in the gas! Get back to clear ground.' : me.life === 'alive' ? `WASD or arrows to drive. ${settings.bombs ? 'Space drops a bomb. ' : ''}${settings.turrets ? 'Aim with the mouse, click or F fires. ' : ''}${!settings.bombs ? 'Shots bounce!' : settings.friendly ? 'Get out of the marked squares!' : 'Your own bombs can\'t hurt you.'}`
       : me.life === 'ghost' ? (me.cooldown > 0 ? `Next lob in ${Math.ceil(me.cooldown)}` : 'You are a ghost. Drive around the rim, hold Space to aim, release to lob.')
-      : me.life === 'dying' ? settings.lobs ? 'You are out. Coming back as a ghost…' : 'You are out.' : 'You are in the next match.');
+      : me.life === 'dying' ? me.lives ? `You lost a life. ${count(me.lives, 'life', 'lives')} left.` : settings.lobs ? 'You are out. Coming back as a ghost…' : 'You are out.' : 'You are in the next match.');
   }
 
   // ---- events ----
@@ -185,6 +191,7 @@ function open(ctx: GameContext): GameScreen {
       }
     }
     g.globalAlpha = p.connected ? 1 : 0.5;
+    if (p.shield > 0) { disc(0, 0, 0.6, '#8fe3ff33'); ring(0, 0, 0.6, p.shield < 0.6 && Math.floor(now * 8) % 2 ? '#8fe3ff44' : '#8fe3ff', 0.06); }
     if (p.gas > 0 && p.life === 'alive') { box(-0.42, 0.46, 0.84, 0.16, '#1d1712'); box(-0.38, 0.5, 0.76 * Math.max(0, 1 - p.gas / G.GAS_LIMIT), 0.08, '#d6e04f'); }
     // Canvas spaces letters badly at sub-pixel font sizes, so set the label in real pixels.
     const px = g.getTransform().a;
@@ -264,10 +271,12 @@ function open(ctx: GameContext): GameScreen {
 
     // Squares about to be blasted get red stripes that darken as the fuse runs down.
     const slide = reduced ? 0 : (now * 0.3) % 0.25;
+    const mine = ctx.players().find(p => p.id === myId)?.color;
     for (const b of snap.bombs) for (const c of grid.blast(map, b.cell, b.range).cells) {
       const x = c % grid.W, y = Math.floor(c / grid.W);
       g.save(); g.beginPath(); g.rect(x, y, 1, 1); g.clip();
       g.globalAlpha = 0.35 + (1 - b.fuse / settings.fuse) * 0.6; g.fillStyle = RED;
+      if (!settings.friendly && b.color === mine) { g.globalAlpha *= 0.4; g.fillStyle = COLORS[b.color]; } // harmless to you
       for (let i = -6; i < 6; i++) { const l = x + i * 0.25 + slide; g.beginPath(); g.moveTo(l, y); g.lineTo(l + 0.12, y); g.lineTo(l + 1.12, y + 1); g.lineTo(l + 1, y + 1); g.fill(); }
       g.restore();
     }
