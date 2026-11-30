@@ -32,7 +32,7 @@ function open(ctx: GameContext): GameScreen {
   card.hidden = garage.hidden = true;
   const part = (cls: string, label: string, text = '') => { const e = el('div', 'hm-touch ' + cls, text); e.ariaLabel = label; return e; };
   const zSteer = part('steer', 'Steer'), zDrift = part('drift', 'Drift', 'DRIFT'), zBrake = part('brake', 'Brake', 'BRAKE'), zHonk = part('honk', 'Honk', 'HONK');
-  ctx.stage.append(board, zSteer, zDrift, zBrake, zHonk, card, garage);
+  ctx.stage.append(board, ...(ctx.spectating ? [] : [zSteer, zDrift, zBrake, zHonk]), card, garage);
   const read = controls(signal), readPad = padReader(), stick = touchStick(zSteer, signal), tDrift = touchButton(zDrift, signal), tBrake = touchButton(zBrake, signal), tHonk = touchButton(zHonk, signal);
   const ahead = new Predictor(myId);
   let snap: G.View | null = null, land: Land | null = null, trackAt = -1, arrived = 0, owed = 0, beeped = 9, cardKey = '', wasA = false, wasStep = 0, honk = false;
@@ -84,7 +84,8 @@ function open(ctx: GameContext): GameScreen {
     if (touch) { if (ts.x) c.x = Math.max(-1, Math.min(1, Math.round(ts.x * 14) / 10)); c.y = tb ? -1 : k.dy ? c.y : 1; c.d ||= td; if (th && !wasHonk) honk = true; wasHonk = th; }
     if (!snap || !land) return;
     if (snap.phase === 'race' || snap.phase === 'grid') {
-      const run = ahead.send(c);
+      // The server never answers a spectator, so nothing of theirs waits to be used.
+      const run = ctx.spectating ? { ...c, seq: 0 } : ahead.send(c);
       ctx.send({ a: 'run', ...run } satisfies G.Input);
       if (snap.phase === 'race') for (const h of ahead.tick(land.t, run)) if (h.id === myId && OWN.has(h.e)) feel(h);
     } else if (snap.phase === 'pick' && myTurn()) {
@@ -96,7 +97,7 @@ function open(ctx: GameContext): GameScreen {
     wasA = k.a;
     if (honk) { honk = false; ctx.send({ a: 'honk' } satisfies G.Input); }
     const sx = k.dx || (pad ? steps(pad).dx : 0);
-    if (doneAt && sx && sx !== wasX) { const rest = ahead.cars.filter(q => q.life === 'run'), i = rest.findIndex(q => q.id === watching); if (rest.length) watching = rest[(i + sx + rest.length) % rest.length].id; }
+    if ((doneAt || !ahead.cars.some(q => q.id === myId)) && sx && sx !== wasX) { const rest = ahead.cars.filter(q => q.life === 'run'), i = rest.findIndex(q => q.id === watching); if (rest.length) watching = rest[(i + sx + rest.length) % rest.length].id; }
     wasX = sx;
     engine();
   }
@@ -157,7 +158,7 @@ function open(ctx: GameContext): GameScreen {
     ctx.marks(new Map(m.racers.filter(r => !r.bot).map(r => [r.id, { note: `${r.score} pts` }])));
     ctx.banner(m.phase === 'grid' && m.left <= 3 ? String(Math.max(1, t)) : m.phase === 'race' && m.t < 0.8 ? 'GO!' : '');
     const touch = usingTouch() && !usingPad(), pad = usingPad();
-    ctx.hint(!mine ? 'You’re in from the next lap.' : m.phase === 'pick' ? myTurn() ? (touch ? 'Tap a ride, then tap it again to take it.' : pad ? 'Choose with the stick, A takes it.' : 'Arrows choose, Space takes it. Or just click one.') : `${who(m.turns[0] ?? 0)} ${m.turns[0] ? 'is choosing' : ''}`
+    ctx.hint(ctx.spectating ? (m.phase === 'race' && watching ? `Watching ${who(watching)}. Left and right change who you watch.` : '') : !mine ? 'You’re in from the next lap.' : m.phase === 'pick' ? myTurn() ? (touch ? 'Tap a ride, then tap it again to take it.' : pad ? 'Choose with the stick, A takes it.' : 'Arrows choose, Space takes it. Or just click one.') : `${who(m.turns[0] ?? 0)} ${m.turns[0] ? 'is choosing' : ''}`
       : m.phase === 'race' && doneAt ? 'You’re over the line. Left and right change who you watch.'
       : m.phase === 'race' || m.phase === 'grid' ? touch ? 'Drag on the left to steer. You’re always on the gas. Hold Drift through corners, let go to boost.' : pad ? 'RT gas, LT brake, hold RB or X to drift, Y honks.' : 'W gas, A/D steer, S brake. Hold Space to drift, let go to boost. H honks.' : '');
     card.hidden = m.phase !== 'card' && m.phase !== 'over';
