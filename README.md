@@ -172,3 +172,17 @@ A paper puppet theater where hearses race from the funeral home to the graveside
 - Places pay, plus 6 for the right coffin or 2 for the wrong one. With none, half.
 - Each browser runs the race ahead of the server to hide lag (`predict.ts`), so anything that moves a hearse or a coffin belongs in `physics.ts`. Hired drivers (`bot.ts`) fill empty places.
 - Courses are one data file each. See [adding a course](games/dust-to-dust/courses/README.md). Points and the host's options (`SETTINGS`) are in `rules.ts`.
+
+## Backseat Drivers
+
+<img src="games/backseat-drivers/icon.svg" width="64" height="64" alt="">
+
+Two to a car, racing through fog. The driver can barely see out, and the navigator has the map. Seats swap every lap. Best with 4 to 8 on a voice call; robots fill empty seats and drive the other cars.
+
+- Driver: A/D or arrows steer, W gas, S brake, hold Space in a bend to drift. A drift ends in a turbo and fills the nitro, as does a slipstream.
+- Navigator: 1 horn, 2 wipers, 3 nitro, 4 anchor. A, D, W, S, Q and E shout left, right, floor it, slow, shortcut and look out, which robot drivers obey.
+- Controller: the driver steers with the stick, RT gas, LT brake, X or RB drift. The navigator has A, X, B, Y for the gadgets and the stick, LB and RB to shout. Touch: drag on the left to steer, with buttons to drift and brake.
+- The driver's browser is sent only the road, cars and hazards within sight through the fog and in the mirror. Keep it that way in `viewFor()`, put nothing with a position in `view()`, and never import a track into the browser.
+- Spectators ride in the people's car furthest back and get its driver's view, never a map, so a second screen can't help anyone.
+- The driver's browser runs its own car ahead of the server on that piece of road (`predict.ts`), so anything that moves a car belongs in `physics.ts`.
+- Tracks are one data file each. See [adding a track](games/backseat-drivers/tracks/README.md). Rules and the host's options (`SETTINGS`) are in `games/backseat-drivers/rules.ts`.

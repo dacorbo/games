@@ -11,5 +11,6 @@ import { deadWeight } from './dead-weight/match.ts';
 import { repoDerby } from './repo-derby/match.ts';
 import { shortCircuit } from './short-circuit/match.ts';
 import { dustToDust } from './dust-to-dust/match.ts';
+import { backseatDrivers } from './backseat-drivers/match.ts';
 
-export const games: ServerGame[] = [boomParty, divotDerby, sealedBid, offBeat, switchboard, stoolPigeon, peckingOrder, nightShift, deadWeight, repoDerby, shortCircuit, dustToDust];
+export const games: ServerGame[] = [boomParty, divotDerby, sealedBid, offBeat, switchboard, stoolPigeon, peckingOrder, nightShift, deadWeight, repoDerby, shortCircuit, dustToDust, backseatDrivers];
