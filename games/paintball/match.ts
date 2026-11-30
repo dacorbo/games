@@ -276,7 +276,7 @@ export class PaintballMatch implements GameMatch<K.View, K.Own, Input> {
       this.say({ e: 'boom', by: p.id, at });
       for (const h of Gear.sprayed(this.world, n)) this.mark({ b: ++this.ballId, by: p.id, c: this.teams ? p.team : p.color, at: [K.mm(h.x), K.mm(h.y), K.mm(h.z)], n: [K.mm(h.nx), K.mm(h.ny), K.mm(h.nz)] }, true);
       // Tested where the thrower saw them, as paint is, and it does the thrower no harm.
-      for (const o of this.players) if (o !== p && o.alive && o.trail.length && !baseAt(this.world, n.x, n.y, n.z) && Gear.blasts(this.world, n, { id: o.id, ...o.trail[0] })) this.strike({ b: ++this.ballId, by: p.id, team: p.team }, o, [K.mm(o.trail[0].x), K.mm(o.trail[0].y + 1), K.mm(o.trail[0].z)], [0, 1, 0]);
+      for (const o of this.players) if (o !== p && o.alive && o.trail.length && !baseAt(this.world, n.x, n.y, n.z) && Gear.blasts(this.world, n, { id: o.id, ...o.trail[0] })) this.strike({ b: ++this.ballId, by: p.id, team: p.team, from: n }, o, [K.mm(o.trail[0].x), K.mm(o.trail[0].y + 1), K.mm(o.trail[0].z)], [0, 1, 0]);
     }
   }
   private mark(paint: K.Paint, quiet = false) {
@@ -295,16 +295,19 @@ export class PaintballMatch implements GameMatch<K.View, K.Own, Input> {
       if (hit.on === null) {
         const paint: K.Paint = { b: b.view.b, by: b.view.by, c: b.c, at, n };
         this.mark(paint);
-      } else if (this.strike({ b: b.view.b, by: b.view.by, team: b.team, sentry: !!b.view.sentry }, this.find(hit.on)!, at, n)) targets.splice(targets.findIndex(t => t.id === hit.on), 1);
+        // Robots notice paint landing close by, as people do.
+        this.crew?.paint(at, this.find(b.view.by), { x: b.view.at[0], y: b.view.at[1], z: b.view.at[2], sentry: !!b.view.sentry });
+      } else if (this.strike({ b: b.view.b, by: b.view.by, team: b.team, sentry: !!b.view.sentry, from: { x: b.view.at[0], y: b.view.at[1], z: b.view.at[2], sentry: !!b.view.sentry } }, this.find(hit.on)!, at, n)) targets.splice(targets.findIndex(t => t.id === hit.on), 1);
     }
     this.balls = still;
   }
   /** True if it put them out. */
-  private strike(b: { b: number; by: number; team: number; sentry?: boolean }, p: Player, at: K.Vec, n: K.Vec): boolean {
+  private strike(b: { b: number; by: number; team: number; sentry?: boolean; /** Where it came from, for robots to turn to. */ from: { x: number; y: number; z: number; sentry?: boolean } }, p: Player, at: K.Vec, n: K.Vec): boolean {
     const mate = this.teams && b.team === p.team, safe = p.shield > 0 || this.safe(p) || mate && !this.settings.friendly;
     const by = b.by;
     this.say({ e: 'hit', b: b.b, by, on: p.id, at, n, ...(safe ? { safe: 1 as const } : {}) });
-    if (safe) return false;
+    // Robots feel paint that a shield stops too, as people do.
+    if (safe) { this.crew?.paint(at, this.find(by), b.from); return false; }
     p.alive = false; p.outs++; p.streak = 0; p.by = by; p.back = G.ticks(this.settings.respawn);
     this.outs.push({ x: p.body.x, y: p.body.y, z: p.body.z, ago: 0, tick: this.ticks });
     this.feed.push({ by, on: p.id }); this.newFeed++;
