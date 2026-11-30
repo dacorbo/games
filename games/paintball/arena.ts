@@ -10,6 +10,7 @@ import { Guns, Hud } from './hud.ts';
 import { FOV, Input, SENS, type Prefs } from './input.ts';
 import { colorOf, paintColor } from './look.ts';
 import { OUT_FOR, POSE, cloth, fighter, grenade, hands, sentry, type Hold, type Pose } from './models.ts';
+import { Tension } from './tension.ts';
 import { Predictor } from './predict.ts';
 import { Field } from './scene.ts';
 import { worldOf } from './maps/index.ts';
@@ -27,7 +28,7 @@ import { clamp, lerp as mix, angle as turn } from '../../kit/math.ts';
 import { isRobot } from '../../kit/robots.ts';
 import { still } from '../../kit/canvas/motion.ts';
 import type { Input as Sent } from './wire.ts';
-import { effect, type Kit } from '../../shared/client/audio.ts';
+import { effect, setIntensity, type Kit } from '../../shared/client/audio.ts';
 
 /** Others are drawn this far behind: the server tests paint against where they were then. */
 const BEHIND = 0.1;
@@ -99,7 +100,8 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
   let world: World | null = null, wanted = -1, snap: K.View | null = null, own: K.Own = { ack: 0 }, arrived = 0, offset = Infinity, seen = 0, acc = 0, beeped = 9, dead = false;
   let balls: Ball[] = [], drops: Drop[] = [], queue: [K.View, K.Own][] = [];
   const painted = new Set<number>();
-  const climb = new Climb();
+  const climb = new Climb(), tension = new Tension(settings, myId);
+  signal.addEventListener('abort', () => setIntensity(0));
   let zoom = 0, eyeY = G.EYE, dip = 0, kick = 0, bob = 0, draw = 0, lagX = 0, lagY = 0, wasGround = true, fallV = 0, dry = 0, stepped = 0, boardOn = false;
   const cam = { x: 0, y: 12, z: 0, yaw: 0, pitch: -0.3 }, me = { x: 0, y: 0, z: 0 }, camLight = new Float32Array([0, 0, 0, 1]), v3 = { x: 0, y: 0, z: 0 };
   let cameAt: K.Vec | null = null, camNext = 0, diedAt = 0, killer = 0, placed = false;
@@ -161,6 +163,7 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
   function take(v: K.View, o: K.Own) {
     const now = performance.now() / 1000, was = snap, w = world!;
     snap = v; own = o; arrived = now; hud.know(v);
+    if (!replaying()) setIntensity(tension.view(v, o, now, !!o.me && !!baseAt(w, o.me.x, o.me.y, o.me.z)));
     const first = !was;
     offset = Math.min(offset + 0.0002, now - v.tick * TICK);
     past.push({ time: v.tick * TICK, v }, now);

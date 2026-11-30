@@ -1,12 +1,13 @@
 // Plays the shared soundtrack and the sound effects, locked to the server's clock.
 import * as M from '../music.ts';
 import { replaying } from './replay.ts';
+import { Stems, recordingOf } from './stems.ts';
 
 const AHEAD = 0.3, HIDDEN_AHEAD = 2.5; // hidden tabs wake about once a second, so they queue further ahead
 let ctx: AudioContext | null = null, music: GainNode, fx: GainNode, room: DelayNode;
 let noise: AudioBuffer, crunch: AudioBuffer, waves: Record<string, PeriodicWave>;
 let cues: M.Cue[] = [];
-const buses = new Map<string, { cue: M.Cue; gain: GainNode; next: number; until: number }>();
+const buses = new Map<string, { cue: M.Cue; gain: GainNode; next: number; until: number; stems?: Stems }>();
 const key = (c: M.Cue) => `${c.mode},${c.seed},${c.start}`;
 export type Channel = 'music' | 'effects';
 const muted: Record<Channel, boolean> = { music: false, effects: false };
@@ -182,10 +183,13 @@ function play(x: M.Note, t: number, step: number, out: AudioNode) {
 }
 
 // ---- music ----
+let intensity = 0;
+/** How much of a recorded song is heard, 0 to 1: at 0 only its quietest layer, at 1 all of it. It eases to it, so this may be called every frame. Songs played from notes ignore it. A game that sets it puts it back to 0 as it closes. */
+export function setIntensity(n: number) { intensity = Math.max(0, Math.min(1, n)); }
 export function setCues(c: M.Cue[]) { cues = c; pump(); }
 export function stopMusic() {
   cues = []; resetClock(); offset = null;
-  if (ctx) for (const [k, b] of buses) { fade(b.gain, ctx.currentTime); buses.delete(k); }
+  if (ctx) for (const [k, b] of buses) { b.stems?.stop(); fade(b.gain, ctx.currentTime); buses.delete(k); }
 }
 function fade(g: GainNode, t: number) {
   g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, 0.008);
@@ -214,6 +218,10 @@ function pump() {
       b.gain.gain.cancelScheduledValues(0); b.gain.gain.setValueAtTime(1, ctx!.currentTime);
       if (end < Infinity) b.gain.gain.setTargetAtTime(0, Math.max(ctx!.currentTime, audioTime(end)! - 0.005), 0.008);
     }
+    // A game's recordings are known once it has loaded, which may be after its music has begun.
+    const rec = b.stems ? undefined : recordingOf(cue);
+    if (rec) b.stems = new Stems(ctx!, rec, b.gain, intensity);
+    if (b.stems) { b.stems.keep(audioTime(cue.start)!, intensity, !muted.music); return; }
     const step = M.stepLen(cue);
     // Long gaps (sleep, suspended audio) are skipped, never caught up.
     b.next = Math.max(b.next, Math.floor((now - cue.start) / step) - 1);
@@ -223,7 +231,7 @@ function pump() {
       for (const n of M.notes(cue, b.next)) play(n, Math.max(t, ctx!.currentTime), step, b.gain);
     }
   });
-  for (const [k, b] of buses) if (!live.has(k)) { fade(b.gain, ctx.currentTime); buses.delete(k); }
+  for (const [k, b] of buses) if (!live.has(k)) { b.stems?.stop(); fade(b.gain, ctx.currentTime); buses.delete(k); }
 }
 
 // ---- effects ----

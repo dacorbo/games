@@ -213,6 +213,7 @@ First-person paintball over four blocky maps full of tunnels, rooftops and ladde
 - Each browser runs its own player ahead of the server (`predict.ts`), so anything that moves a player or a ball belongs in `physics.ts`. What the two say to each other is in `protocol.ts`.
 - It draws with three.js, the only game that does. `client.ts` loads `arena.ts` and all it imports the first time the game is opened. Nothing else may import `arena.ts`, `scene.ts` or three.js, or everyone would download them.
 - Robots (`robot.ts`) play by the same physics and rules, and see, hear and turn like people. By default three join someone who is alone. They find their way with `nav.ts`, which is slow to work out, so a match does it a few milliseconds at a time and keeps it for every room. `bot.ts` is only for tests.
+- Each map has a song of recorded layers (`songs/`, made by `music/paintball`). The server's clock keeps everyone at the same moment of it, and `tension.ts` decides how many layers each player hears, from the state of the match, their streak, and the enemies near them. Its weights are at the top. Other games can do the same with `record` (`shared/client/stems.ts`) and `setIntensity` (`shared/client/audio.ts`).
 - Light is baked into each map's corners when it loads (`bake.ts`), and its shadow map is drawn once. Maps are built from pieces in `kit.ts`. The host's options (`SETTINGS`) are in `rules.ts`.
 
 ## Last Cage Up

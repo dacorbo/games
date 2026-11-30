@@ -8,11 +8,10 @@ import { MEMORY, pickSpawn, type Past } from './spawns.ts';
 import { MAPS, worldOf } from './maps/index.ts';
 import { baseAt, inZone, type World } from './world.ts';
 import { SPECTATOR, TICK } from '../../shared/protocol.ts';
-import { LEAD } from '../../shared/music.ts';
+import './music.ts';
 import { read, type Input } from './wire.ts';
 import type { GameMatch, ServerContext } from '../../kit/game.ts';
 import { Events } from '../../kit/match/events.ts';
-import { countIn, endMusic, generated } from '../../kit/match/music.ts';
 import { Phases } from '../../kit/match/phase.ts';
 import { Seats } from '../../kit/match/seats.ts';
 import { leaders, outcome, ranked } from '../../kit/match/standings.ts';
@@ -21,7 +20,6 @@ import { isRobot } from '../../kit/robots.ts';
 
 /** Ticks that others are drawn behind, so balls are tested against where everyone was then. */
 export const REWIND = 6;
-const HURRY = 30;
 
 type Spot = { x: number; y: number; z: number; crouch: boolean };
 export type Player = {
@@ -75,7 +73,7 @@ export class PaintballMatch implements GameMatch<K.View, K.Own, Input> {
   private eventId = 0; private ballId = 0; private gearId = 0;
   private paint: K.Paint[] = []; private feed: K.Splat[] = [];
   private newPaint = 0; private newFeed = 0; private seen = 0;
-  private full = true; private hurried = false;
+  private full = true;
   private outs: (Past & { tick: number })[] = []; private used: (Past & { tick: number })[] = [];
   private ctx: ServerContext<G.Settings>;
   private rnd: () => number;
@@ -103,7 +101,7 @@ export class PaintballMatch implements GameMatch<K.View, K.Own, Input> {
     if (robots) this.crew = new Crew(this, rnd);
     for (const p of this.seats.robots) order.push(this.players.indexOf(p));
     for (const i of order) this.spawn(this.players[i]);
-    countIn(ctx, G.COUNTDOWN, 'battle', { start: ctx.music.now() + LEAD, seed: generated() });
+    ctx.music.cue('skirmish', undefined, this.map);
   }
 
   /** In the order they came. */
@@ -256,7 +254,6 @@ export class PaintballMatch implements GameMatch<K.View, K.Own, Input> {
     if (this.onHill) this.hold();
     const goal = G.goalOf(this.settings);
     if (up || goal && this.tops().some(n => n >= goal)) this.finish();
-    else if (!this.hurried && this.phase.left <= G.ticks(HURRY)) { this.hurried = true; this.ctx.music.cue('hurry'); }
   }
 
   private foes(p: Player, o: Player) { return o.alive && o !== p && !(this.teams && o.team === p.team); }
@@ -354,7 +351,7 @@ export class PaintballMatch implements GameMatch<K.View, K.Own, Input> {
     this.balls = []; this.nades = []; this.sentries = [];
     const won = this.won = this.winners();
     this.headline = outcome(won, { win: a => `${a} wins at Paintball!`, pair: (a, b) => `${a} and ${b} share the win at Paintball!`, none: 'Nobody is left.' });
-    endMusic(this.ctx, won.length === 1 ? 'champ' : 'draw');
+    this.ctx.music.cue('lobby', this.ctx.music.cue('skirmishEnd', undefined, this.map).start + G.OVER);
   }
   /** By score, unless only one side is still here. */
   private winners(): string[] {

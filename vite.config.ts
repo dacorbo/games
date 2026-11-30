@@ -55,7 +55,7 @@ const chunkList: Plugin = {
       const entry = all(chunks.find(c => c.isEntry)!), assets = [...entry].flatMap(c => [...meta(c).importedAssets]);
       const list = Object.fromEntries(chunks.filter(c => c.isDynamicEntry && c.facadeModuleId).map(c => {
         const files = [...all(c)].filter(d => !entry.has(d)).flatMap(d => [d.fileName, ...meta(d).importedCss, ...meta(d).importedAssets]);
-        return [relative(root, c.facadeModuleId!), [...new Set(files)].filter(f => !assets.includes(f) && !f.endsWith('.woff'))];
+        return [relative(root, c.facadeModuleId!), [...new Set(files)].filter(f => !assets.includes(f) && !/\.(woff|mp3)$/.test(f))];
       }));
       return [
         ...assets.filter(a => a.endsWith('.woff2')).map(href => ({ tag: 'link', attrs: { rel: 'preload', as: 'font', type: 'font/woff2', crossorigin: '', href: './' + href }, injectTo: 'head' as const })),

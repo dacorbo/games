@@ -1,0 +1,174 @@
+{
+"VSCO-2-CE/Strings/Violin Section/susVib": [
+12,
+1.0
+],
+"VSCO-2-CE/Strings/Violin Section/Spic": [
+12,
+1.0
+],
+"VSCO-2-CE/Strings/Violin Section/Trem": [
+12,
+1.0
+],
+"VSCO-2-CE/Strings/Violin Section/Pizz": [
+12,
+0.9090909090909091
+],
+"VSCO-2-CE/Strings/Viola Section/susvib": [
+12,
+1.0
+],
+"VSCO-2-CE/Strings/Viola Section/spic": [
+12,
+1.0
+],
+"VSCO-2-CE/Strings/Viola Section/trem": [
+12,
+1.0
+],
+"VSCO-2-CE/Strings/Cello Section/susvib": [
+12,
+1.0
+],
+"VSCO-2-CE/Strings/Cello Section/spic": [
+12,
+1.0
+],
+"VSCO-2-CE/Strings/Cello Section/trem": [
+12,
+0.9285714285714286
+],
+"VSCO-2-CE/Strings/Cello Section/pizzT": [
+12,
+0.9230769230769231
+],
+"VSCO-2-CE/Strings/Solo Contrabass/SusVib": [
+12,
+1.0
+],
+"VSCO-2-CE/Strings/Solo Contrabass/Spic": [
+12,
+0.9285714285714286
+],
+"VSCO-2-CE/Strings/Solo Contrabass/Pizz": [
+12,
+0.8571428571428571
+],
+"VSCO-2-CE/Strings/Solo Violin/Arco Vib": [
+0,
+1.0
+],
+"VSCO-2-CE/Brass/F Horn/sus": [
+12,
+1.0
+],
+"VSCO-2-CE/Brass/F Horn/stac": [
+12,
+1.0
+],
+"VSCO-2-CE/Brass/Tenor Trombone/sus": [
+12,
+1.0
+],
+"VSCO-2-CE/Brass/Tenor Trombone/stac": [
+12,
+1.0
+],
+"VSCO-2-CE/Brass/Trumpet/sus": [
+12,
+1.0
+],
+"VSCO-2-CE/Brass/Trumpet/stac": [
+12,
+1.0
+],
+"VSCO-2-CE/Brass/Tuba/sus": [
+12,
+1.0
+],
+"VSCO-2-CE/Brass/Tuba/stac": [
+12,
+1.0
+],
+"VSCO-2-CE/Woodwinds/Flute/expvib": [
+12,
+1.0
+],
+"VSCO-2-CE/Woodwinds/Bassoon/stac": [
+12,
+1.0
+],
+"VCSL/Aerophones/Edge-blown Aerophones/Baroque Tenor Recorder/SusVib": [
+12,
+1.0
+],
+"VCSL/Aerophones/Edge-blown Aerophones/Baroque Alto Recorder/SusVib": [
+12,
+1.0
+],
+"VCSL/Aerophones/Edge-blown Aerophones/Baroque Soprano Recorder/Sustain": [
+12,
+1.0
+],
+"VCSL/Aerophones/Edge-blown Aerophones/Pipe Organ/Loud": [
+0,
+0.6666666666666666
+],
+"VCSL/Aerophones/Edge-blown Aerophones/Pipe Organ/Loud Pedal": [
+0,
+0.9090909090909091
+],
+"VCSL/Aerophones/Edge-blown Aerophones/Renaissance Organ/Full": [
+12,
+1.0
+],
+"VCSL/Aerophones/Free Aerophones/Harmonica-Hohner-Special20-C/Sustains/Vib": [
+12,
+1.0
+],
+"VCSL/Aerophones/Reed Aerophones/Tenor Saxophone/Vibrato": [
+12,
+1.0
+],
+"VCSL/Aerophones/Reed Aerophones/Tenor Saxophone/Staccato": [
+12,
+1.0
+],
+"VCSL/Chordophones/Composite Chordophones/Folk Harp": [
+12,
+1.0
+],
+"VCSL/Chordophones/Composite Chordophones/Strumstick/Finger": [
+12,
+1.0
+],
+"VCSL/Chordophones/Zithers/Psaltery, Bowed and Plucked/Pluck": [
+12,
+1.0
+],
+"VCSL/Chordophones/Zithers/Psaltery, Bowed and Plucked/LongBow": [
+12,
+1.0
+],
+"VCSL/Chordophones/Zithers/Grand Piano, Kawai - Legacy/Sustains": [
+12,
+1.0
+],
+"VCSL/Chordophones/Zithers/Harpsichord, English/Sustains/Normal": [
+12,
+1.0
+],
+"VCSL/Idiophones/Struck Idiophones/Marimba": [
+12,
+1.0
+],
+"VCSL/Idiophones/Struck Idiophones/Vibraphone/Hard Mallets": [
+12,
+1.0
+],
+"VCSL/Idiophones/Struck Idiophones/Tubular Bells 2": [
+12,
+0.5454545454545454
+]
+}

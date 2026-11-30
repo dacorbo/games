@@ -1,5 +1,6 @@
 // The field itself, with three.js, is fetched once this has loaded, so that the tutorial doesn't wait for it.
 import './style.css';
+import './recordings.ts';
 import { replay } from '../../shared/client/replay.ts';
 import { Outdated, part } from '../../shared/client/load.ts';
 import { GAME, type Settings } from './rules.ts';

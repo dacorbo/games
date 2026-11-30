@@ -6,7 +6,8 @@ import * as M from '../music.ts';
 import '../../games/off-beat/music.ts';
 import '../../games/repo-derby/music.ts';
 
-const GOLDEN: Record<M.Mode, string> = {
+// Paintball's are recordings, which have no notes.
+const GOLDEN: Record<Exclude<M.Mode, 'skirmish' | 'skirmishEnd'>, string> = {
   lobby: '1de4c38c0debf683',
   stroll: 'd58a71fd390c237f',
   countdown: 'a0738a2a19ad582e',
