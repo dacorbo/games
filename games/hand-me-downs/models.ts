@@ -1,6 +1,6 @@
 // What each ride looks like: solid boxes in its own frame, drawn far to near.
 import * as T from './track.ts';
-import { INK, fill, shadow, words, type Box, type Eye, type V3 } from './scene.ts';
+import { INK, fill, shadow, tone, words, type Box, type Eye, type V3 } from './scene.ts';
 import { RIDES } from './rides.ts';
 import { COLORS } from '../../shared/protocol.ts';
 import { hash, shade } from '../../shared/client/draw.ts';
@@ -16,7 +16,7 @@ export function drawRide(e: Eye, t: T.Track | null, p: Pose) {
   shadow(e, t, p.x, p.y, yaw, ride.w * 1.15, ride.l * 1.08, t ? 0 : p.z);
   const at = (a: number, b: number, u: number): V3 => [p.x + a * c + b * s, p.y - a * s + b * c, p.z + u + b * p.pitch + a * p.roll];
   type Part = { key: number; draw: () => void };
-  const parts: Part[] = [];
+  const parts: Part[] = [], far = e.at(p.x, p.y, p.z).d > 70;
   /** Boxes lower down and further off go first. */
   const key = (a: number, b: number, u: number) => (b * away - a * side) - u * 1.9;
   const add = (a: number, b: number, u: number, draw: () => void, bias = 0) => parts.push({ key: key(a, b, u) - bias, draw });
@@ -26,7 +26,7 @@ export function drawRide(e: Eye, t: T.Track | null, p: Pose) {
     for (const top of [0, 1]) for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) v.push(at(a + i * w / 2 * (top ? 1 - lean : 1), b + j * l / 2 * (top ? 1 - leanL : 1), u + (top ? h : 0)));
     faces(v, col);
   };
-  const faces = (v: V3[], col: string) => { for (const [ids, f] of [[[4, 5, 6, 7], 0.2], [[0, 1, 5, 4], -0.12], [[2, 3, 7, 6], -0.12], [[1, 2, 6, 5], -0.28], [[3, 0, 4, 7], -0.28]] as [number[], number][]) { const q = ids.map(i => v[i]); if (shows(q)) fill(e, q, shade(col, f), 0.028); } };
+  const faces = (v: V3[], col: string) => { for (const [ids, f] of [[[4, 5, 6, 7], 0.2], [[0, 1, 5, 4], -0.12], [[2, 3, 7, 6], -0.12], [[1, 2, 6, 5], -0.28], [[3, 0, 4, 7], -0.28]] as [number[], number][]) { const q = ids.map(i => v[i]); if (shows(q)) fill(e, q, tone(col, f), far ? 0 : 0.028); } };
   const shows = ([p, q, r]: V3[]) => { const ux = q[0] - p[0], uy = q[1] - p[1], uz = q[2] - p[2], wx = r[0] - p[0], wy = r[1] - p[1], wz = r[2] - p[2]; return (uy * wz - uz * wy) * (e.x - p[0]) + (uz * wx - ux * wz) * (e.y - p[1]) + (ux * wy - uy * wx) * (e.z - p[2]) > 0; };
   /** A flat shape, drawn only from its front unless `both`. */
   const Q = (pts: V3[], col: string, bias = 0.4, edge = 0.02, both = false) => { const m = pts.reduce((o, q) => [o[0] + q[0] / pts.length, o[1] + q[1] / pts.length, o[2] + q[2] / pts.length], [0, 0, 0]); add(m[0], m[1], m[2], () => { const w = pts.map(q => at(...q)); if (both || shows(w)) fill(e, w, col, edge); }, bias); };

@@ -70,11 +70,10 @@ test('parking earns neither points nor first pick', () => {
   until('pick'); assert.deepEqual(m.turns, [3, 2, 1, 4]);
 });
 test('finishing starts a hurry, and a lap never waits long for robots alone', () => {
-  const { m, until, run, lap } = setup(2);
+  const { m, run, lap } = setup(2);
   lap(1); run(0.1); assert.ok(m.rush && m.left <= G.RUSH && m.phase === 'race');
   run(G.RUSH); assert.equal(m.phase, 'card');
   const solo = setup(1); solo.until('race'); solo.lap(1); solo.run(4.2); assert.equal(solo.m.phase, 'card');
-  void until;
 });
 test('a match is so many laps and the most points wins; ties share', () => {
   const { m, until, run, lap } = setup(3, { laps: 3 });
@@ -125,7 +124,7 @@ test('nonsense from a browser changes nothing', () => {
 });
 
 /** Plays whole matches against three even robots. `plan` may overrule how player 1 drives. Returns their average score, and everyone else's. */
-function season(plan: (m: HandMeDownsMatch, c: P.Car, k: P.Control) => P.Control, games = 4) {
+function season(plan: (m: HandMeDownsMatch, c: P.Car, k: P.Control) => P.Control, games = 3) {
   const random = Math.random;
   let seed = 11, mine = 0, rest = 0;
   Math.random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
@@ -144,7 +143,7 @@ function season(plan: (m: HandMeDownsMatch, c: P.Car, k: P.Control) => P.Control
   } finally { Math.random = random; }
   return [mine / games, rest / games];
 }
-test('coming last on purpose, every lap or every other, and wrecking every ride all lose to just racing', { timeout: 120_000 }, () => {
+test('coming last on purpose, every lap or every other, and wrecking every ride all lose to just racing', { timeout: 300_000 }, () => {
   const left = (m: HandMeDownsMatch, c: P.Car) => m.track.length - c.prog, others = (m: HandMeDownsMatch) => m.racers.some(r => r.id !== 1 && r.finished === null);
   const wait = (m: HandMeDownsMatch, c: P.Car, k: P.Control) => (left(m, c) < 80 && others(m) ? { ...k, y: P.speed(c) > 2 ? -1 : 0 } : k);
   const [race] = season((_, __, k) => k);

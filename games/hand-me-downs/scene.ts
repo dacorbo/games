@@ -51,7 +51,7 @@ export function grow(t: T.Track): Land {
     suburb: [['house'], 6.5, 15, ['tree', 'tree', 'tree', 'box']],
     harbor: [['stack', 'stack', 'shed', 'stack', 'crane'], 5.5, 17, ['drum', 'lamp', 'drum']],
     pass: [['pine', 'pine', 'cabin', 'pine', 'pine'], 4.5, 13, ['pine', 'pine', 'rock', 'stump']],
-    fair: [['tent', 'booth', 'tent', 'wheel', 'booth'], 5.5, 17, ['bulbs', 'tree', 'bulbs']],
+    fair: [['tent', 'booth', 'tent', 'tent', 'booth', 'wheel', 'tent', 'booth'], 5.5, 17, ['bulbs', 'tree', 'bulbs']],
   };
   const [big, r, gap, small] = kinds[theme];
   for (let s = 8, n = 1; s < t.length - 6; s += gap, n++) for (const side of [-1, 1]) if (hash(n * 2 + side) < 0.86) add(s, side, 2.5 + hash(n + side * 7) * 2, big[Math.floor(hash(n * 3 + side) * big.length)], r, n * 2 + (side > 0 ? 1 : 0));
@@ -74,7 +74,10 @@ function mist(c: string, to: string, d: number) {
   return v;
 }
 export type Item = { d: number; at?: readonly [x: number, y: number, ...rest: number[]]; draw: () => void };
-const FAR = 230;
+const FAR = 200;
+const tones = new Map<string, string>();
+/** `shade`, remembered: the same few colors come up thousands of times a second. */
+export function tone(c: string, f: number) { const k = c + f; let v = tones.get(k); if (!v) { if (tones.size > 4000) tones.clear(); tones.set(k, v = shade(c, f)); } return v; }
 export type Shot = { e: Eye; land: Land; now: number; time: number; still: boolean };
 
 export function paintSky(shot: Shot) {
@@ -98,8 +101,8 @@ export function paintWorld(shot: Shot, more: Item[]) {
   const { e, land } = shot, { g } = e, { t, Z } = land, L = LOOKS[t.def.theme], haze = L.sky[1], items: Item[] = [], tall: Item[] = [...more]; // what lies on the ground, then what stands on it
   const depth = (x: number, y: number) => (x - e.x) * e.sin + (y - e.y) * e.cos, across = (x: number, y: number) => (x - e.x) * e.cos - (y - e.y) * e.sin, wide = (e.w / 2 + Math.abs(e.ox - e.w / 2)) / e.F;
   // The land itself, in strips across the view. Anything on the ground is drawn after the strip its near edge is on.
-  for (let d = 1.4; d < FAR * 1.5; d *= 1.11) {
-    const n = d, f = d * 1.11 + 0.3, cols = 12;
+  for (let d = 1.4; d < FAR * 1.5; d *= 1.15) {
+    const n = d, f = d * 1.15 + 0.3, cols = 10;
     items.push({ d: f, draw: () => {
       g.beginPath();
       for (const [dd, dir] of [[n, 1], [f, -1]] as const) for (let i = 0; i <= cols; i++) {
@@ -112,7 +115,7 @@ export function paintWorld(shot: Shot, more: Item[]) {
   }
   const seen = (x: number, y: number, pad: number) => { const d = depth(x, y); return d > -pad && d < FAR && Math.abs(across(x, y)) < Math.max(0, d) * wide + pad ? d : null; };
   for (let i = 0; i < t.n;) {
-    const d0 = depth(t.X[i], t.Y[i]), n = Math.min(t.n - i, d0 > 110 ? 4 : d0 > 45 ? 2 : 1);
+    const d0 = depth(t.X[i], t.Y[i]), n = Math.min(t.n - i, d0 > 90 ? 5 : d0 > 45 ? 3 : d0 > 22 ? 2 : 1);
     if (seen(t.X[i], t.Y[i], 16) !== null) roadPiece(i, n);
     i += n;
   }
@@ -159,7 +162,7 @@ export function paintWorld(shot: Shot, more: Item[]) {
       const m = e.at(t.X[0], t.Y[0], z + 5.2); words(g, 'HAND-ME-DOWNS', m.x, m.y, m.k * 1.0, '#fff6e6', INK);
     } });
   }
-  for (const p of land.props) { const d = seen(p.x, p.y, 9); if (d !== null && d > 2.5) tall.push({ d, at: [p.x, p.y], draw: () => prop(shot, p) }); }
+  for (const p of land.props) { const d = seen(p.x, p.y, 9); if (d !== null && d > 2.5 && (d < 110 || !/^(box|drum|bulbs|stump|rock)$/.test(p.kind))) tall.push({ d, at: [p.x, p.y], draw: () => prop(shot, p) }); }
   for (const p of t.placed) { const d = seen(p.wx, p.wy, 30); if (d !== null) feature(shot, p, items, tall); }
   for (const list of [items, tall]) list.sort((a, b) => b.d - a.d);
   for (const i of items) i.draw();
@@ -197,7 +200,7 @@ export function box(e: Eye, x: number, y: number, z: number, yaw: number, [a, b,
   }
   for (const [ids, f] of FACES) {
     const [p, q, r] = [v[ids[0]], v[ids[1]], v[ids[2]]], ux = q[0] - p[0], uy = q[1] - p[1], uz = q[2] - p[2], wx = r[0] - p[0], wy = r[1] - p[1], wz = r[2] - p[2];
-    if ((uy * wz - uz * wy) * (e.x - p[0]) + (uz * wx - ux * wz) * (e.y - p[1]) + (ux * wy - uy * wx) * (e.z - p[2]) > 0) fill(e, ids.map(i => v[i]), shade(color, f), edge);
+    if ((uy * wz - uz * wy) * (e.x - p[0]) + (uz * wx - ux * wz) * (e.y - p[1]) + (ux * wy - uy * wx) * (e.z - p[2]) > 0) fill(e, ids.map(i => v[i]), tone(color, f), edge);
   }
 }
 const ball = (e: Eye, x: number, y: number, z: number, r: number, c: string, edge = 0.03, flat = 1) => {
@@ -207,7 +210,7 @@ const ball = (e: Eye, x: number, y: number, z: number, r: number, c: string, edg
   if (edge) { e.g.strokeStyle = INK; e.g.lineWidth = Math.max(0.8, p.k * edge); e.g.stroke(); }
 };
 function prop(shot: Shot, p: Prop) {
-  const { e, land } = shot, { g } = e, L = LOOKS[land.t.def.theme], haze = L.sky[1], s = e.at(p.x, p.y, p.z), n = p.n, v = hash(n), c = (x: string) => mist(x, haze, s.d), edge = s.d > 90 ? 0 : 0.035;
+  const { e, land } = shot, { g } = e, L = LOOKS[land.t.def.theme], haze = L.sky[1], s = e.at(p.x, p.y, p.z), n = p.n, v = hash(n), c = (x: string) => mist(x, haze, s.d), edge = s.d > 70 ? 0 : 0.035;
   const b = (...q: Box) => (color: string) => box(e, p.x, p.y, p.z, p.h, q, /^#/.test(c(color)) ? color : hex(c(color)), edge);
   const of = <A>(a: A[]) => a[Math.floor(hash(n * 3.7 + 1) * a.length)];
   if (p.kind === 'house') {
@@ -247,14 +250,14 @@ const hex = (rgb: string) => '#' + rgb.match(/\d+/g)!.slice(0, 3).map(v => (+v).
 /** A flat rectangle on the side of something. `b` is along it, and it faces left. */
 function panel(e: Eye, p: Prop, a: number, b: number, u: number, w: number, h: number, c: string) {
   const C = Math.cos(p.h), S = Math.sin(p.h);
-  if ((e.x - (p.x + a * C)) * -C + (e.y - (p.y - a * S)) * S <= 0 || e.at(p.x, p.y, 0).d > 110) return;
+  if ((e.x - (p.x + a * C)) * -C + (e.y - (p.y - a * S)) * S <= 0 || e.at(p.x, p.y, 0).d > 75) return;
   fill(e, [[b - w / 2, u], [b + w / 2, u], [b + w / 2, u + h], [b - w / 2, u + h]].map(([q, z]): V3 => [p.x + a * C + q * S, p.y - a * S + q * C, p.z + z]), c, 0.03);
 }
 function gable(e: Eye, p: Prop, a: number, u: number, c: string) {
   const C = Math.cos(p.h), S = Math.sin(p.h);
   for (const f of [-4.52, 4.52]) {
     const x = p.x + f * S, y = p.y + f * C, k = Math.sign(f);
-    if (((e.x - x) * S + (e.y - y) * C) * k <= 0 || e.at(p.x, p.y, 0).d > 110) continue;
+    if (((e.x - x) * S + (e.y - y) * C) * k <= 0 || e.at(p.x, p.y, 0).d > 75) continue;
     fill(e, [[-0.7, 0], [0.7, 0], [0.7, 1.3], [-0.7, 1.3]].map(([q, z]): V3 => [x + (a + q) * C, y - (a + q) * S, p.z + u + z]), c, 0.03);
   }
 }

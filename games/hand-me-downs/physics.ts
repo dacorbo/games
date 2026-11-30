@@ -162,7 +162,7 @@ function fence(t: T.Track, c: Car, at: T.Spot, hits: Hit[]) {
   // The nose comes round along the fence, so a scrape isn't the end of the lap.
   const rel = T.turn(c.h - at.h);
   if (Math.abs(rel) < 1.3 && c.life === 'run') c.h = at.h + rel * 0.94;
-  if (vn < -5 && c.safe <= 0 && c.life === 'run') { hits.push(hit(c, 'wall', -vn)); if (c.drift && vn < -9) c.drift = c.charge = 0; knock(c, r, (-vn - 3) * 0.9, hits); }
+  if (vn < -6 && c.safe <= 0 && c.life === 'run') { hits.push(hit(c, 'wall', -vn)); if (c.drift && vn < -9) c.drift = c.charge = 0; knock(c, r, (-vn - 4) * 0.85, hits); }
 }
 function meet(a: Car, b: Car, hits: Hit[]) {
   if (a.ghost || b.ghost || a.life === 'in' || b.life === 'in' || Math.abs(a.z - b.z) > 1.4) return;

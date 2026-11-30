@@ -7,12 +7,12 @@ import { INK, words } from './scene.ts';
 import type { Ran } from './predict.ts';
 import { COLORS } from '../../shared/protocol.ts';
 
-export type Hud = { m: G.View; t: T.Track; cars: { c: Ran; x: number; y: number }[]; focus: Ran | null; mine: boolean; myId: number; settings: G.Settings; headline: { text: string; c: string; at: number } | null; dpr: number; now: number; racing: number; still: boolean };
+export type Hud = { m: G.View; t: T.Track; cars: { c: Ran; x: number; y: number }[]; focus: Ran | null; mine: boolean; myId: number; settings: G.Settings; headline: { text: string; c: string; at: number } | null; dpr: number; now: number; still: boolean; touch: boolean };
 const nth = (n: number) => ['', '1st', '2nd', '3rd'][n] ?? `${n}th`;
 export const condColor = (c: number) => (c > 60 ? '#8ed04b' : c > 30 ? '#f08a24' : '#e2402b');
 
 export function paintHud(g: CanvasRenderingContext2D, w: number, h: number, s: Hud) {
-  const { m, focus } = s, tall = w < h * 0.9, u = Math.max(0.42 * s.dpr, Math.min(w / (tall ? 700 : 1200), h / 675)), W = w / u, H = h / u, small = W < 900 || h / s.dpr < 420;
+  const { m, focus } = s, tall = w < h * 0.9, u = Math.max(0.42 * s.dpr, Math.min(w / (tall ? 700 : 1200), h / 675)), W = w / u, H = h / u, small = s.touch || W < 900 || h / s.dpr < 420;
   g.save(); g.scale(u, u);
   const T1 = (t: string, x: number, y: number, px: number, c: string, align: CanvasTextAlign = 'left', font = 'Bricolage Grotesque') => words(g, t, x, y, px, c, null, align, font);
   const panel = (x: number, y: number, pw: number, ph: number) => { g.beginPath(); g.roundRect(x, y, pw, ph, 16); g.fillStyle = '#33202ae0'; g.fill(); g.strokeStyle = '#fff3dc'; g.lineWidth = 4; g.stroke(); };
@@ -52,7 +52,7 @@ export function paintHud(g: CanvasRenderingContext2D, w: number, h: number, s: H
   if (m.phase === 'race' && place && focus) { const n = nth(place), y = H - (tall ? 150 : 66); g.font = '400 112px "Bagel Fat One"'; const nw = g.measureText(n.slice(0, -2)).width; words(g, n.slice(0, -2), 34, y, 112, '#ffd34d', INK, 'left'); words(g, n.slice(-2), 40 + nw, y - 24, 42, '#ffd34d', INK, 'left'); }
   // Who would pick when.
   if (m.phase === 'race' && m.lap < m.laps && m.turns.length > 1) {
-    const n = m.turns.length, gap = small ? 34 : n > 6 ? 56 : 76, pw = Math.max(250, n * gap + 24), px = W - pw - 20, py = small ? 40 + rows.length * rh + 12 : H - 112;
+    const n = m.turns.length, gap = small ? 34 : n > 6 ? 56 : 76, pw = Math.max(250, n * gap + 24), px = W - pw - 20, py = small ? 46 + rows.length * rh : H - 112;
     panel(px, py, pw, small ? 66 : 92);
     T1('NEXT LAP’S PICK ORDER', px + 18, py + 22, 15, '#ffd34d');
     m.turns.forEach((id, i) => { const x = px + 30 + i * gap, y = py + (small ? 46 : 58); dot(x, y, small ? 11 : 14, color(id), id === s.myId ? '#fff' : INK); if (!small) T1(n > 6 ? String(i + 1) : nth(i + 1), x + 20, y, 17, id === s.myId ? '#ffd34d' : '#fff'); });
@@ -64,7 +64,7 @@ export function paintHud(g: CanvasRenderingContext2D, w: number, h: number, s: H
     g.beginPath(); g.roundRect(cx + 4, y - 7, Math.max(8, 152 * (n === 3 ? 1 : (focus.charge - lo) / (hi - lo))), 14, 7); g.fillStyle = c; g.fill();
   } else if (s.mine && focus && focus.draft > 0.4 && m.phase === 'race') words(g, 'DRAFTING', W / 2, H - 34, 24, '#c4ecfb', INK);
   // Headlines.
-  const top = tall ? 300 : 48;
+  const top = tall ? 400 : 48;
   if (m.phase === 'grid' && m.left <= 3) { /* the countdown has the screen */ }
   else if (m.phase === 'grid') { words(g, s.t.def.name, W / 2, top + 14, Math.min(54, W / 14), '#ffd34d', INK); if (focus) words(g, s.t.def.tip, W / 2, top + 60, Math.min(22, W / 32), '#fff', INK, 'center', 'Bricolage Grotesque'); words(g, s.mine && focus ? `You’re in ${RIDES[focus.ride].name}. ${RIDES[focus.ride].quirk}` : '', W / 2, top + 92, Math.min(20, W / 34), '#ffd34d', INK, 'center', 'Bricolage Grotesque'); }
   else {

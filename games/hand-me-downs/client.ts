@@ -36,7 +36,7 @@ function open(ctx: GameContext): GameScreen {
   const read = controls(signal), readPad = padReader(), stick = touchStick(zSteer, signal), tDrift = touchButton(zDrift, signal), tBrake = touchButton(zBrake, signal), tHonk = touchButton(zHonk, signal);
   const ahead = new Predictor(myId);
   let snap: G.View | null = null, land: Land | null = null, trackAt = -1, arrived = 0, owed = 0, beeped = 9, cardKey = '', wasA = false, wasStep = 0, honk = false;
-  let cam = { x: 0, y: 0, z: 0, yaw: 0, set: false }, shake = 0, watching = 0, doneAt = 0, hum = 0, headline = { text: '', c: '', at: -9 }, flashed = new Map<number, number>(), raced = 0, saidWrong = -9;
+  let cam = { x: 0, y: 0, z: 0, yaw: 0, set: false }, shake = 0, watching = 0, doneAt = 0, hum = 0, headline = { text: '', c: '', at: -9 }, flashed = new Map<number, number>(), saidWrong = -9;
   let puffs: { x: number; y: number; z: number; vx: number; vy: number; vz: number; at: number; life: number; r: number; grow: number; c: string; line?: boolean }[] = [];
   let shouts: { text: string; x: number; y: number; z: number; at: number; c: string }[] = [];
   const honks = new Map<number, number>();
@@ -54,7 +54,7 @@ function open(ctx: GameContext): GameScreen {
     if (was?.phase !== m.phase || was.lap !== m.lap) {
       beeped = 9; puffs = []; shouts = []; flashed.clear(); doneAt = 0; watching = 0;
       if (m.phase === 'grid') { cam.set = false; ahead.off.clear(); }
-      if (m.phase === 'race' && was) { A.effect(S.go, m.clock); shout(m.lap === m.laps ? 'LAST LAP!' : 'LAST PLACE PICKS FIRST!'); raced = arrived; }
+      if (m.phase === 'race' && was) { A.effect(S.go, m.clock); shout(m.lap === m.laps ? 'LAST LAP!' : 'LAST PLACE PICKS FIRST!'); }
     }
     ahead.snap(land!.t, m.cars, m.t, own.ack, m.phase === 'race');
     if (m.phase === 'grid' && Math.ceil(m.left) < beeped && m.left <= 3) { beeped = Math.ceil(m.left); A.effect(S.tick, m.clock); }
@@ -174,7 +174,7 @@ function open(ctx: GameContext): GameScreen {
     const over = m.phase === 'over', list = over ? m.racers : [...m.racers].sort((a, b) => (a.place || 99) - (b.place || 99)), n = list.length;
     card.replaceChildren(el('h2', '', over ? 'Final standings' : m.lap === m.laps - 1 ? 'One lap to go' : `Lap ${m.lap}`), el('table', '', ...list.map(r => {
       const dot = el('i', ''), slot = m.garage[r.slot], row = el('tr', r.id === myId ? 'me' : ''); dot.style.background = COLORS[r.color];
-      row.append(el('td', 'place', r.place ? nth(r.place) : ''), el('th', '', dot, r.name + (r.id === myId ? ' (you)' : '')), el('td', '', r.time ? `${r.time.toFixed(1)}s` : r.place ? 'not in' : ''),
+      row.append(el('td', 'place', over ? nth(list.findIndex(q => q.score === r.score) + 1) : r.place ? nth(r.place) : ''), el('th', '', dot, r.name + (r.id === myId ? ' (you)' : '')), el('td', '', r.time ? `${r.time.toFixed(1)}s` : r.place ? 'not in' : ''),
         el('td', 'ride', slot ? RIDES[slot.ride].name.replace('The ', '') : ''), el('td', slot && slot.cond < r.from - 25 ? 'cond bad' : 'cond', slot && r.place ? `${Math.round(r.from)}% → ${slot.cond}%` : ''), el('td', 'gain', r.place ? `+${r.gain}` : ''), el('td', 'score', String(r.score)));
       return row;
     })), el('p', '', over || n < 2 ? '' : m.turns[0] === myId ? 'You pick first from the garage.' : m.turns.at(-1) === myId ? 'You get whatever is left.' : `${racer(m.turns[0])?.name ?? 'Nobody'} picks first. You pick ${nth(m.turns.indexOf(myId) + 1)}.`.replace(/ You pick 0th\.$| You pick \.$/, '')));
@@ -282,7 +282,7 @@ function open(ctx: GameContext): GameScreen {
     if (snap.phase !== 'pick' && snap.phase !== 'card' && snap.phase !== 'over') {
       const me = focus && focus.c.id === myId ? focus.c : null;
       if (me && me.life === 'run' && snap.phase === 'race' && P.speed(me) > 3) { const at = T.locate(t, me.x, me.y, me.s); if (Math.cos(at.h - Math.atan2(me.vx, me.vy)) < -0.4) { if (saidWrong < 0) saidWrong = now; if (now - saidWrong > 0.7) shout('WRONG WAY!', '#ff8a70'); } else saidWrong = -9; }
-      const hud: Hud = { m: snap, t, cars: shown, focus: focus?.c ?? null, mine: focus?.c.id === myId, myId, settings, headline: now - headline.at < 2.4 ? headline : null, dpr, now, racing: now - raced, still };
+      const hud: Hud = { m: snap, t, cars: shown, focus: focus?.c ?? null, mine: focus?.c.id === myId, myId, settings, headline: now - headline.at < 2.4 ? headline : null, dpr, now, still, touch: usingTouch() && !usingPad() };
       paintHud(g, w, h, hud);
     }
     if (snap.phase === 'pick') drawGarage(now);
