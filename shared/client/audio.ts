@@ -2,13 +2,19 @@
 import * as M from '../music.ts';
 
 const AHEAD = 0.3, HIDDEN_AHEAD = 2.5; // hidden tabs wake about once a second, so they queue further ahead
-let ctx: AudioContext | null = null, master: GainNode, music: GainNode, fx: GainNode, room: DelayNode;
+let ctx: AudioContext | null = null, music: GainNode, fx: GainNode, room: DelayNode;
 let noise: AudioBuffer, crunch: AudioBuffer, waves: Record<string, PeriodicWave>;
 let cues: M.Cue[] = [];
 const buses = new Map<string, { cue: M.Cue; gain: GainNode; next: number; until: number }>();
 const key = (c: M.Cue) => `${c.mode},${c.seed},${c.start}`;
-let muted = false;
-try { muted = localStorage.getItem('muted') === '1'; } catch { /* private mode */ }
+export type Channel = 'music' | 'effects';
+const muted: Record<Channel, boolean> = { music: false, effects: false };
+try {
+  // A single 'muted' setting used to cover both.
+  for (const ch of ['music', 'effects'] as const) muted[ch] = (localStorage.getItem('muted:' + ch) ?? localStorage.getItem('muted')) === '1';
+} catch { /* private mode */ }
+// Separate from the music and fx gains, because ducking moves the music gain.
+let gates: Record<Channel, GainNode>;
 
 // ---- clock: server seconds = local seconds + offset ----
 const local = () => performance.now() / 1000;
@@ -49,9 +55,11 @@ document.addEventListener('visibilitychange', () => pump());
 function build(c: AudioContext) {
   const squash = c.createDynamicsCompressor();
   squash.threshold.value = -14; squash.ratio.value = 8; squash.attack.value = 0.003; squash.release.value = 0.12;
-  master = c.createGain(); master.gain.value = muted ? 0 : 0.8; master.connect(squash).connect(c.destination);
-  music = c.createGain(); music.gain.value = 0.5; music.connect(master);
-  fx = c.createGain(); fx.gain.value = 0.8; fx.connect(master);
+  const master = c.createGain(); master.gain.value = 0.8; master.connect(squash).connect(c.destination);
+  const gate = (ch: Channel) => { const g = c.createGain(); g.gain.value = muted[ch] ? 0 : 1; g.connect(master); return g; };
+  gates = { music: gate('music'), effects: gate('effects') };
+  music = c.createGain(); music.gain.value = 0.5; music.connect(gates.music);
+  fx = c.createGain(); fx.gain.value = 0.8; fx.connect(gates.effects);
   // One short echo gives the thin chip voices some space.
   room = c.createDelay(1); room.delayTime.value = 0.19;
   const back = c.createGain(), wet = c.createGain(); back.gain.value = 0.3; wet.gain.value = 0.22;
@@ -70,11 +78,11 @@ function build(c: AudioContext) {
   waves = { p12: pulse(0.125), p25: pulse(0.25), p50: pulse(0.5) };
 }
 
-export const isMuted = () => muted;
-export function toggleMute() {
-  muted = !muted;
-  try { localStorage.setItem('muted', muted ? '1' : '0'); } catch { /* private mode */ }
-  if (ctx) master.gain.setTargetAtTime(muted ? 0 : 0.8, ctx.currentTime, 0.02);
+export const isMuted = (ch: Channel) => muted[ch];
+export function toggleMute(ch: Channel) {
+  muted[ch] = !muted[ch];
+  try { localStorage.setItem('muted:' + ch, muted[ch] ? '1' : '0'); } catch { /* private mode */ }
+  if (ctx) gates[ch].gain.setTargetAtTime(muted[ch] ? 0 : 1, ctx.currentTime, 0.02);
 }
 
 // ---- voices ----

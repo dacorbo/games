@@ -292,13 +292,17 @@ const invite = async (b: HTMLElement) => {
   b.dataset.copied = '1'; b.replaceChildren('Copied');
   setTimeout(() => { b.replaceChildren(...old); delete b.dataset.copied; }, 1200);
 };
-function mute() { A.toggleMute(); showMute(); }
-function showMute() { $('mute').textContent = A.isMuted() ? 'Sound off' : 'Sound on'; $('mute').setAttribute('aria-pressed', String(A.isMuted())); }
-showMute();
-// Focus is dropped so Space goes to the game, not the button.
-$('mute').onclick = () => { $('mute').blur(); mute(); };
+const MUTES: { ch: A.Channel; name: string; code: string }[] = [{ ch: 'music', name: 'Music', code: 'KeyM' }, { ch: 'effects', name: 'Effects', code: 'KeyN' }];
+function showMute({ ch, name }: typeof MUTES[number]) { $(ch).textContent = `${name} ${A.isMuted(ch) ? 'off' : 'on'}`; $(ch).setAttribute('aria-pressed', String(A.isMuted(ch))); }
+function mute(m: typeof MUTES[number]) { A.toggleMute(m.ch); showMute(m); }
+for (const m of MUTES) {
+  showMute(m);
+  // Focus is dropped so Space goes to the game, not the button.
+  $(m.ch).onclick = () => { $(m.ch).blur(); mute(m); };
+}
 addEventListener('keydown', e => {
-  if (e.code === 'KeyM' && joined && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLSelectElement)) mute();
+  const m = MUTES.find(x => x.code === e.code);
+  if (m && joined && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLSelectElement)) mute(m);
 });
 addEventListener('gamepadconnected', e => {
   if (e.gamepad.mapping !== 'standard') text($('notice'), 'This browser can’t read your controller. Try another browser.');
