@@ -177,7 +177,7 @@ export class PaintballMatch implements GameMatch<K.View, K.Own, Input> {
     this.outs = past(this.outs); this.used = past(this.used);
     const s = pickSpawn(this.world, p.team, { enemies: on.filter(q => !mate(q) && !this.safe(q)).map(q => q.body), friends: on.filter(q => mate(q) || this.safe(q)).map(q => q.body), outs: this.outs, used: this.used }, this.rnd);
     this.used.push({ x: s.x, y: s.y, z: s.z, ago: 0, tick: this.ticks });
-    p.alive = true; p.life++; p.back = 0; p.shield = G.ticks(G.SHIELD);
+    p.alive = true; p.life++; p.back = 0; p.shield = G.ticks(this.teams ? G.SHIELD : G.SOLO_SHIELD);
     p.body = P.newBody(s.x, s.y, s.z, p.team); p.body.ground = true;
     p.marker = P.newMarker(p.marker.gun); p.trail = []; p.fresh = true;
     p.yaw = s.yaw; p.pitch = 0;
@@ -210,7 +210,7 @@ export class PaintballMatch implements GameMatch<K.View, K.Own, Input> {
       if (!loading && p.marker.reload > 0) this.say({ e: 'reload', by: p.id });
     }
   }
-  /** Whether they may choose a gun: in the countdown, while out, and until they first leave their base. */
+  /** Whether they may choose a gun: in the countdown, while out, and until they first leave their base or, without teams, their shield is gone. */
   private choosing(p: Player) { return this.phase.is('ready') || this.phase.is('play') && (p.alive ? p.fresh : !p.kept); }
   /** Whether nothing can hurt them where they are. Where others see them counts as well as where they have got to. */
   private safe(p: Player) { const { x, y, z } = p.body, t = p.trail[0]; return !!baseAt(this.world, x, y, z) || !!t && !!baseAt(this.world, t.x, t.y, t.z); }
@@ -248,7 +248,7 @@ export class PaintballMatch implements GameMatch<K.View, K.Own, Input> {
     for (const p of this.players) {
       if (p.back && !--p.back && !p.away) this.spawn(p);
       if (!p.alive) continue;
-      if (p.fresh && !baseAt(this.world, p.body.x, p.body.y, p.body.z)) p.fresh = false;
+      if (p.fresh && !baseAt(this.world, p.body.x, p.body.y, p.body.z) && (this.teams || !p.shield)) p.fresh = false;
       p.trail.push({ x: p.body.x, y: p.body.y, z: p.body.z, crouch: p.body.crouch });
       if (p.trail.length > REWIND + 1) p.trail.shift();
     }

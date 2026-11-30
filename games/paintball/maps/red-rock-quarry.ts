@@ -15,6 +15,7 @@ export function redRockQuarry(): World {
   yard(k);
   // Red's side is the north, blue's the south.
   k.base(0, -1, -24.6, 's'); k.base(1, 1, 24.6, 'n');
+  k.scatter([[-9, -10, 'w'], [30, 25, 'n'], [-30, 25, 'e'], [28, -23, 's'], [1, 18, 'n'], [-30, -25, 'e'], [24, 1, 'w'], [-15, 20, 'n'], [15, 22, 'n'], [-23, -1, 'e'], [9, -10, 'w'], [14, -24, 's'], [-9, -25, 's'], [25, 14, 'w'], [-26, 13, 'e'], [30, -11, 's']]);
   return k.done();
 }
 

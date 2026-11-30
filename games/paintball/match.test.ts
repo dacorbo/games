@@ -360,6 +360,15 @@ test('leaving and coming back mid-life changes nothing, so a refresh is no use',
   leave(2); leave(2); join(2); join(2); assert.equal(p.life, 1);
 });
 
+test('the shield lasts five seconds without teams, and two with them', () => {
+  for (const [mode, seconds] of [[G.FREE_FOR_ALL, 5], [G.KING_HILL, 5], [G.TEAM_BATTLE, 2]]) {
+    const { m, go } = setup(2, { mode, robots: 0 }), p = m.players[0];
+    assert.ok(p.shield > 0);
+    go({}, G.ticks(seconds) - 2); assert.ok(p.shield > 0, `${mode}`);
+    go({}, 3); assert.equal(p.shield, 0);
+  }
+});
+
 test('holding fire through a respawn spends the shield on the first ball', () => {
   const { m, go, splat } = setup(2);
   splat(1, 2);

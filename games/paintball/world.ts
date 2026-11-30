@@ -31,9 +31,11 @@ export type Lamp = { x: number; y: number; z: number; i: number; night?: boolean
 export type Flag = { x: number; y: number; z: number; c: string; hill?: boolean };
 /** A rectangle on the floor at y: feet within it and from 0.5 below to `h` above count. */
 export type Zone = { x: number; y: number; z: number; w: number; d: number; h: number };
+/** Somewhere to come in, and the way to look. */
+export type Place = { x: number; y: number; z: number; yaw: number };
 /** Side 0 is red's, 1 is blue's. */
-export type Spawn = { x: number; y: number; z: number; yaw: number; side: 0 | 1 };
-/** A side's spawn building, as the middle of its walls. Only they may go in, and no paint gets in or out. Without teams it is open to all. */
+export type Spawn = Place & { side: 0 | 1 };
+/** A side's spawn building, as the middle of its walls. Only they may go in, and no paint gets in or out. Without teams it is open to all, and nobody starts there. */
 export type Base = { side: 0 | 1; x0: number; z0: number; x1: number; z1: number; y0: number; y1: number };
 export type Palette = { sky: string; fog: string; ground: string; sun: string; hemiSky: string; hemiGround: string };
 /** Beyond the fence, for looks: trees of scale k, and clouds. */
@@ -41,7 +43,7 @@ export type Backdrop = { trees: { x: number; z: number; k: number }[]; clouds: {
 export type WorldData = {
   name: string; w: number; d: number;
   terrain: Terrain; boxes: Box[]; ladders: Ladder[]; water: Water[]; lamps: Lamp[]; flags: Flag[];
-  zone: Zone; spawns: Spawn[]; bases: Base[]; palette: Palette; backdrop: Backdrop;
+  zone: Zone; spawns: Spawn[]; /** Where everyone comes in without teams: all over the map, outdoors. */ scattered: Place[]; bases: Base[]; palette: Palette; backdrop: Backdrop;
 };
 /** Boxes by the one metre column they touch: ids[start[c]] to ids[start[c + 1] - 1]. `b` holds x0 y0 z0 x1 y1 z1 for each, and decoration isn't in it. */
 type Grid = { start: Int32Array; ids: Int32Array; b: Float64Array; see: Uint8Array };

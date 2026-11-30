@@ -44,6 +44,8 @@ export const TEAM_NAMES = ['Red', 'Blue'];
 /** Player ticks are TICK (1/60 s). Countdowns kept in ticks end at 0. */
 export const ticks = (seconds: number) => Math.round(seconds / TICK);
 export const COUNTDOWN = 3, SHIELD = 2, OVER = 6;
+/** Without teams they come in out in the open, so the shield lasts longer. */
+export const SOLO_SHIELD = 5;
 
 // The player, in metres and seconds. `y` is always the feet.
 export const HALF = 0.3, TALL = 1.8, LOW = 1.2, EYE = 1.65, EYE_LOW = 1.05;

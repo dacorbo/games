@@ -17,6 +17,7 @@ export function oldTown(): World {
   yards(k);
   // Red's side is the west and blue's the east, and each is the other turned half round.
   k.base(0, -23, -24.6, 's'); k.base(1, 23, 24.6, 'n');
+  k.scatter([[-29, -10, 'e'], [27, 19, 'n'], [15, -25, 's'], [-8, 20, 'n'], [-7, -18, 's'], [-29, 18, 'e'], [28, -6, 'w'], [8, 17, 'n'], [-15, 4, 'e'], [-18, -14, 'e'], [5, -16, 's'], [29, -20, 'w'], [25, 8, 'n'], [-19, 15, 'e'], [17, -14, 's'], [18, 15, 'w']]);
   return k.done();
 }
 

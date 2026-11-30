@@ -211,7 +211,7 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
   function arrive(v: K.View, first: boolean) {
     const p = me0(v)?.p, m = ahead.me!;
     // Our own controls have already turned the server's idea of us, so the spawn itself says which way to face.
-    if (cameAt) { let d = Infinity; for (const q of world!.spawns) { const l = Math.hypot(q.x - cameAt[0], q.y - cameAt[1], q.z - cameAt[2]); if (l < d) { d = l; input.yaw = q.yaw; } } input.pitch = 0; cameAt = null; }
+    if (cameAt) { let d = Infinity; for (const q of [...world!.spawns, ...world!.scattered]) { const l = Math.hypot(q.x - cameAt[0], q.y - cameAt[1], q.z - cameAt[2]); if (l < d) { d = l; input.yaw = q.yaw; } } input.pitch = 0; cameAt = null; }
     else if (p) { input.yaw = p[3]; input.pitch = p[4]; }
     if (first) input.own(m.gun);
     placed = true;
