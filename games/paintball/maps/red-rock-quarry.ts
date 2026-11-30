@@ -5,7 +5,7 @@ const K1 = '#d98c5a', K2 = '#c97a4b', K3 = '#e6a36e', SEAM = '#b5693f', MUD = '#
 
 export function redRockQuarry(): World {
   const k = new Kit({
-    name: 'Red Rock Quarry', w: 68, d: 58, seams: { x: [[-17, 5], [12, 5]], z: [[-18, 5], [17, 5]] }, soil: K2, lining: C.dark, ground: ['#dcb878', '#e4c286'],
+    name: 'Red Rock Quarry', w: 68, d: 58, seams: { x: [[-32, 3], [-17, 13], [12, 13], [32, 3]], z: [[-27, 3], [-18, 13], [17, 13], [27, 3]] }, soil: K2, lining: C.dark, ground: ['#dcb878', '#e4c286'],
     paint: (x, z) => Math.abs(z + 0.5) < 3 && Math.abs(x) > 12 ? '#cfa766' : Math.abs(x + 0.5) < 2 && Math.abs(z) > 8 && Math.abs(z) < 18 ? '#d3ae6d' : 0,
     palette: { ...SUNNY, ground: '#dcb878', hemiGround: '#a8834f' },
   });
@@ -15,7 +15,7 @@ export function redRockQuarry(): World {
   yard(k);
   // Red's side is the north, blue's the south.
   k.base(0, -1, -24.6, 's'); k.base(1, 1, 24.6, 'n');
-  k.scatter([[-9, -10, 'w'], [30, 25, 'n'], [-30, 25, 'e'], [28, -23, 's'], [1, 18, 'n'], [-30, -25, 'e'], [24, 1, 'w'], [-15, 20, 'n'], [15, 22, 'n'], [-23, -1, 'e'], [9, -10, 'w'], [14, -24, 's'], [-9, -25, 's'], [25, 14, 'w'], [-26, 13, 'e'], [30, -11, 's']]);
+  k.scatter([[-9, -10, 'w'], [30, 25, 'n'], [-30, 25, 'e'], [28, -23, 's'], [1, 18, 'n'], [-30, -25, 'e'], [24, 1, 'w'], [-15, 20, 'n'], [15, 22, 'n'], [-23, -1, 'e'], [9, -10, 'w'], [14, -24, 's'], [-32, 5.5, 's'], [25, 14, 'w'], [-26, 13, 'e'], [30, -11, 's']]);
   return k.done();
 }
 
@@ -116,10 +116,12 @@ function rocks(k: Kit) {
   k.bridge('x', 14.65, 5.6, -7.9, 6.7, 2);
   k.off(1.6, 1.1, 1.4, K2, 25.5, 5.6, -13.5); k.off(1.2, 0.7, 1, K1, 24.2, 5.6, -13.8); k.off(1.3, 1.2, 1.3, K2, 20.5, 5.6, -11);
   // Two more to hop between.
+  k.whole(20, 17.4, () => {
   k.box(4, 2.8, 4, K2, 14, 0, 15); k.stairs(9.25, 0, 15, 2, 6, 'e', K1, 2.8 / 6, 0.5);
   butte(k, 17.5, 15, 26.5, 19, 2.8, 'w'); k.bridge('x', 16.75, 2.8, 16, 1.5, 1.6); k.off(1.4, 1.1, 1.2, K1, 23.5, 2.8, 18.2);
+  });
   const tops: [number, number, number, number, number, Side, number][] = [[24, 7.5, 28, 12.5, 4, 'w', 10], [-30.5, 2, -23.5, 12, 4, 'e', 7], [-12, 18.5, -6, 23.5, 3.4, 'e', 21], [5.5, -24.5, 12.5, -19.5, 3.6, 'w', -22], [-31, -22.5, -25, -15.5, 4.5, 'e', -19], [-31, 18.5, -25, 23.5, 3, 'e', 21]];
-  for (const [x0, z0, x1, z1, h, s, z] of tops) { butte(k, x0, z0, x1, z1, h, s); k.ladder(s === 'e' ? x1 : x0, z, 0, h, s); }
+  for (const [x0, z0, x1, z1, h, s, z] of tops) k.whole((x0 + x1) / 2, (z0 + z1) / 2, () => { butte(k, x0, z0, x1, z1, h, s); k.ladder(s === 'e' ? x1 : x0, z, 0, h, s); });
   k.off(1.6, 1.1, 1.3, K2, -28, 4, 9); k.off(1.2, 0.8, 1.1, K1, -27, 4, 4.5); k.off(1.3, 1, 1.2, K1, -28.6, 4.5, -17.4); k.off(1.2, 1, 1.2, K1, -9.5, 3.4, 19.8);
 }
 
@@ -128,10 +130,10 @@ function table(k: Kit, x: number, z: number, y = 0) { k.off(1.5, 0.14, 0.9, C.wo
 function lockers(k: Kit, x: number, z: number, s: 1 | -1) { k.off(0.5, 1.9, 2, IRON, x, 0, z); for (const i of [-1, 0, 1]) { k.deco(0.06, 1.6, 0.54, i ? C.steel : C.blue, x + s * 0.24, 0.15, z + i * 0.64); k.deco(0.05, 0.12, 0.08, C.ink, x + s * 0.27, 0.9, z + i * 0.64 + 0.16); } }
 function yard(k: Kit) {
   // Workmen's huts.
-  k.house(-13.2, -17.5, 7, 7, { c: C.wood, rc: C.blue, e: [door()], w: [win()], inner: false }); table(k, -12.4, -19.4); lockers(k, -16, -19.6, 1); k.deco(2.2, 0.04, 1.6, C.red, -13.4, 0.04, -17); k.lamp(-13.2, 2.76, -17.5, 5);
-  k.house(15, 23.8, 7, 5.5, { c: C.wood, rc: C.blue, n: [door()], s: [win()], w: [door()], inner: false }); table(k, 16.6, 22.4); lockers(k, 17.7, 24.9, -1); k.deco(2.2, 0.04, 1.6, C.red, 14.8, 0.04, 23.8); k.lamp(15, 2.76, 23.8, 5);
+  k.whole(-13.2, -17.5, () => { k.house(-13.2, -17.5, 7, 7, { c: C.wood, rc: C.blue, e: [door()], w: [win()], inner: false }); table(k, -12.4, -19.4); lockers(k, -16, -19.6, 1); k.deco(2.2, 0.04, 1.6, C.red, -13.4, 0.04, -17); k.lamp(-13.2, 2.76, -17.5, 5); });
+  k.whole(15, 23.8, () => { k.house(15, 23.8, 7, 5.5, { c: C.wood, rc: C.blue, n: [door()], s: [win()], w: [door()], inner: false }); table(k, 16.6, 22.4); lockers(k, 17.7, 24.9, -1); k.deco(2.2, 0.04, 1.6, C.red, 14.8, 0.04, 23.8); k.lamp(15, 2.76, 23.8, 5); });
   k.house(-13.5, 13.9, 7, 7, { c: C.wood, r: 'flat', e: [door()], w: [win()], stair: 'w', inner: false }); table(k, -12, 15.8); k.lamp(-13, 2.5, 14, 5); k.rail('z', -15.22, 3, 13.9, 3); k.lantern(-10.2, 3.96, 17.2, 4); k.crate(-11.4, 15.8, 1.1, 3);
-  for (const [x, z, w, d] of [[-13.2, -17.5, 7, 7], [15, 23.8, 7, 5.5]]) { k.deco(w - 0.8, 0.05, d - 0.8, C.cream, x, 2.96, z); k.off(0.5, 3, 0.5, IRON, x + 2, 3.2, z - 0.6); k.deco(0.8, 0.2, 0.8, C.ink, x + 2, 6.1, z - 0.6); }
+  for (const [x, z, w, d] of [[-13.2, -17.5, 7, 7], [15, 23.8, 7, 5.5]]) k.whole(x, z, () => { k.deco(w - 0.8, 0.05, d - 0.8, C.cream, x, 2.96, z); k.off(0.5, 3, 0.5, IRON, x + 2, 3.2, z - 0.6); k.deco(0.8, 0.2, 0.8, C.ink, x + 2, 6.1, z - 0.6); });
   k.tower(29, -23, 4.5, C.blue, 'w');
   k.cart(-15.4, 0, 0); k.cart(22, 0, 0);
   // The crane.
@@ -143,6 +145,6 @@ function yard(k: Kit) {
   for (const [x, z] of [[-9.8, 12.4], [26.8, 21], [-24.6, -24]]) heap(k, x, z);
   for (const [x, z, o] of [[-19, -3.9, 's'], [20.5, 2.3, 'n'], [-27, -12.8, 'e'], [22, 13.6, 'n'], [-5.6, 16, 'e'], [5.6, -16.4, 'w'], [27, -20.6, 's'], [-20.4, 24.2, 'n'], [-21, 12.6, 'e'], [21.6, 25, 'n']] as [number, number, Side][]) k.post(x, z, o, 0);
   k.hang(7, 5.7, -24, 0.7);
-  const boulder = (x: number, z: number, n: number) => { k.off(2.4 * n, 1.5 * n, 2 * n, K1, x, 0, z); k.off(1.7 * n, 0.8 * n, 1.5 * n, K2, x - 0.1, 1.5 * n, z + 0.1); };
+  const boulder = (x: number, z: number, n: number) => k.whole(x, z, () => { k.off(2.4 * n, 1.5 * n, 2 * n, K1, x, 0, z); k.off(1.7 * n, 0.8 * n, 1.5 * n, K2, x - 0.1, 1.5 * n, z + 0.1); });
   boulder(30.8, 8.6, 1.1); boulder(-23.6, 15.4, 0.8); boulder(8.8, 11.6, 0.8);
 }

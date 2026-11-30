@@ -7,7 +7,7 @@ const X = 18, Z = 15, WALK = 4.3, ROOF = 3.5, T = 2.3;
 /** A castle to storm from either end. It is the same turned half round, but for its colours, so neither side is better off. */
 export function fortPaintball() {
   const k = new Kit({
-    name: 'Fort Paintball', w: 66, d: 58, seams: { x: [[-21, 4], [-15, 3], [15, 3], [21, 4]], z: [[-18, 3], [-8, 3], [8, 3], [18, 3]] },
+    name: 'Fort Paintball', w: 66, d: 58, seams: { x: [[-31, 2], [-21, 8], [-15, 7], [15, 7], [21, 8], [31, 2]], z: [[-27, 3], [-18, 6], [-8, 6], [8, 6], [18, 6], [27, 3]] },
     paint: (x, z) => { const a = Math.abs(x + 0.5), b = Math.abs(z + 0.5); return a > X - T && a < X + T && b > Z - T && b < Z + T ? CELLAR : a < X && b < Z ? ((x >> 1) + (z >> 1) & 1 ? '#d6c8a6' : '#cebf9b') : (a < 2.2 && b >= Z) || (b < 2 && a >= X) ? '#d9bf85' : 0; },
   });
   dungeon(k);
@@ -38,16 +38,19 @@ export function fortPaintball() {
     k.post(s * 23.5, s * 1.2, side('w'), 0); k.post(s * 3.2, s * 24.6, side('n'), 0); k.post(s * -22.9, s * 23.6, side('e'), 0); k.post(s * 12.6, s * 22.4, side('s'), 0); k.post(s * 24.5, s * -19, side('n'), 0); k.post(s * 10.6, s * -9.6, side('s'), 0); k.post(s * 29.6, s * 10.4, side('w'), 0);
     // The yard.
     const hut = { c: '#f2d9a8', rc: own, inner: false, [side('e')]: [door()], [side('n')]: [door(s * 1.4), win(s * -1.4)], [side('s')]: [win()], [side('w')]: [win(s * 0.8)] };
+    k.whole(s * 11.5, s * 10, () => {
     k.house(s * 11.5, s * 10, 6, 5, hut);
     const hatch: Rect = s > 0 ? [9, 9, 10, 11] : [-10, -11, -9, -9];
     k.boxes.splice(k.boxes.findIndex(b => b.deco && b.c === C.floor && b.x0 < hatch[0] && b.x1 > hatch[2] && b.z0 < hatch[1] && b.z1 > hatch[3]), 1);
     for (const [x0, z0, x1, z1] of cut(s > 0 ? [8.9, 7.9, 14.1, 12.1] : [-14.1, -12.1, -8.9, -7.9], [hatch])) k.span(x0, 0, z0, x1, 0.04, z1, C.floor, { deco: true });
     for (const z of [8.95, 11.05]) span(9, 0, z - 0.05, 10, 0.8, z + 0.05, C.dark, { off: true });
     span(12.6, 0, 11.2, 14, 1, 12, C.wood, { off: true });
+    });
     k.cover(s * 10.4, s * -3.4, 0.8, 3, own);
     k.stall(s * -8, s * 10, s > 0 ? C.red : C.blue);
     // Outside: a tall house, a cottage, ruins and an orchard.
     const x = s * 26, z = s * 18;
+    k.whole(x, z, () => {
     const top = k.house(x, z, 8, 8, { fl: 2, r: 'flat', c: s > 0 ? C.cream : '#f0b8a0', [side('w')]: [door(s * -1.5)], [side('n')]: [door(s * -1.2)], [side('e')]: [win(s * 1.8)], [side('s')]: [win(s * 2.6)], up: { [side('w')]: [win(-1.8), win(1.8)], [side('n')]: [win(-1.8), win(1.8)] }, stair: side('s') });
     if (s < 0) {
       // The red one has its roof up on posts, to look like a house with an attic.
@@ -55,6 +58,7 @@ export function fortPaintball() {
       for (let i = 0; i < 5; i++) k.off(9.2 * (1 - i * 0.2), 0.5, 8.8, C.blue, x, top + 2.6 + i * 0.5, z);
     } else k.flag(x + 3.2, top, z + 3.2, C.blue);
     table(k, x + s * 1.8, z - s * 1.6);
+    });
     k.house(s * -11.4, s * 23.5, 7, 6, { c: s > 0 ? '#cfe3b4' : '#f2d9a8', rc: s > 0 ? C.dark : C.green, [side('e')]: [door()], [side('w')]: [win()], [side('n')]: [door(s * 1.6), win(s * -1.6)], [side('s')]: [win()], inner: false });
     table(k, s * -12.8, s * 24);
     k.wall('x', s * -3, s * 22, 6, 2, [], STONE);

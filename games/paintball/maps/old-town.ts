@@ -10,7 +10,7 @@ function paint(x: number, z: number) {
 }
 
 export function oldTown(): World {
-  const k = new Kit({ name: 'Old Town', w: 66, d: 58, seams: { x: [[-10, 5], [10, 5]], z: [[-9, 5], [9, 5]] }, paint, soil: C.stone2, lining: C.stone2 });
+  const k = new Kit({ name: 'Old Town', w: 66, d: 58, seams: { x: [[-30, 3], [-10, 14], [10, 14], [30, 3]], z: [[-27, 3], [-9, 13], [9, 13], [27, 3]] }, paint, soil: C.stone2, lining: C.stone2 });
   sewers(k);
   plaza(k);
   houses(k);

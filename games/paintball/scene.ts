@@ -304,7 +304,8 @@ export class Field {
     seen.lamps.value = night ? 0.2 : 1;
     this.look(EYES);
     const r = Math.max(w.w, w.d) / 2 + 12, c = this.sun.shadow.camera;
-    c.left = c.bottom = -r; c.right = c.top = r; c.near = 1; c.far = 170; c.updateProjectionMatrix();
+    this.sun.position.set(SUN[0] * (r + 35), SUN[1] * (r + 35), SUN[2] * (r + 35));
+    c.left = c.bottom = -r; c.right = c.top = r; c.near = 1; c.far = 2 * r + 80; c.updateProjectionMatrix();
     for (const q of w.bases) {
       const m = new Mesh(new BoxGeometry(q.x1 - q.x0, q.y1 - q.y0 - 0.04, q.z1 - q.z0), new MeshBasicMaterial({ color: TEAM_COLORS[q.side], transparent: true, opacity: night ? 0.05 : 0.2, side: DoubleSide, depthWrite: false }));
       m.position.set((q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2, (q.z0 + q.z1) / 2); this.extras.push(m);

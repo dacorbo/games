@@ -99,6 +99,9 @@ export class Kit {
   private roofed: ({ top: number; lining: string } | undefined)[];
   private timbers: { ax: Axis; u: number; v: number; w: number; floor: number; top: number; lamp: boolean; beam: boolean }[] = [];
   private seed: number;
+  /** Pieces that keep their shape when the map is parted, with where their middle was written. */
+  private wholes = new Map<object, [x: number, z: number]>();
+  private inWhole = false;
   private later: (() => void)[] = [];
   /** Size, which grows when the map is parted. */
   private w: number;
@@ -263,7 +266,8 @@ export class Kit {
     p(a, l / 2, 0, h);
   }
   /** A building to walk into. Storeys above, and flat roofs, have stairs up through a hole in the floor. Returns the height of its top. */
-  house(x: number, z: number, w: number, d: number, o: HouseOptions = {}): number {
+  house(x: number, z: number, w: number, d: number, o: HouseOptions = {}): number { return this.whole(x, z, () => this.houseParts(x, z, w, d, o)); }
+  private houseParts(x: number, z: number, w: number, d: number, o: HouseOptions = {}): number {
     const { y: base = 0, fl = 1, c = C.cream, r = 'gable', rc = C.red, inner = true, floor = C.wood, gaps = [] } = o;
     const ops: Record<Side, Opening[]> = { n: o.n ?? [door()], s: o.s ?? [door()], e: o.e ?? [win()], w: o.w ?? [win()] };
     const at = (f: number, s: Side) => f ? o.up?.[s] ?? ops[s].map(q => win(q[0])) : ops[s];
@@ -311,7 +315,8 @@ export class Kit {
     return along ? [v - a, m - b, v + a, m + b] : [m - b, v - a, m + b, v + a];
   }
   /** A lookout with a ladder on one side. Its floor is at y + h + 0.3. Gaps are in its railing, besides the ladder's. */
-  tower(x: number, z: number, h = 4, rc: string = C.red, side: Side = 's', y = 0, gaps: [Side, number, number][] = []) {
+  tower(x: number, z: number, h = 4, rc: string = C.red, side: Side = 's', y = 0, gaps: [Side, number, number][] = []) { this.whole(x, z, () => this.towerParts(x, z, h, rc, side, y, gaps)); }
+  private towerParts(x: number, z: number, h = 4, rc: string = C.red, side: Side = 's', y = 0, gaps: [Side, number, number][] = []) {
     for (const i of [-1, 1]) for (const j of [-1, 1]) this.off(0.3, h + 2.4, 0.3, C.dark, x + i * 1.66, y, z + j * 1.66);
     this.box(3.6, 0.3, 3.6, C.wood, x, y + h, z);
     this.railing([x - 1.8, z - 1.8, x + 1.8, z + 1.8], y + h + 0.3, [[side, 0, 1.4], ...gaps], 0.7, C.wood);
@@ -321,7 +326,8 @@ export class Kit {
     this.ladder(x + i * 1.8, z + j * 1.8, y, y + h + 0.3, side);
   }
   /** A platform round a tree with a ladder, its floor at y + 4.3. */
-  treehouse(x: number, z: number, side: Side = 's', gaps: [Side, number, number][] = [], y = 0) {
+  treehouse(x: number, z: number, side: Side = 's', gaps: [Side, number, number][] = [], y = 0) { this.whole(x, z, () => this.treehouseParts(x, z, side, gaps, y)); }
+  private treehouseParts(x: number, z: number, side: Side = 's', gaps: [Side, number, number][] = [], y = 0) {
     this.off(1.4, 8, 1.4, C.trunk, x, y, z);
     for (const [a, b, c, d] of cut([x - 2.5, z - 2.5, x + 2.5, z + 2.5], [[x - 0.7, z - 0.7, x + 0.7, z + 0.7]])) this.span(a, y + 4, b, c, y + 4.3, d, C.wood);
     this.railing([x - 2.5, z - 2.5, x + 2.5, z + 2.5], y + 4.3, [[side, 0, 1.4], ...gaps], 0.8, C.dark);
@@ -343,24 +349,29 @@ export class Kit {
 
   // ---- Props
 
-  tree(x: number, z: number, k = 1, y = this.height(x, z)) {
+  tree(x: number, z: number, k = 1, y = this.height(x, z)) { this.whole(x, z, () => this.treeParts(x, z, k, y)); }
+  private treeParts(x: number, z: number, k = 1, y = this.height(x, z)) {
     this.off(0.7 * k, 2.4 * k, 0.7 * k, C.trunk, x, y, z);
     this.off(3 * k, 1.6 * k, 3 * k, C.leaf, x, y + 2 * k, z); this.off(2.1 * k, 1.3 * k, 2.1 * k, C.leaf2, x, y + 3.5 * k, z); this.off(k, 0.8 * k, k, C.leaf3, x, y + 4.8 * k, z);
   }
-  crate(x: number, z: number, s = 1.4, y = this.height(x, z)) {
+  crate(x: number, z: number, s = 1.4, y = this.height(x, z)) { this.whole(x, z, () => this.crateParts(x, z, s, y)); }
+  private crateParts(x: number, z: number, s = 1.4, y = this.height(x, z)) {
     this.off(s, s, s, C.wood, x, y, z);
     for (const a of [0, s - 0.17]) this.deco(s + 0.1, 0.16, s + 0.1, C.dark, x, y + a, z);
     for (const i of [-1, 1]) for (const j of [-1, 1]) this.deco(0.16, s - 0.01, 0.16, C.dark, x + i * (s / 2 - 0.04), y, z + j * (s / 2 - 0.04));
   }
-  cover(x: number, z: number, w: number, d: number, c: string = C.blue, h = 1.3, y = this.height(x, z)) { this.off(w, h, d, c, x, y, z); this.deco(w + 0.12, 0.14, d + 0.12, C.cream, x, y + h - 0.02, z); }
-  bush(x: number, z: number, k = 1, y = this.height(x, z)) { this.off(1.8 * k, 1.1 * k, 1.4 * k, C.leaf, x, y, z); this.off(1.2 * k, 0.5 * k, k, C.leaf2, x, y + 1.1 * k, z); }
+  cover(x: number, z: number, w: number, d: number, c: string = C.blue, h = 1.3, y = this.height(x, z)) { this.whole(x, z, () => this.coverParts(x, z, w, d, c, h, y)); }
+  private coverParts(x: number, z: number, w: number, d: number, c: string = C.blue, h = 1.3, y = this.height(x, z)) { this.off(w, h, d, c, x, y, z); this.deco(w + 0.12, 0.14, d + 0.12, C.cream, x, y + h - 0.02, z); }
+  bush(x: number, z: number, k = 1, y = this.height(x, z)) { this.whole(x, z, () => this.bushParts(x, z, k, y)); }
+  private bushParts(x: number, z: number, k = 1, y = this.height(x, z)) { this.off(1.8 * k, 1.1 * k, 1.4 * k, C.leaf, x, y, z); this.off(1.2 * k, 0.5 * k, k, C.leaf2, x, y + 1.1 * k, z); }
   /** Layered rock. Its flat top counts as somewhere to walk unless `off`. Returns the height of the top. */
   rock(x: number, z: number, w: number, d: number, h: number, cs: string[] = ['#d98c5a', '#c97a4b', '#e6a36e'], f: Flags = {}, y = 0) {
     for (let i = 0, a = 0; a < h; i++, a += 2) { const t = Math.min(2, h - a); this.box(w - i * 0.5, t, d - i * 0.5, cs[i % cs.length], x, y + a, z, { ...f, ...(a + t < h ? { off: true } : {}) }); }
     return y + h;
   }
   /** A pipe to run through, open at both ends. */
-  pipe(x: number, z: number, l: number, ax: Axis = 'x', c: string = C.steel, y = this.height(x, z)) {
+  pipe(x: number, z: number, l: number, ax: Axis = 'x', c: string = C.steel, y = this.height(x, z)) { this.whole(x, z, () => this.pipeParts(x, z, l, ax, c, y)); }
+  private pipeParts(x: number, z: number, l: number, ax: Axis = 'x', c: string = C.steel, y = this.height(x, z)) {
     const t = 0.3, w = 2.6, h = 2.4;
     this.bar(ax, l, t, w + t, c, x, y + h, z, { off: true });
     for (const s of [-1, 1]) {
@@ -369,16 +380,20 @@ export class Kit {
     }
   }
   /** A market stall: a counter with an awning, its back posts to the north. */
-  stall(x: number, z: number, c: string = C.red, y = this.height(x, z)) {
+  stall(x: number, z: number, c: string = C.red, y = this.height(x, z)) { this.whole(x, z, () => this.stallParts(x, z, c, y)); }
+  private stallParts(x: number, z: number, c: string = C.red, y = this.height(x, z)) {
     this.off(3, 1.1, 1.2, C.wood, x, y, z);
     for (const i of [-1, 1]) this.off(0.2, 2.6, 0.2, C.dark, x + i * 1.42, y, z - 0.6);
     this.off(3.4, 0.2, 2, c, x, y + 2.6, z); this.hang(x, y + 2.6, z + 0.2, 0.4);
     for (const i of [-1, 1]) this.deco(0.7, 0.22, 2.02, C.cream, x + i * 0.8, y + 2.59, z);
   }
   /** A heap of five logs. */
-  logs(x: number, z: number, y = this.height(x, z)) { for (const [i, j] of [[-1, 0], [0, 0], [1, 0], [-0.5, 1], [0.5, 1]]) this.off(5, 0.8, 0.8, j ? '#a97048' : C.trunk, x, y + j * 0.8, z + i * 0.85); }
-  cart(x: number, z: number, y = this.height(x, z)) { this.off(2, 1.4, 1.5, '#6d7280', x, y, z); this.off(1.6, 0.2, 1.1, '#c97a4b', x, y + 1.4, z); this.deco(2.1, 0.14, 1.6, C.yellow, x, y + 1.3, z); }
-  cactus(x: number, z: number, y = this.height(x, z)) { this.off(0.7, 3, 0.7, C.leaf, x, y, z); this.off(1.6, 0.5, 0.5, C.leaf, x + 0.5, y + 1.3, z); this.off(0.5, 1.2, 0.48, C.leaf2, x + 1.1, y + 1.6, z); }
+  logs(x: number, z: number, y = this.height(x, z)) { this.whole(x, z, () => this.logsParts(x, z, y)); }
+  private logsParts(x: number, z: number, y = this.height(x, z)) { for (const [i, j] of [[-1, 0], [0, 0], [1, 0], [-0.5, 1], [0.5, 1]]) this.off(5, 0.8, 0.8, j ? '#a97048' : C.trunk, x, y + j * 0.8, z + i * 0.85); }
+  cart(x: number, z: number, y = this.height(x, z)) { this.whole(x, z, () => this.cartParts(x, z, y)); }
+  private cartParts(x: number, z: number, y = this.height(x, z)) { this.off(2, 1.4, 1.5, '#6d7280', x, y, z); this.off(1.6, 0.2, 1.1, '#c97a4b', x, y + 1.4, z); this.deco(2.1, 0.14, 1.6, C.yellow, x, y + 1.3, z); }
+  cactus(x: number, z: number, y = this.height(x, z)) { this.whole(x, z, () => this.cactusParts(x, z, y)); }
+  private cactusParts(x: number, z: number, y = this.height(x, z)) { this.off(0.7, 3, 0.7, C.leaf, x, y, z); this.off(1.6, 0.5, 0.5, C.leaf, x + 0.5, y + 1.3, z); this.off(0.5, 1.2, 0.48, C.leaf2, x + 1.1, y + 1.6, z); }
   /** Decoration: a mill wheel against an east or west wall. y is the middle. */
   wheel(x: number, y: number, z: number, r = 2.2, n = 8) { for (let i = 0; i < n; i++) { const a = i * Math.PI * 2 / n; this.deco(1, 0.35, r * 1.18, C.dark, x, y + Math.sin(a) * r - 0.175, z + Math.cos(a) * r, { rx: -a }); } }
   lamp(x: number, y: number, z: number, i = 9) { this.deco(0.4, 0.2, 0.4, '#fff0b0', x, y, z, { glow: true }); this.lamps.push({ x, y: y - 0.3, z, i }); }
@@ -399,7 +414,8 @@ export class Kit {
   /** A lantern hung from something above, whose underside is at `top`. */
   hang(x: number, top: number, z: number, drop = 0.5) { this.deco(0.05, drop - 0.2, 0.05, C.ink, x, top - drop + 0.2, z); this.lantern(x, top - drop, z); }
   /** A lantern on a post, hanging out to a side. */
-  post(x: number, z: number, out: Side = 's', y = this.height(x, z)) { this.off(0.18, 2.75, 0.18, C.dark, x, y, z); const [i, j] = OUT[out]; this.bracket(x + i * 0.09, y + 2.3, z + j * 0.09, out); }
+  post(x: number, z: number, out: Side = 's', y = this.height(x, z)) { this.whole(x, z, () => this.postParts(x, z, out, y)); }
+  private postParts(x: number, z: number, out: Side = 's', y = this.height(x, z)) { this.off(0.18, 2.75, 0.18, C.dark, x, y, z); const [i, j] = OUT[out]; this.bracket(x + i * 0.09, y + 2.3, z + j * 0.09, out); }
   flag(x: number, y: number, z: number, c: string = C.red) { this.flags.push({ x, y, z, c }); }
   /** The hill, with its yellow outline and flag. Its flag moves with `fx, fz`, from its middle. */
   zone(x: number, y: number, z: number, w: number, d: number, { h = 2.5, fx = 0, fz = 0 } = {}) {
@@ -413,7 +429,8 @@ export class Kit {
   scatter(l: [x: number, z: number, front: Side][]) { for (const [x, z, front] of l) this.scattered.push({ x, y: this.height(x, z), z, yaw: yawOf(front) }); }
 
   /** A side's spawn building, with eight places to come in. It is long across the way it faces, with two doors there and one at each end. Needs level ground. */
-  base(side: 0 | 1, x: number, z: number, front: Side) {
+  base(side: 0 | 1, x: number, z: number, front: Side) { this.whole(x, z, () => this.baseParts(side, x, z, front)); }
+  private baseParts(side: 0 | 1, x: number, z: number, front: Side) {
     const c = side ? C.blue : C.red, across = front === 'n' || front === 's', [w, d] = across ? [BASE_L, BASE_W] : [BASE_W, BASE_L], ops: Partial<Record<Side, Opening[]>> = {};
     for (const s of ['n', 's', 'e', 'w'] as const) ops[s] = s === front ? [door(-2.6), win(0, 1.2), door(2.6)] : s === FACING[front] ? [win(-2.4), win(2.4)] : [door()];
     this.house(x, z, w, d, { ...ops, c: side ? '#a9d2e8' : '#f0b8a0', rc: c, inner: false });
@@ -429,17 +446,25 @@ export class Kit {
 
   /** For pieces made of many little ones in a row: runs once the map is parted, with a way to find where things went. */
   after(f: (to: (ax: Axis, v: number) => number) => void) { this.later.push(() => f((ax, v) => parted(this.o.seams?.[ax], v))); }
+  /** Whatever this builds moves as one with x, z when the map is parted, rather than being stretched. The ground is not part of it. */
+  whole<T>(x: number, z: number, f: () => T): T {
+    if (this.inWhole) return f();
+    const lists: object[][] = [this.boxes, this.ladders, this.lamps, this.flags, this.spawns, this.bases], from = lists.map(l => l.length);
+    this.inWhole = true;
+    try { return f(); } finally { this.inWhole = false; lists.forEach((l, i) => { for (const q of l.slice(from[i])) this.wholes.set(q, [x, z]); }); }
+  }
   /** Pulls everything apart along the seams. */
   private part() {
     const { seams = {}, w, d } = this.o, to = (ax: Axis, v: number) => parted(seams[ax], v), wide = (ax: Axis, l: number) => (seams[ax] ?? []).reduce((n, s) => n + s[1], l);
     if (to('x', w / 2) !== wide('x', w) / 2 || to('z', d / 2) !== wide('z', d) / 2) throw new Error(`${this.o.name} must grow as much on both sides`);
     for (const b of this.boxes) for (const ax of ['x', 'z'] as const) {
-      const [lo, hi] = ax === 'x' ? ['x0', 'x1'] as const : ['z0', 'z1'] as const, m = (b[lo] + b[hi]) / 2, n = to(ax, m) - m;
+      const [lo, hi] = ax === 'x' ? ['x0', 'x1'] as const : ['z0', 'z1'] as const, whole = this.wholes.get(b), m = whole ? whole[ax === 'x' ? 0 : 1] : (b[lo] + b[hi]) / 2, n = to(ax, m) - m;
       // Small decoration and anything tilted keeps its shape.
-      if (b.rx || b.ry || b.rz || b.deco && b[hi] - b[lo] < 1.3) { b[lo] += n; b[hi] += n; } else { b[lo] = to(ax, b[lo]); b[hi] = to(ax, b[hi]); }
+      if (whole || b.rx || b.ry || b.rz || b.deco && b[hi] - b[lo] < 1.3) { b[lo] += n; b[hi] += n; } else { b[lo] = to(ax, b[lo]); b[hi] = to(ax, b[hi]); }
     }
-    for (const r of [...this.waters, ...this.bases, ...this.ladders]) { r.x0 = to('x', r.x0); r.x1 = to('x', r.x1); r.z0 = to('z', r.z0); r.z1 = to('z', r.z1); }
-    for (const p of [...this.lamps, ...this.flags, ...this.spawns, ...this.scattered, this.hill!]) { p.x = to('x', p.x); p.z = to('z', p.z); }
+    const shift = (q: object, f: (n: number, m: number) => void) => { const at = this.wholes.get(q); if (at) f(to('x', at[0]) - at[0], to('z', at[1]) - at[1]); return !!at; };
+    for (const r of [...this.waters, ...this.bases, ...this.ladders]) if (!shift(r, (n, m) => { r.x0 += n; r.x1 += n; r.z0 += m; r.z1 += m; })) { r.x0 = to('x', r.x0); r.x1 = to('x', r.x1); r.z0 = to('z', r.z0); r.z1 = to('z', r.z1); }
+    for (const p of [...this.lamps, ...this.flags, ...this.spawns, ...this.scattered, this.hill!]) if (!shift(p, (n, m) => { p.x += n; p.z += m; })) { p.x = to('x', p.x); p.z = to('z', p.z); }
     for (const t of this.timbers) { const across = t.ax === 'x' ? 'z' : 'x', a = to(across, t.v - t.w / 2), b = to(across, t.v + t.w / 2); t.u = to(t.ax, t.u); t.v = (a + b) / 2; t.w = b - a; }
     // Which column as written is at each place, along one axis.
     const columns = (ax: Axis, l: number) => { const out: number[] = []; for (let i = 0; i < l; i++) { const v = i - l / 2, s = seams[ax]?.find(s => s[0] < 0 ? v === s[0] - 1 : v === s[0]); for (let n = s ? s[1] : 0; n >= 0; n--) out.push(i); } return out; };
@@ -484,8 +509,8 @@ export class Kit {
       const a = this.rnd(0, 6.283), r = this.rnd(1.12, 1.6), x = Math.cos(a) * w * 0.72 * r, z = Math.sin(a) * d * 0.78 * r, k = this.rnd(1.1, 2.1);
       if (Math.abs(x) > w / 2 + 4 || Math.abs(z) > d / 2 + 4) trees.push({ x, z, k });
     }
-    const clouds = [];
-    for (let i = 0; i < 10; i++) { const a = (i + this.rnd(0, 0.7)) * 0.628; clouds.push({ x: Math.cos(a) * 85, y: 26 + this.rnd(0, 12), z: Math.sin(a) * 85, k: this.rnd(1.1, 1.7) }); }
+    const clouds = [], far = Math.max(85, w * 0.95);
+    for (let i = 0; i < 10; i++) { const a = (i + this.rnd(0, 0.7)) * 0.628; clouds.push({ x: Math.cos(a) * far, y: 26 + this.rnd(0, 12), z: Math.sin(a) * far, k: this.rnd(1.1, 1.7) }); }
     return indexWorld({ name, w, d, terrain: { w, d, h: this.h, cap, soil: soils }, boxes: this.boxes, ladders: this.ladders, water: this.waters, lamps: this.lamps, flags: this.flags, zone: this.hill, spawns: this.spawns, scattered: this.scattered, bases: this.bases, palette, backdrop: { trees, clouds } });
   }
   /** Rectangles of columns that share a key. */

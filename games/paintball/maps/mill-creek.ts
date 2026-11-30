@@ -3,14 +3,14 @@ import { C, Kit, cut, door, win, type Rect, type Side } from '../kit.ts';
 
 const EARTH = '#9c7647', SAND = '#dcc088', CLAY = '#b9a27a', HAY = '#e3b94a', GREEN = ['#8fcf5f', '#78bd4e', '#83c957'];
 /** Middle of the creek. */
-const rv = (x: number) => Math.round(Math.sin(x * 0.11) * 4);
+const rv = (x: number) => Math.max(-2, Math.round(Math.sin(x * 0.11) * 4));
 /** How deep its bed is, given the corner of a column. Every step is low enough to climb out by. */
 const bed = (x: number, z: number) => { const a = Math.abs(z + 0.5 - rv(x)); return a > 4 ? 0 : a > 3 ? -0.5 : a > 2 ? -0.9 : -1.3; };
 const WATER = -0.6, DEEP = 4;
 
 /** Woods either side of a creek, with a mill to hold. */
 export function millCreek() {
-  const k = new Kit({ name: 'Mill Creek', w: 70, d: 56, seams: { x: [[-9, 5], [10, 5]], z: [[-6, 5], [14, 5]] }, paint: (x, z) => bed(x, z) < 0 ? SAND : x >= -26 && x < -18 && z >= 15 && z < 21 ? C.floor : Math.abs(x - 11.5) < 2 ? '#d9bf85' : 0 });
+  const k = new Kit({ name: 'Mill Creek', w: 70, d: 56, seams: { x: [[-33, 3], [-9, 13], [10, 13], [33, 3]], z: [[-26, 2], [-6, 14], [14, 14], [26, 2]] }, paint: (x, z) => bed(x, z) < 0 ? SAND : x >= -26 && x < -18 && z >= 15 && z < 21 ? C.floor : Math.abs(x - 11.5) < 2 ? '#d9bf85' : 0 });
   k.dig(-35, -9, 35, 9, bed);
   for (let a = -35, x = -34; x <= 35; x++) if (x === 35 || rv(x) !== rv(a)) { k.water(a, rv(a) - 4, x, rv(a) + 4, WATER); a = x; }
   mill(k);
@@ -25,8 +25,10 @@ export function millCreek() {
   // Houses.
   k.house(-21, -17, 11, 9, { fl: 2, c: C.red, rc: C.cream, s: [door(0, 3.2, 2.5)], n: [door(2, 2.4, 2.5), win(-3)], e: [win(1.5)], w: [door(1.6)], up: { s: [win(-3), win(0, 2), win(3)], n: [win(-3), win(3)] }, stair: 'e', inner: false });
   for (const [x, z, y] of [[-25, -19.6, 0], [-25, -18.2, 0], [-25, -18.9, 0.9], [-17.6, -13.7, 0], [-24.8, -14.4, 3], [-23.2, -14.4, 3]]) hay(k, x, z, y);
+  k.whole(20, 17, () => {
   k.house(20, 17, 9, 8, { fl: 2, c: '#a9d2e8', rc: C.red, n: [door(-1.5), win(2)], w: [door(1.5)], s: [win(-2), win(2)], e: [door(1.4)], stair: 's', inner: false });
   bedstead(k, 22, 15.4, 3); table(k, 21.2, 16.6);
+  });
   k.house(-22, 18, 8, 7, { c: '#f2d9a8', r: 'flat', n: [door(1)], e: [door(-1.2)], w: [win()], s: [win()], stair: 's', inner: false });
   k.house(3, -20, 7, 6, { c: '#cfe3b4', rc: C.blue, e: [door()], w: [door(1)], n: [win()], s: [win(1.2)], inner: false });
   table(k, 2.2, -21); bedstead(k, 4.8, -22);

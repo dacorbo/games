@@ -6,7 +6,7 @@ import { groundAt, sees } from './world.ts';
 import { fortPaintball } from './maps/fort-paintball.ts';
 
 const w = fortPaintball(), n = N.buildNav(w), at = (x: number, y: number, z: number) => N.nodeAt(n, x, y, z), hill = at(w.zone.x, w.zone.y, w.zone.z);
-const PLACES: [name: string, x: number, y: number, z: number][] = [['the west tunnel', -21, -3, -4], ['the east tunnel', 21, -3, 4], ['the west cellar', -12, -3, -12], ['the east cellar', 12, -3, 12], ['the guard room', 22, -3, 7], ['the dungeon', 0, -3, -2.5], ['a cell', 4.2, -3, 6], ['the south wall', 0, 4.3, 17.2], ['the north wall', 0, 4.3, -17.2], ['a turret', 20.4, 7.2, 17.2], ['the other turrets', -20.4, 7.2, 17.2]];
+const PLACES: [name: string, x: number, y: number, z: number][] = [['the west tunnel', -25, -3, -4], ['the east tunnel', 25, -3, 4], ['the west cellar', -12, -3, -15], ['the east cellar', 12, -3, 15], ['the guard room', 26, -3, 7], ['the dungeon', 0, -3, -2.5], ['a cell', 4.2, -3, 6], ['the south wall', 0, 4.3, 20.2], ['the north wall', 0, 4.3, -20.2], ['a turret', 24.4, 7.2, 20.2], ['the other turrets', -24.4, 7.2, 20.2]];
 const far = (s: { x: number; y: number; z: number }) => {
   const p = N.path(n, at(s.x, s.y, s.z), hill);
   assert.ok(p, `no way to the hill from ${s.x}, ${s.z}`);
