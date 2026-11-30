@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as M from '../music.ts';
 
-const MODES: M.Mode[] = ['lobby', 'countdown', 'battle', 'duel', 'hurry', 'champ', 'draw'];
+const MODES: M.Mode[] = ['lobby', 'stroll', 'countdown', 'battle', 'duel', 'hurry', 'champ', 'draw'];
 test('every seed gives playable notes, and joining late gives the same notes', () => {
   for (let seed = 0; seed < 60; seed++) for (const mode of MODES) {
     const c = { mode, seed: seed * 7919, start: 0, from: 0 };

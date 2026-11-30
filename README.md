@@ -32,3 +32,13 @@ Bomb your way out of your corner of a random brick-walled map and blow up everyo
 - Drive with WASD or arrows, drop a timed bomb with Space. Dead players become ghosts: hold Space to aim a lob, release to throw.
 - Poison gas closes in on a random spot in stages until it covers the map. The white line shows where it stops next. A tank lasts 4 seconds in it. Bricks crumble just ahead of it. Tune it with `GAS_STAGES`.
 - Tuning values and the host's options (`SETTINGS`) are in `games/boom-party/rules.ts`.
+
+## Divot Derby
+
+<img src="games/divot-derby/icon.svg" width="64" height="64" alt="">
+
+Competitive mini golf. Everyone putts at once, balls knock each other around, and the lowest total wins.
+
+- Drag back anywhere and let go to putt, or aim with arrows and putt with Space. Keys 1 to 4 heckle.
+- Levels are one data file each. See [adding a level](games/divot-derby/levels/README.md).
+- Rules and the host's options (`SETTINGS`) are in `games/divot-derby/rules.ts`; ball physics in `physics.ts`.
