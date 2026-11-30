@@ -19,10 +19,13 @@ export class Room {
   bombs: Bomb[] = [];
   lobs: Lob[] = [];
   flames: { cells: number[]; ttl: number; owner: number }[] = [];
+  gas: G.Gas | null = null;
   phase: G.Phase = 'lobby';
   left = 0; settle = 0; time = 0; host = 0; winner = 0; empty = 0;
   size = 0; // players who started this game
   music: M.Cue[] = [];
+  private gasDist: number[] = [];
+  private gasMax = 0; // radius that covers the whole map
   private level = 0; // how intense the battle music is
   private musicDirty = true;
   private now: () => number;
@@ -45,7 +48,7 @@ export class Room {
     const used = this.players.map(p => p.color);
     const color = [0, 1, 2, 3, 4, 5, 6, 7].find(c => !used.includes(c))!;
     const p: Player = {
-      id: this.nextId++, name, color, token, send, x: 0, y: 0, angle: 0, life: 'spectator', cooldown: 0,
+      id: this.nextId++, name, color, token, send, x: 0, y: 0, angle: 0, life: 'spectator', cooldown: 0, gas: 0,
       charge: 0, connected: true, gone: 0, dying: 0, queue: [], ack: 0, credit: 0, held: false, holding: 0,
     };
     this.players.push(p);
@@ -77,7 +80,7 @@ export class Room {
     for (const q of this.players) Object.assign(q, { life: 'spectator', queue: [], holding: 0, charge: 0, held: false });
     this.bombs = []; this.lobs = []; this.flames = [];
     if (this.phase !== 'ended') this.cue('lobby'); // once ended, lobby music is already on
-    this.phase = 'lobby'; this.winner = 0;
+    this.phase = 'lobby'; this.winner = 0; this.gas = null;
   }
 
   input(p: Player, i: Input) {
@@ -95,9 +98,16 @@ export class Room {
     this.bombs = []; this.lobs = []; this.flames = [];
     for (const p of this.players) { p.life = 'spectator'; }
     active.forEach((p, i) => Object.assign(p, this.grid.center(spawns[i]), {
-      life: 'alive', angle: -Math.PI / 2, cooldown: 0, charge: 0, holding: 0, held: false, queue: [], credit: 0,
+      life: 'alive', angle: -Math.PI / 2, cooldown: 0, gas: 0, charge: 0, holding: 0, held: false, queue: [], credit: 0,
     }));
     this.size = active.length;
+    this.gas = null;
+    if (this.settings.gas) {
+      const center = grid.gasCenter(map);
+      this.gasDist = grid.gasDistances(map, center);
+      this.gasMax = Math.max(...this.gasDist.filter(Number.isFinite));
+      this.gas = G.gasAt(center, 0, this.settings.time, this.gasMax);
+    }
     this.phase = 'countdown'; this.left = 3; this.settle = 0; this.winner = 0;
     this.level = 0;
     const c = this.cue('countdown');
@@ -175,12 +185,10 @@ export class Room {
     for (const f of this.flames) {
       f.ttl -= dt;
       for (const p of this.players)
-        if (p.life === 'alive' && f.cells.some(c => this.grid.overlaps(p, c, 0.15))) {
-          p.life = 'dying'; p.dying = 1.5; p.holding = 0; p.charge = 0;
-          this.events.push({ e: 'dead', id: p.id, by: f.owner });
-        }
+        if (p.life === 'alive' && f.cells.some(c => this.grid.overlaps(p, c, 0.15))) this.kill(p, f.owner);
     }
     this.flames = this.flames.filter(f => f.ttl > 0);
+    this.spreadGas(dt);
 
     const alive = this.players.filter(p => p.life === 'alive');
     if (this.left < 30) this.intensify(2);
@@ -193,6 +201,29 @@ export class Room {
       if (w) this.winner = w.id;
       const c = this.cue(w ? 'champ' : 'draw');
       this.cue('lobby', c.start + 4);
+    }
+  }
+
+  private kill(p: Player, by: number) {
+    p.life = 'dying'; p.dying = 1.5; p.holding = 0; p.charge = 0;
+    this.events.push({ e: 'dead', id: p.id, by });
+  }
+
+  private spreadGas(dt: number) {
+    if (!this.gas) return;
+    const was = this.gas;
+    const gas = this.gas = G.gasAt(was.center, this.settings.time - this.left, this.settings.time, this.gasMax);
+    if (was.wait > 0 && gas.wait === 0) this.events.push({ e: 'gas' });
+    if (gas.radius < this.gasMax) {
+      const cells = [...this.map.keys()].filter(c => this.map[c] === G.BOX && this.gasDist[c] > gas.radius - G.GAS_CRUMBLE);
+      for (const c of cells) this.map[c] = G.FLOOR;
+      if (cells.length) { this.mapDirty = true; this.events.push({ e: 'crumble', cells }); }
+    }
+    if (this.settle) return; // the game is decided, so the gas can't turn a win into a draw
+    for (const p of this.players) {
+      if (p.life !== 'alive') continue;
+      if (this.gasDist[this.grid.cellOf(p.x, p.y)] <= gas.radius) p.gas = Math.max(0, p.gas - dt / 2);
+      else if ((p.gas += dt) >= G.GAS_LIMIT) this.kill(p, 0);
     }
   }
 
@@ -233,12 +264,12 @@ export class Room {
   }
 
   private broadcast() {
-    const players: G.PlayerView[] = this.players.map(({ id, name, color, x, y, angle, life, cooldown, charge, connected }) =>
-      ({ id, name, color, x, y, angle, life, cooldown, charge, connected }));
+    const players: G.PlayerView[] = this.players.map(({ id, name, color, x, y, angle, life, cooldown, charge, connected, gas }) =>
+      ({ id, name, color, x, y, angle, life, cooldown, charge, connected, gas }));
     const snap = {
       t: 'snap' as const, time: this.time, clock: this.now(), phase: this.phase, left: this.left, host: this.host, winner: this.winner,
       solo: this.size === 1, players, bombs: this.bombs.map(({ owner, ...b }) => b), lobs: this.lobs.map(({ owner, ...l }) => l),
-      flames: this.flames.flatMap(f => f.cells), events: this.events, ...(this.mapDirty ? { map: { w: this.grid.W, h: this.grid.H, cells: this.map } } : {}), ...(this.settingsDirty ? { settings: this.settings } : {}), ...(this.musicDirty ? { music: this.music } : {}),
+      flames: this.flames.flatMap(f => f.cells), gas: this.gas, events: this.events, ...(this.mapDirty ? { map: { w: this.grid.W, h: this.grid.H, cells: this.map } } : {}), ...(this.settingsDirty ? { settings: this.settings } : {}), ...(this.musicDirty ? { music: this.music } : {}),
     };
     for (const p of this.players) p.send?.(JSON.stringify({ ...snap, ack: p.ack } satisfies G.Snapshot));
     this.events = []; this.mapDirty = this.musicDirty = this.settingsDirty = false;

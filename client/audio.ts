@@ -172,7 +172,7 @@ function pump() {
 }
 
 // ---- effects ----
-export type Fx = 'drop' | 'boom' | 'dead' | 'mydeath' | 'lob' | 'join';
+export type Fx = 'drop' | 'boom' | 'dead' | 'mydeath' | 'lob' | 'join' | 'gas';
 /** Plays at the same instant everywhere: a moment after server time `clock`. `x` is -1 left to 1 right. */
 export function effect(name: Fx, clock: number, x = 0, size = 0) {
   if (!ctx || ctx.state !== 'running') return;
@@ -199,6 +199,9 @@ export function effect(name: Fx, clock: number, x = 0, size = 0) {
       tone({ wave: 'triangle', from: 220, to: 40, t: t + 0.54, len: 0.7, vol: 0.5, out, vibrato: true }); break;
     case 'lob':
       tone({ wave: 'p12', from: n(7) * 2, to: n(1), t, len: 0.85, vol: 0.16, out, hold: true, vibrato: true }); break;
+    case 'gas':
+      hiss(noise, t, 1.4, 0.25, out, ['bandpass', 500, 3500]);
+      for (let i = 0; i < 3; i++) tone({ wave: 'p25', from: n(2), to: n(5), t: t + i * 0.3, len: 0.25, vol: 0.2, out, hold: true }); break;
     case 'join':
       [0, 1, 2, 3].forEach(i => tone({ wave: 'p25', from: n(i + 3), t: t + i * 0.07, len: 0.12, vol: 0.2, out })); break;
   }

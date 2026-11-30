@@ -20,6 +20,7 @@ let ws: WebSocket | null = null, myId = 0, code = '', token = '', name = load('n
 let grid = G.makeGrid(0, 0), settings = G.defaults();
 let map: number[] = [], snaps: { at: number; s: G.Snapshot }[] = [], snap: G.Snapshot | null = null;
 let seq = 0, pending: { seq: number; dx: number; dy: number }[] = [], body: G.Body | null = null, bodyLife: G.Life = 'spectator';
+let gasDist: number[] = [];
 let err = { x: 0, y: 0 }, offset = Infinity, shake = 0, lastPhase = '';
 let booms: { cells: number[]; at: number }[] = [], bits: { x: number; y: number; vx: number; vy: number; at: number; r: number }[] = [];
 const keys = new Set<string>();
@@ -86,6 +87,7 @@ function receive(m: G.ServerMsg) {
     if (grid.W !== m.map.w || grid.H !== m.map.h) grid = G.makeGrid(m.map.w, m.map.h);
   }
   if (m.settings) settings = m.settings;
+  if (m.map) gasDist = m.gas ? grid.gasDistances(map, m.gas.center) : [];
   if (m.music) A.setCues(m.music);
   // The smallest delay seen is the best estimate of the clock difference.
   offset = Math.min(offset + 0.0002, now - m.time);
@@ -160,7 +162,10 @@ function hud(s: G.Snapshot) {
   document.body.dataset.phase = s.phase;
   const me = s.players.find(p => p.id === myId);
   const t = Math.ceil(s.left);
-  text($('clock'), s.phase === 'play' ? `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` : '');
+  const mmss = (n: number) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
+  const gasNote = !s.gas ? '' : s.gas.wait > 0 ? ` · Gas in ${mmss(Math.ceil(s.gas.wait))}` : s.gas.radius > s.gas.next ? ' · Gas closing in!' : '';
+  text($('clock'), s.phase === 'play' ? mmss(t) + gasNote : '');
+  const choking = !!me && !!s.gas && me.life === 'alive' && gasDist[grid.cellOf(me.x, me.y)] > s.gas.radius;
   const key = JSON.stringify(s.players.map(p => [p.id, p.name, p.life, p.connected, s.host]));
   if (key !== rosterKey) {
     rosterKey = key;
@@ -195,7 +200,7 @@ function hud(s: G.Snapshot) {
   text($('champ'), win ? `${win.name} wins!` : s.solo ? 'Practice over' : 'Draw!');
   $('endbtns').hidden = !isHost;
   text($('endwait'), isHost ? 'New game goes back to the lobby' : 'Waiting for the admin to pick rematch or new game');
-  text($('hint'), s.phase === 'lobby' || s.phase === 'ended' || !me ? '' : me.life === 'alive' ? 'WASD or arrows to drive. Space drops a bomb. Get out of the marked squares!'
+  text($('hint'), s.phase === 'lobby' || s.phase === 'ended' || !me ? '' : choking ? 'You are in the gas! Get back to clear ground.' : me.life === 'alive' ? 'WASD or arrows to drive. Space drops a bomb. Get out of the marked squares!'
     : me.life === 'ghost' ? (me.cooldown > 0 ? `Next lob in ${Math.ceil(me.cooldown)}` : 'You are a ghost. Drive around the rim, hold Space to aim, release to lob.')
     : me.life === 'dying' ? settings.lobs ? 'You blew up. Coming back as a ghost…' : 'You blew up.' : 'You are in the next game.');
   if (s.phase !== lastPhase) { lastPhase = s.phase; if (s.phase === 'countdown') { $('feed').replaceChildren(); booms = []; bits = []; } }
@@ -232,6 +237,12 @@ $('start').onclick = () => { ws?.send('{"t":"start"}'); $('start').blur(); };
 
 // ---- events ----
 const pan = (c: number) => (grid.center(c).x / grid.W) * 2 - 1;
+function debris(cells: number[], count: number, now: number) {
+  for (const c of cells) for (let i = 0; i < count; i++) {
+    const p = grid.center(c), a = Math.random() * 7, v = 1 + Math.random() * 3;
+    bits.push({ ...p, vx: Math.cos(a) * v, vy: Math.sin(a) * v, at: now, r: 0.08 + Math.random() * 0.14 });
+  }
+}
 function onEvent(e: G.GameEvent, now: number, clock: number) {
   if (e.e === 'drop' || e.e === 'lob') A.effect(e.e, clock, pan(e.cell));
   else if (e.e === 'join') A.effect('join', clock);
@@ -239,15 +250,14 @@ function onEvent(e: G.GameEvent, now: number, clock: number) {
     booms.push({ cells: e.cells, at: now });
     if (!reduced) shake = 0.25;
     A.effect('boom', clock, pan(e.cells[0]), e.boxes.length);
-    for (const c of e.boxes) for (let i = 0; i < 6; i++) {
-      const p = grid.center(c), a = Math.random() * 7, v = 1 + Math.random() * 3;
-      bits.push({ ...p, vx: Math.cos(a) * v, vy: Math.sin(a) * v, at: now, r: 0.08 + Math.random() * 0.14 });
-    }
-  } else {
+    debris(e.boxes, 6, now);
+  } else if (e.e === 'crumble') debris(e.cells, 3, now);
+  else if (e.e === 'gas') A.effect('gas', clock);
+  else {
     A.effect(e.id === myId ? 'mydeath' : 'dead', clock);
     const find = (id: number) => snap?.players.find(p => p.id === id)?.name ?? 'Someone';
     const p = document.createElement('p');
-    p.textContent = e.id === e.by ? `${find(e.id)} blew themselves up` : `${find(e.by)} got ${find(e.id)}`;
+    p.textContent = !e.by ? `The gas got ${find(e.id)}` : e.id === e.by ? `${find(e.id)} blew themselves up` : `${find(e.by)} got ${find(e.id)}`;
     $('feed').prepend(p);
     while ($('feed').children.length > 6) $('feed').lastChild!.remove();
   }
@@ -280,6 +290,7 @@ function tank(p: G.PlayerView, x: number, y: number, angle: number, now: number)
   g.fillStyle = '#1d1712'; g.beginPath(); g.arc(-0.06, 0, 0.09, 0, 7); g.fill();
   g.restore();
   g.globalAlpha = p.connected ? 1 : 0.5;
+  if (p.gas > 0 && p.life === 'alive') { box(-0.42, 0.46, 0.84, 0.16, '#1d1712'); box(-0.38, 0.5, 0.76 * Math.max(0, 1 - p.gas / G.GAS_LIMIT), 0.08, '#d6e04f'); }
   // Canvas spaces letters badly at sub-pixel font sizes, so set the label in real pixels.
   const px = g.getTransform().a;
   g.scale(1 / px, 1 / px);
@@ -296,6 +307,30 @@ function bomb(x: number, y: number, fuse: number, ghost: boolean, scale = 1) {
   box(-0.37, -0.06, 0.74, 0.12, '#f0d3a3');
   g.strokeStyle = '#f2c230'; g.lineWidth = 0.06; g.beginPath(); g.arc(0, 0, 0.45, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (fuse / (ghost ? G.LOB_FUSE : settings.fuse))); g.stroke();
   g.restore();
+}
+
+function drawGas(gas: G.Gas, now: number) {
+  const closing = gas.wait === 0 && gas.radius > gas.next;
+  g.beginPath();
+  map.forEach((_, c) => {
+    const x = c % grid.W, y = Math.floor(c / grid.W), d = gasDist[c];
+    // The next squares to go fill up gradually, so the edge reads as moving.
+    const a = Math.max(0, Math.min(1, d - gas.radius + (closing ? 1 : 0)));
+    if (d > gas.radius) {
+      box(x, y, 1, 1, `rgba(166,178,44,${0.46 + (reduced ? 0 : Math.sin(now * 1.6 + hash(c) * 7) * 0.08)})`);
+      g.fillStyle = '#e6ec8b2e';
+      g.fillRect(x + 0.15 + hash(c) * 0.3, y + 0.15 + hash(c + 999) * 0.3, 0.4, 0.4);
+    } else if (a) box(x, y, 1, 1, `rgba(214,224,79,${a * 0.3})`);
+    // Outline of where the gas will stop: every side between a square that stays clear and one that doesn't.
+    if (d > gas.next) return;
+    const out = (cx: number, cy: number) => cx < 0 || cy < 0 || cx >= grid.W || cy >= grid.H || gasDist[cy * grid.W + cx] > gas.next;
+    if (out(x, y - 1)) { g.moveTo(x, y); g.lineTo(x + 1, y); }
+    if (out(x, y + 1)) { g.moveTo(x, y + 1); g.lineTo(x + 1, y + 1); }
+    if (out(x - 1, y)) { g.moveTo(x, y); g.lineTo(x, y + 1); }
+    if (out(x + 1, y)) { g.moveTo(x + 1, y); g.lineTo(x + 1, y + 1); }
+  });
+  g.strokeStyle = '#1d1712'; g.lineWidth = 0.2; g.stroke();
+  g.strokeStyle = '#fff'; g.lineWidth = 0.09; g.stroke();
 }
 
 function draw(now: number, dt: number) {
@@ -347,6 +382,7 @@ function draw(now: number, dt: number) {
   }
   bits = bits.filter(b => now - b.at < 0.7);
   for (const b of bits) { b.x += b.vx * dt; b.y += b.vy * dt; box(b.x - b.r, b.y - b.r, b.r * 2, b.r * 2, `rgba(176,83,66,${1 - (now - b.at) / 0.7})`); }
+  if (snap.gas) drawGas(snap.gas, now);
   for (const b of snap.bombs) { const p = grid.center(b.cell); bomb(p.x, p.y, b.fuse, b.ghost); }
 
   // Everyone else is drawn slightly in the past, blended between two known positions.
