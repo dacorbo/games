@@ -27,7 +27,8 @@ export type GameScreen = {
   view: (view: any, own: any) => void;
   /** 60 times a second while connected and a match is on. */
   tick?: () => void;
-  frame?: (now: number, dt: number) => void;
+  /** `part` is how far it is from the last tick to the next one, 0 to 1, for drawing smoothly between them. */
+  frame?: (now: number, dt: number, part: number) => void;
 };
 export type ClientGame = {
   info: GameInfo;

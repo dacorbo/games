@@ -72,7 +72,8 @@ export function tutorial(all: Settings): Tutorial {
   } };
   const shotMap = plan('############ #..........# #..##......# #..##...#..# #.......#..# #..........# ############');
   const bullets = film(4, () => {
-    const b: G.ShotView = { id: 1, color: 0, x: 2, y: 4.5, vx: Math.cos(-0.62) * G.SHOT_SPEED * 0.55, vy: Math.sin(-0.62) * G.SHOT_SPEED * 0.55, bounces: G.SHOT_BOUNCES }, trail: { x: number; y: number }[] = [];
+    const b = grid.fire({ x: 2, y: 4.5 }, -0.62, shotMap), trail: { x: number; y: number }[] = [];
+    b.vx *= 0.37; b.vy *= 0.37; // slowed down to follow by eye
     return t => { if (t > 0.9 && b.bounces >= 0) { grid.moveShot(b, 1 / 60, shotMap); trail.push({ x: b.x, y: b.y }); } return { x: b.x, y: b.y, bounces: b.bounces, trail: [...trail] }; };
   });
   const shoot: Picture = { view: VIEW, loop: 4, still: 2.5, draw(k, t) {

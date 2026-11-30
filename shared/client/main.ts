@@ -314,7 +314,7 @@ function frame(ms: number) {
   menu(ms / 1000);
   drawTutorial(ms / 1000);
   for (; owed >= TICK; owed -= TICK) if (room?.phase === 'match' && ws?.readyState === 1) screen?.tick?.();
-  screen?.frame?.(performance.now() / 1000, dt);
+  screen?.frame?.(performance.now() / 1000, dt, owed / TICK);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

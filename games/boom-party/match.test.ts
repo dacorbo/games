@@ -425,3 +425,75 @@ test('with friendly fire off, your own bombs and shots pass you by but still get
   run(room, 1.2);
   assert.equal(ps[2].life, 'dying');
 });
+
+/** An open 12 by 9 floor with a steel column at x = 8. */
+function yard() {
+  const grid = G.makeGrid(12, 9), map: number[] = Array(12 * 9).fill(G.FLOOR);
+  for (let y = 0; y < 9; y++) map[y * 12 + 8] = G.FIXED;
+  return { grid, map };
+}
+
+test('a shot turns at the face of the wall, whatever its start, and comes back the rest of the way', () => {
+  const { grid, map } = yard(), turn = 8 - G.SHOT_RADIUS;
+  for (let k = 0; k < 50; k++) {
+    const x0 = 5 + Math.random(), s = { x: x0, y: 4.5, vx: G.SHOT_SPEED, vy: 0, bounces: 4 };
+    let hits = 0;
+    for (let i = 1; i <= 30; i++) {
+      hits += grid.moveShot(s, 1 / 60, map);
+      assert.ok(Math.abs(s.x - (turn - Math.abs(x0 + G.SHOT_SPEED * i / 60 - turn))) < 1e-9);
+    }
+    assert.equal(hits, 1);
+    assert.equal(s.bounces, 3);
+    assert.ok(s.vx < 0);
+  }
+});
+
+test('a tank driving into a wall stops flush against it, and slides along it at full speed', () => {
+  const { grid, map } = yard(), speed = 7.5;
+  const b = { x: 5.3, y: 4.5, angle: 0 };
+  for (let i = 0; i < 60; i++) grid.moveTank(b, 1, 0, 1, map, [], speed);
+  assert.ok(Math.abs(b.x + G.HALF - 8) < 1e-6, String(b.x));
+  assert.ok(!map.some((v, c) => v !== G.FLOOR && grid.overlaps(b, c)));
+  const y = b.y;
+  grid.moveTank(b, 1, 1, 1, map, [], speed);
+  assert.ok(Math.abs(b.y - y - speed / 60) < 1e-9);
+  const free = { x: 3.5, y: 3.5, angle: 0 };
+  grid.moveTank(free, 1, 1, 1, map, [], speed);
+  assert.ok(Math.abs(Math.hypot(free.x - 3.5, free.y - 3.5) - speed / 60) < 1e-9);
+});
+
+test('driving at a gap slightly off line still eases the tank into it', () => {
+  const { grid, map } = yard();
+  map[4 * 12 + 8] = G.FLOOR; // one gap in the column
+  const b = { x: 7, y: 4.3, angle: 0 };
+  for (let i = 0; i < 60; i++) grid.moveTank(b, 1, 0, 1, map, [], 7.5);
+  assert.ok(b.x > 9, String(b.x));
+});
+
+test('a shot starts at the end of the barrel, but never on the far side of a wall the barrel pokes into', () => {
+  const { grid, map } = yard();
+  const s = grid.fire({ x: 3.5, y: 4.5 }, 0.3, map);
+  assert.ok(Math.abs(Math.hypot(s.x - 3.5, s.y - 4.5) - G.BARREL) < 1e-9);
+  const flush = { x: 8 - G.HALF - 1e-9, y: 4.5 };
+  for (const aim of [0, 0.5, -0.5]) {
+    const t = grid.fire(flush, aim, map);
+    assert.ok(t.x < 8 - G.SHOT_RADIUS + 1e-9 && t.vx < 0 && t.bounces === G.SHOT_BOUNCES - 1);
+  }
+  // On the server too, and it comes straight back through the tank that shot it without harm.
+  const { room, ps, shoot } = range(2);
+  room.map[2] = G.BOX;
+  Object.assign(ps[0], { x: 2 - G.HALF - 1e-9 });
+  shoot(ps[0], 0);
+  for (let i = 0; i < 8; i++) { for (const q of room.shots) assert.ok(q.x < 2); room.tick(); }
+  assert.ok(room.shots[0].x < ps[0].x - G.TANK_RADIUS);
+  assert.equal(ps[0].life, 'alive');
+});
+
+test('shots hit the round tank that is drawn, not the square around it', () => {
+  for (const [dx, dy, dead] of [[0.42, 0.42, false], [0.47, 0, true], [0.34, 0.34, true], [0, -0.5, false]] as const) {
+    const { room, ps } = range(2), p = ps[1];
+    room.shots.push({ id: 99, color: 0, x: p.x + dx, y: p.y + dy, vx: 0, vy: 0, bounces: 1, owner: ps[0].id, armed: true });
+    room.tick();
+    assert.equal(p.life, dead ? 'dying' : 'alive', `${dx},${dy}`);
+  }
+});

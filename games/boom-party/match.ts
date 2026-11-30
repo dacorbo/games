@@ -198,8 +198,7 @@ export class BoomMatch implements Match {
       if (s.bounces < 0) return false;
       const owner = this.find(s.owner);
       if (!owner || Math.hypot(s.x - owner.x, s.y - owner.y) > G.SHOT_ARM) s.armed = true;
-      const reach = G.HALF + G.SHOT_RADIUS;
-      const hit = this.players.find(p => this.canHit(p, s.owner) && (s.armed || p.id !== s.owner) && Math.abs(p.x - s.x) < reach && Math.abs(p.y - s.y) < reach);
+      const hit = this.players.find(p => this.canHit(p, s.owner) && (s.armed || p.id !== s.owner) && Math.hypot(p.x - s.x, p.y - s.y) < G.TANK_RADIUS + G.SHOT_RADIUS);
       if (hit) this.kill(hit, s.owner, true);
       return !hit;
     });
@@ -242,9 +241,9 @@ export class BoomMatch implements Match {
       p.aim = i.aim ?? p.angle;
       if (this.settings.turrets && i.f && p.reload === 0 && !this.settle) {
         p.reload = G.SHOT_RELOAD; p.shield = 0;
-        // It starts under the turret, so a barrel poking into a wall can't shoot through it.
-        this.shots.push({ id: this.nextId++, color: p.color, x: p.x, y: p.y, vx: Math.cos(p.aim) * G.SHOT_SPEED, vy: Math.sin(p.aim) * G.SHOT_SPEED, bounces: G.SHOT_BOUNCES, owner: p.id, armed: false });
-        this.events.push({ e: 'shot', cell: c });
+        const id = this.nextId++;
+        this.shots.push({ id, color: p.color, ...this.grid.fire(p, p.aim, this.map), owner: p.id, armed: false });
+        this.events.push({ e: 'shot', cell: c, by: p.id, id });
       }
     } else if (p.life === 'ghost') {
       this.grid.moveGhost(p, i.dx, i.dy);

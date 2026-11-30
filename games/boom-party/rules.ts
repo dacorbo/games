@@ -5,8 +5,10 @@ export const FLOOR = 0, BOX = 1, FIXED = 2;
 export const GHOST_SPEED = 6, HALF = 0.36;
 export const LOB_FLIGHT = 0.9, LOB_FUSE = 1.2, LOB_BLAST = 1, LOB_CHARGE = 1;
 export const DIG = 2; // how far from a bomb bricks break; the blast itself can reach further
-// Turret shots bounce off everything solid and break nothing. They outrun even a Turbo tank.
-export const SHOT_SPEED = 10, SHOT_RADIUS = 0.09, SHOT_BOUNCES = 4, SHOT_RELOAD = 1.5;
+// Turret shots bounce off everything solid and break nothing. They go twice as fast as a Turbo tank.
+export const SHOT_SPEED = 15, SHOT_RADIUS = 0.09, SHOT_BOUNCES = 4, SHOT_RELOAD = 1.5;
+export const BARREL = 0.45; // shots start this far out, at the end of the gun
+export const TANK_RADIUS = 0.4; // tanks are drawn round, so shots hit a circle; walls still see a square of HALF
 export const SHOT_ARM = 1; // a shot can hit its own tank only once it has been this far away
 export const SHIELD = 2; // seconds a tank that just came back can't be bombed or shot, unless it shoots first
 export const RIM = 1; // how far outside the map ghosts ride
@@ -68,12 +70,13 @@ export type PlayerView = Vec & {
   aim: number; reload: number; // where the turret points, and seconds until it can fire
 };
 export type BombView = { id: number; color: number; cell: number; fuse: number; range: number; ghost: boolean; pass: number[] };
-export type ShotView = Vec & { id: number; color: number; vx: number; vy: number; bounces: number };
+export type Flight = Vec & { vx: number; vy: number; bounces: number };
+export type ShotView = Flight & { id: number; color: number };
 export type LobView = { id: number; color: number; from: Vec; cell: number; left: number };
 export type GameEvent =
   | { e: 'boom'; cells: number[]; boxes: number[] }
   | { e: 'dead'; id: number; by: number; shot: boolean } // by 0 is the gas
-  | { e: 'shot'; cell: number }
+  | { e: 'shot'; cell: number; by: number; id: number } // id is the new shot's
   | { e: 'bounce'; cell: number }
   | { e: 'drop'; cell: number }
   | { e: 'lob'; cell: number }
@@ -148,7 +151,6 @@ export function makeGrid(W: number, H: number) {
   function moveTank(b: Body, dx: number, dy: number, id: number, map: number[], bombs: BombView[], speed: number) {
     if (!dx && !dy) return;
     b.angle = Math.atan2(dy, dx);
-    const step = (speed * TICK) / Math.hypot(dx, dy);
     const solid = (x: number, y: number) => {
       if (x < 0 || y < 0 || x >= W || y >= H) return true;
       const c = cellOf(x, y);
@@ -156,37 +158,51 @@ export function makeGrid(W: number, H: number) {
     };
     const blocked = (x: number, y: number) =>
       solid(x - HALF, y - HALF) || solid(x + HALF, y - HALF) || solid(x - HALF, y + HALF) || solid(x + HALF, y + HALF);
+    let step = (speed * TICK) / Math.hypot(dx, dy);
+    // Sliding along a wall goes at full speed, not the share of it a free diagonal gets.
+    if (dx && dy && blocked(b.x + dx * step, b.y) !== blocked(b.x, b.y + dy * step)) step = speed * TICK;
     const slide = (from: number) => {
       const gap = Math.floor(from) + 0.5 - from;
       return from + Math.sign(gap) * Math.min(Math.abs(gap), step);
+    };
+    // Otherwise a blocked move goes as far as it can, so tanks stop flush against what is in the way.
+    const upTo = (from: number, to: number) => {
+      const edge = to > from ? Math.floor(to + HALF) - HALF - 1e-9 : Math.floor(to - HALF) + 1 + HALF + 1e-9;
+      return (to > from ? edge > from : edge < from) ? edge : from;
     };
     // Driving into a corner eases you toward the lane so gaps are easy to enter.
     if (dx) {
       const nx = b.x + dx * step;
       if (!blocked(nx, b.y)) b.x = nx;
-      else {
-        if (!dy && !solid(b.x + dx, b.y) && !blocked(b.x, slide(b.y))) b.y = slide(b.y);
-      }
+      else if (!dy && !solid(b.x + dx, b.y) && !blocked(b.x, slide(b.y))) b.y = slide(b.y);
+      else if (!blocked(upTo(b.x, nx), b.y)) b.x = upTo(b.x, nx);
     }
     if (dy) {
       const ny = b.y + dy * step;
       if (!blocked(b.x, ny)) b.y = ny;
-      else {
-        if (!dx && !solid(b.x, b.y + dy) && !blocked(slide(b.x), b.y)) b.x = slide(b.x);
-      }
+      else if (!dx && !solid(b.x, b.y + dy) && !blocked(slide(b.x), b.y)) b.x = slide(b.x);
+      else if (!blocked(b.x, upTo(b.y, ny))) b.y = upTo(b.y, ny);
     }
   }
 
   /** Moves a shot, bouncing it off walls. Returns how many it hit; below 0 bounces left it is spent. */
-  function moveShot(s: ShotView, dt: number, map: number[]): number {
+  function moveShot(s: Flight, dt: number, map: number[]): number {
     const solid = (x: number, y: number) => x < 0 || y < 0 || x >= W || y >= H || map[cellOf(x, y)] !== FLOOR;
-    // One axis at a time, so a shot can't slip diagonally between two walls.
+    // One axis at a time, so a shot can't slip diagonally between two walls. One that reaches a wall
+    // turns at its face and comes back the rest of the way.
     let hits = 0;
-    const nx = s.x + s.vx * dt, ny = s.y + s.vy * dt;
-    if (solid(nx + Math.sign(s.vx) * SHOT_RADIUS, s.y)) { s.vx = -s.vx; hits++; } else s.x = nx;
-    if (solid(s.x, ny + Math.sign(s.vy) * SHOT_RADIUS)) { s.vy = -s.vy; hits++; } else s.y = ny;
+    const nx = s.x + s.vx * dt, ex = Math.sign(s.vx) * SHOT_RADIUS;
+    if (solid(nx + ex, s.y)) { s.x = 2 * (Math.floor(nx + ex) + (ex < 0 ? 1 : 0) - ex) - nx; s.vx = -s.vx; hits++; } else s.x = nx;
+    const ny = s.y + s.vy * dt, ey = Math.sign(s.vy) * SHOT_RADIUS;
+    if (solid(s.x, ny + ey)) { s.y = 2 * (Math.floor(ny + ey) + (ey < 0 ? 1 : 0) - ey) - ny; s.vy = -s.vy; hits++; } else s.y = ny;
     s.bounces -= hits;
     return hits;
+  }
+  /** A new shot at the end of the barrel. It flies there from the middle of the tank, so a barrel poking into a wall can't shoot through it. */
+  function fire(p: Vec, aim: number, map: number[]): Flight {
+    const s = { x: p.x, y: p.y, vx: Math.cos(aim) * SHOT_SPEED, vy: Math.sin(aim) * SHOT_SPEED, bounces: SHOT_BOUNCES };
+    for (let left = BARREL / SHOT_SPEED; left > 1e-9; left -= TICK) moveShot(s, Math.min(left, TICK), map);
+    return s;
   }
 
   function moveGhost(b: Body, dx: number, dy: number) {
@@ -227,7 +243,7 @@ export function makeGrid(W: number, H: number) {
     return best;
   }
 
-  return { W, H, cellOf, center, neighbors, flood, blast, gasDistances, gasCenter, overlaps, moveTank, moveShot, moveGhost, inward, toRim, lobTarget };
+  return { W, H, cellOf, center, neighbors, flood, blast, gasDistances, gasCenter, overlaps, moveTank, moveShot, fire, moveGhost, inward, toRim, lobTarget };
 }
 
 export function generate(count: number, set: Settings = defaults(), rnd: () => number = Math.random): { grid: Grid; map: number[]; spawns: number[] } {
