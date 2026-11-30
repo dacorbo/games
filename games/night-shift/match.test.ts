@@ -304,11 +304,26 @@ test('real statues and thieves strike every pose equally often', () => {
   }
   for (const counts of [real, posed]) { const total = counts.reduce((a, b) => a + b, 0); for (const c of counts) assert.ok(Math.abs(c / total - 1 / G.POSES) < 0.09, String(counts)); }
 });
+test('a lone thief needs four treasures, carries slower and trips the alarm sooner than one of several', () => {
+  const steal = (n: number) => {
+    const { night, m, ts: [t], go, park, beside } = setup(n);
+    park(); Object.assign(t, beside(m.cases[0])); go(t.id, { a: true }, G.STEAL_TIME * 60 + 2);
+    assert.equal(t.carry, 0);
+    let wait = 0;
+    while (night.viewFor(1).alarm < 0 && wait < 300) { night.tick(); wait++; }
+    Object.assign(t, m.post); go(t.id, {}); const x = t.x; go(t.id, { dx: 1 }, 6);
+    return { target: night.target, wait: wait / 60, speed: (t.x - x) * 10 };
+  };
+  const alone = steal(2), pair = steal(3);
+  assert.deepEqual([alone.target, pair.target], [4, 4]);
+  assert.ok(Math.abs(alone.wait - 1) < 0.1 && Math.abs(pair.wait - 2.5) < 0.1, `${alone.wait} ${pair.wait}`);
+  assert.ok(Math.abs(alone.speed - 2.3) < 0.01 && Math.abs(pair.speed - 2.5) < 0.01, `${alone.speed} ${pair.speed}`);
+});
 test('alarms and the count reach the guard late, and say no more than the gallery', () => {
   const { night, m, ts: [t], go, park, beside, run } = setup(3);
   park(); Object.assign(t, beside(m.cases[0])); go(t.id, { a: true }, G.STEAL_TIME * 60 + 2);
   night.view(); assert.equal(night.viewFor(1).alarm, -1);
-  run(G.ALARM_DELAY + 0.1);
+  run(G.alarmDelay(night.thieves.length) + 0.1);
   night.view();
   assert.deepEqual(night.viewFor(1).events, [{ e: 'alarm', gallery: m.galleryAt(m.cases[0]) }]);
   assert.equal(night.viewFor(1).alarm, m.galleryAt(m.cases[0]));

@@ -249,7 +249,7 @@ export class NightMatch implements Match {
         return this.tell({ e: 'pose', plinth: spot }, 'thieves');
       }
     }
-    this.museum.walk(t, i.dx, i.dy, (t.carry >= 0 ? G.CARRY_SPEED : G.THIEF_SPEED) * TICK);
+    this.museum.walk(t, i.dx, i.dy, (t.carry >= 0 ? G.carrySpeed(this.thieves.length) : G.THIEF_SPEED) * TICK);
     this.work(t, i);
     const exit = this.museum.exits.findIndex((e, n) => this.jams[n] === 0 && Math.hypot(e.x - t.x, e.y - t.y) <= G.EXIT_REACH);
     if (t.carry >= 0 && exit >= 0) {
@@ -286,7 +286,7 @@ export class NightMatch implements Match {
       this.stopWork(t);
       this.tell({ e: 'stole', id: t.id, loot: job.on }, 'thieves');
       const gallery = this.museum.galleryAt(this.museum.cases[job.on]);
-      this.later.push({ at: this.time + G.ALARM_DELAY, run: () => { this.alarm = gallery; this.alarmLeft = G.ALARM; this.tell({ e: 'alarm', gallery }); } });
+      this.later.push({ at: this.time + G.alarmDelay(this.thieves.length), run: () => { this.alarm = gallery; this.alarmLeft = G.ALARM; this.tell({ e: 'alarm', gallery }); } });
     } else if (job.goal === 'rescue' && t.work >= G.RESCUE_TIME) {
       const jailed = this.thieves.filter(q => q.jailed);
       this.stopWork(t); t.freed += jailed.length; t.safe = G.SAFE;

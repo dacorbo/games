@@ -93,7 +93,7 @@ function open(ctx: GameContext): GameScreen {
   function move(b: Vec, dx: number, dy: number) {
     const { v, own } = snap!;
     if (role === 'guard' && v.guard.stun > 0) return;
-    maps[v.map].walk(b, dx, dy, (role === 'guard' ? G.GUARD_SPEED : own.me && own.me.carry >= 0 ? G.CARRY_SPEED : G.THIEF_SPEED) * TICK);
+    maps[v.map].walk(b, dx, dy, (role === 'guard' ? G.GUARD_SPEED : own.me && own.me.carry >= 0 ? G.carrySpeed(v.thieves.length) : G.THIEF_SPEED) * TICK);
   }
   function tick() {
     const { dx, dy, a } = read();

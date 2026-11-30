@@ -22,7 +22,9 @@ export const INFO: GameInfo = {
 
 // ---- tuning ----
 export const INTRO = 5, OVER = 8, HURRY = 30;
-export const GUARD_SPEED = 3.1, THIEF_SPEED = 3, CARRY_SPEED = 2.5; // squares a second
+export const GUARD_SPEED = 3.1, THIEF_SPEED = 3; // squares a second
+/** A lone thief is easier on the guard: slower with loot, and the alarm goes off sooner. */
+export const carrySpeed = (thieves: number) => (thieves === 1 ? 2.3 : 2.5);
 export const RANGE = 7.5, GLOW = 1.7; // how far the flashlight reaches, and the dim light around the guard
 export const GRAB_THIEF = 1, GRAB_STATUE = 1.5, GRAB_ANGLE = 0.95, GRAB_COOL = 0.7;
 export const STUN = 3; // for grabbing real art
@@ -35,7 +37,8 @@ export const EXIT_REACH = 0.75;
 export const JAM = 15;
 export const RATTLE = 4;
 /** The guard hears about a theft late, so an alarm never says where a thief is now. */
-export const ALARM_DELAY = 2.5, ALARM = 5, LEDGER_DELAY = 5;
+export const alarmDelay = (thieves: number) => (thieves === 1 ? 1 : 2.5);
+export const ALARM = 5, LEDGER_DELAY = 5;
 export const FILLED = 0.6; // share of plinths that hold real statues
 export const BOT_AFTER = 4; // seconds the guard can be away before the night manager takes over
 
@@ -45,8 +48,8 @@ export const LOOT = [
   'Enchanted Egg', 'Opal Toothbrush', 'Mummy Burrito', 'Ivory Button',
 ];
 
-/** Enough that everyone has to steal, but never the whole museum. */
-export const haulFor = (thieves: number, cases: number, extra: number) => Math.min(cases - 2, 2 + Math.ceil(thieves * 0.85) + extra);
+/** Enough that everyone has to steal and a lone thief is out for a while, but never the whole museum. */
+export const haulFor = (thieves: number, cases: number, extra: number) => Math.min(cases - 2, Math.max(4, 2 + Math.ceil(thieves * 0.85)) + extra);
 
 // ---- what the guard can see ----
 export type Light = Vec & { aim: number; stun: number; lit: number }; // lit: the gallery whose lights are on, or -1
