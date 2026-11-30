@@ -3,5 +3,6 @@ import { boomParty } from './boom-party/match.ts';
 import { divotDerby } from './divot-derby/match.ts';
 import { sealedBid } from './sealed-bid/match.ts';
 import { offBeat } from './off-beat/match.ts';
+import { switchboard } from './switchboard/match.ts';
 
-export const games: ServerGame[] = [boomParty, divotDerby, sealedBid, offBeat];
+export const games: ServerGame[] = [boomParty, divotDerby, sealedBid, offBeat, switchboard];

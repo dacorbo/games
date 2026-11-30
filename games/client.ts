@@ -3,6 +3,7 @@ import { boomParty } from './boom-party/client.ts';
 import { divotDerby } from './divot-derby/client.ts';
 import { sealedBid } from './sealed-bid/client.ts';
 import { offBeat } from './off-beat/client.ts';
+import { switchboard } from './switchboard/client.ts';
 
 /** In the order they appear on the game shelf. */
-export const games: ClientGame[] = [boomParty, divotDerby, sealedBid, offBeat];
+export const games: ClientGame[] = [boomParty, divotDerby, sealedBid, offBeat, switchboard];

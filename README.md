@@ -69,3 +69,14 @@ A brawl between percussion instruments on a drum machine. Moves only count on th
 - Everyone's moves for a beat happen together once all have arrived, or 0.2 seconds after its window shuts. Browsers report when a key went down, so ping doesn't change a verdict.
 - The soundcheck moves your beat if you are steadily early or late, such as on Bluetooth. `[` and `]` move it by hand.
 - Songs are in `shared/brawls.ts`. Rules, section set lists, and the host's options (`SETTINGS`) are in `games/off-beat/rules.ts`.
+
+## Switchboard
+
+<img src="games/switchboard/icon.svg" width="64" height="64" alt="">
+
+Co-op, for 2 to 8 people on a voice call. Run a valley's telephone exchange on the night the dam fails, and last until dawn.
+
+- A caller asks for someone in a roundabout way. The gossip that identifies them and their address is split between everyone's notebooks, so talk. Then one player plugs the caller into a cord and whoever has the house plugs it into the same one.
+- Pick a caller or house, then click a cord or press its letter. Slips about people who moved beat the old directory.
+- The night worsens in five stages. Lost callers and wrong numbers raise the water; calls put through lower it a little.
+- Rules, words and the host's options (`SETTINGS`) are in `games/switchboard/rules.ts`.
