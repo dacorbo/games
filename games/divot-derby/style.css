@@ -1,10 +1,10 @@
 [data-screen=game][data-game=divot-derby]{--bg:#2f8f83;--text:#fff6e0;--deep:#1d5f57;background-image:radial-gradient(#1d5f5730 22%,#0000 23%),radial-gradient(#1d5f5730 22%,#0000 23%);background-size:56px 56px;background-position:0 0,28px 28px}
-[data-game=divot-derby] #stage canvas{touch-action:none;cursor:crosshair}
+.dd-hole{position:absolute;inset:0;touch-action:none;cursor:crosshair}
 [data-game=divot-derby] #banner{z-index:1;color:var(--go);text-shadow:0 5px 0 var(--go-ink)}[data-game=divot-derby] #end{z-index:2}
 .dd-intro{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.5rem;text-align:center;pointer-events:none;padding:1rem;text-shadow:0 3px 0 #2b2118;background:radial-gradient(#0009,#0000 65%)}
-.dd-intro b{font:clamp(2.2rem,7vw,5rem)/1 var(--display);color:var(--go);text-shadow:0 5px 0 #2b2118}.dd-intro small{font-size:1.1rem;font-weight:700}.dd-intro p{font-size:1.2rem;font-weight:700}
-.dd-card{position:absolute;left:50%;top:50%;translate:-50% -50%;max-width:96%;max-height:96%;overflow:auto;background:var(--card);color:var(--card-ink);padding:1.3rem 1.6rem;border-radius:1rem;box-shadow:0 10px 0 var(--edge);text-align:center}
-.dd-card table{border-collapse:collapse;margin:.8rem auto}.dd-card td,.dd-card th{padding:.3rem .55rem;border-bottom:2px solid #cdbf9d88;min-width:1.9rem}
-.dd-card th{text-align:left;max-width:11rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dd-card th.lead{color:#b02812}.dd-card th i{display:inline-block;width:.85em;height:.85em;border-radius:50%;margin-right:.5em;box-shadow:0 0 0 2px #2b2118}
+.dd-intro b{font:clamp(2.2rem,7vw,5rem)/1 var(--display);color:var(--go);text-shadow:0 5px 0 #2b2118}.dd-intro small{font-size:1.1rem;font-weight:700}.dd-intro p{font-size:1.2rem;font-weight:700;margin:0}
+.dd-card{width:auto;max-height:96%;padding:1.3rem 1.6rem;box-shadow:0 10px 0 var(--edge)}
+.dd-card table{margin:.8rem auto}.dd-card td,.dd-card thead th{text-align:center;font-size:1em}.dd-card td,.dd-card th{padding:.3rem .55rem;border-bottom:2px solid #cdbf9d88;min-width:1.9rem}
+.dd-card th{max-width:11rem}.dd-card thead :first-child{text-align:left}.dd-card thead th:not(:first-child,.sum){font-weight:400}.dd-card tbody tr+tr{border:0}.dd-card th.lead{color:#b02812}.dd-card th i{box-shadow:0 0 0 2px #2b2118}
 .dd-card .sum{font-weight:700;background:#eadfc2}.dd-card .good{color:#fff;background:#1b7a66;font-weight:700;border-radius:.4rem}
 .dd-taunts{position:absolute;bottom:0;left:0;right:0;display:flex;gap:.4rem;justify-content:center}.dd-taunts button{font-size:.85rem;padding:.2em .7em;background:#1d5f57cc;border-color:#fff6e055}

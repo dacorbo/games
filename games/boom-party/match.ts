@@ -1,17 +1,24 @@
 import * as G from './rules.ts';
-import * as M from '../../shared/music.ts';
+import { read } from './input.ts';
+import { SONGS } from '../../shared/music.ts';
 import { TICK } from '../../shared/protocol.ts';
-import type { Match, MatchContext, ServerGame } from '../../shared/server/match.ts';
+import type { GameMatch, ServerContext } from '../../kit/game.ts';
+import { Events } from '../../kit/match/events.ts';
+import { NotTwice, countIn, endMusic, shift } from '../../kit/match/music.ts';
+import { Phases } from '../../kit/match/phase.ts';
+import { Seats } from '../../kit/match/seats.ts';
+import { leaders, outcome } from '../../kit/match/standings.ts';
+import { Metered } from '../../kit/net/inbox.ts';
 
-type Player = G.PlayerView & { dying: number; queue: G.Input[]; ack: number; credit: number; held: boolean; holding: number };
+type Player = G.PlayerView & { dying: number; inbox: Metered<G.Control>; held: boolean; holding: number };
 type Bomb = G.BombView & { owner: number };
 type Shot = G.ShotView & { owner: number; armed: boolean };
 type Lob = G.LobView & { owner: number };
 
-const lastSong = new WeakMap<object, number>(); // by room, so no song plays twice in a row
+const songs = new NotTwice();
 
-export class BoomMatch implements Match {
-  players: Player[] = [];
+export class BoomMatch implements GameMatch<G.View, G.Own, G.Input> {
+  players: Seats<Player>;
   settings: G.Settings;
   grid: G.Grid;
   map: number[];
@@ -20,8 +27,8 @@ export class BoomMatch implements Match {
   shots: Shot[] = [];
   flames: { cells: number[]; ttl: number; owner: number }[] = [];
   gas: G.Gas | null = null;
-  phase: G.Phase = 'countdown';
-  left = 3; settle = 0; time = 0; winner = 0;
+  phase = new Phases<G.Phase>('countdown', 3);
+  settle = 0; time = 0; winner = 0;
   result: string | null = null;
   readonly size: number; // players who started this match
   private gasDist: number[] = [];
@@ -29,73 +36,56 @@ export class BoomMatch implements Match {
   private level = 0; // how intense the battle music is
   private nextId = 1;
   private mapDirty = true;
-  private events: G.GameEvent[] = [];
-  private ctx: MatchContext;
+  private events = new Events<G.GameEvent>();
+  private ctx: ServerContext<G.Settings>;
 
-  constructor(ctx: MatchContext) {
+  constructor(ctx: ServerContext<G.Settings>) {
     this.ctx = ctx;
-    this.settings = G.inEffect(ctx.settings as G.Settings);
+    this.settings = G.inEffect(ctx.settings);
     const roster = ctx.players(), active = roster.filter(p => p.connected);
     const { grid, map, spawns } = G.generate(active.length, this.settings);
     this.grid = grid; this.map = map; this.size = active.length;
-    for (const p of roster) this.join(p.id, p.color);
-    active.forEach((p, i) => Object.assign(this.find(p.id)!, grid.center(spawns[i]), { life: 'alive', lives: this.settings.lives }));
+    this.players = new Seats(ctx, (id, color): Player => ({ id, color, x: 0, y: 0, angle: -Math.PI / 2, go: 0, aim: -Math.PI / 2, reload: 0, life: 'spectator', cooldown: 0, gas: 0, charge: 0, lives: 0, kills: 0, shield: 0, dying: 0, inbox: new Metered(), held: false, holding: 0 }));
+    for (const p of roster) this.players.add(p.id, p.color);
+    active.forEach((p, i) => Object.assign(this.players.find(p.id)!, grid.center(spawns[i]), { life: 'alive', lives: this.settings.lives }));
     if (this.settings.gas) {
       const center = grid.gasCenter(map);
       this.gasDist = grid.gasDistances(map, center);
       this.gasMax = Math.max(...this.gasDist.filter(Number.isFinite));
       this.gas = G.gasAt(center, 0, this.settings.time, this.gasMax);
     }
-    let seed = Math.floor(Math.random() * 2 ** 30);
-    if (M.songOf(seed) === lastSong.get(ctx.music)) seed += 1 + Math.floor(Math.random() * (M.SONGS - 1));
-    lastSong.set(ctx.music, M.songOf(seed));
-    const c = ctx.music.cue('countdown', undefined, seed);
-    ctx.music.cue('battle', c.start + 3, c.seed);
+    countIn(ctx, 3, 'battle', { seed: songs.seed(ctx, Math.floor(Math.random() * 2 ** 30), SONGS) });
   }
-
-  private find(id: number) { return this.players.find(p => p.id === id); }
 
   join(id: number, color: number) {
     this.mapDirty = true;
-    const back = this.find(id);
-    if (back) this.letGo(back, { ack: 0 });
-    else this.players.push({ id, color, x: 0, y: 0, angle: -Math.PI / 2, go: 0, aim: -Math.PI / 2, reload: 0, life: 'spectator', cooldown: 0, gas: 0, charge: 0, lives: 0, kills: 0, shield: 0, dying: 0, queue: [], ack: 0, credit: 0, held: false, holding: 0 });
+    const back = this.players.find(id);
+    if (back) { this.letGo(back); back.inbox.reset(); }
+    else this.players.add(id, color);
   }
-  leave(id: number) { const p = this.find(id); if (p) this.letGo(p); }
-  remove(id: number) { this.players = this.players.filter(p => p.id !== id); }
-  private letGo(p: Player, more: Partial<Player> = {}) { Object.assign(p, { queue: [], held: false, holding: 0, charge: 0 }, more); }
+  leave(id: number) { const p = this.players.find(id); if (p) this.letGo(p); }
+  remove(id: number) { const p = this.players.find(id); if (p) this.players.drop(p); }
+  private letGo(p: Player) { p.inbox.drop(); Object.assign(p, { held: false, holding: 0, charge: 0 }); }
 
-  input(id: number, data: unknown) {
-    const p = this.find(id), i = data as Partial<G.Input> | null;
-    if (!p || this.phase !== 'play' || !i || !Number.isSafeInteger(i.seq) || i.seq! <= (p.queue.at(-1)?.seq ?? p.ack)) return;
-    const axis = (v: unknown) => (v === 1 || v === -1 ? v : 0);
-    p.queue.push({ seq: i.seq!, dx: axis(i.dx), dy: axis(i.dy), a: i.a === true, f: i.f === true, aim: Number.isFinite(i.aim) ? i.aim! : null });
-    if (p.queue.length > 12) p.queue.shift();
-  }
+  input(id: number, { seq, ...k }: G.Input) { if (this.phase.is('play')) this.players.find(id)?.inbox.push(seq, k); }
 
   tick() {
+    const { phase } = this, up = phase.tick();
     this.time += TICK;
-    this.left = Math.max(0, this.left - TICK);
-    if (this.phase === 'countdown' && this.left === 0) { this.phase = 'play'; this.left = this.settings.time; }
-    else if (this.phase === 'play') this.play(TICK);
-    else if (this.phase === 'over' && this.left === 0) this.result = this.outcome();
-  }
-  private outcome() {
-    const w = this.ctx.players().find(p => p.id === this.winner);
-    return w ? `${w.name} wins!` : this.size === 1 ? 'Practice over' : 'Draw!';
+    if (phase.is('play')) this.play(TICK);
+    else if (!up) return;
+    else if (phase.is('countdown')) phase.enter('play', this.settings.time);
+    else this.result = outcome([this.players.name(this.winner)], { none: this.size === 1 ? 'Practice over' : 'Draw!' });
   }
 
   /** Raises the stakes on the next bar line without restarting the song. */
   private intensify(level: number) {
-    const c = this.ctx.music.playing();
-    if (level <= this.level || !c || !['battle', 'duel'].includes(c.mode)) return;
-    this.level = level;
-    const { start, from } = M.nextBar(c, this.ctx.music.now());
-    this.ctx.music.cue(level === 2 ? 'hurry' : 'duel', start, c.seed, from);
+    if (level > this.level && shift(this.ctx, level === 2 ? 'hurry' : 'duel', ['battle', 'duel'])) this.level = level;
   }
 
   private play(dt: number) {
-    for (const p of this.players) {
+    const { phase, players: { list } } = this;
+    for (const p of list) {
       p.cooldown = Math.max(0, p.cooldown - dt);
       p.reload = Math.max(0, p.reload - dt);
       p.shield = Math.max(0, p.shield - dt);
@@ -105,19 +95,13 @@ export class BoomMatch implements Match {
         p.life = 'ghost'; p.cooldown = 1; p.held = true; p.holding = 0;
         this.grid.toRim(p);
       }
-      // Earned credit absorbs network jitter without letting anyone move faster than real time.
-      p.credit = Math.min(12, p.credit + 1);
-      for (let n = 0; n < 2 && p.queue.length && p.credit >= 1; n++) {
-        if (n && p.queue.length < 2) break;
-        p.credit--;
-        this.apply(p, p.queue.shift()!);
-      }
+      p.inbox.drain(k => this.apply(p, k));
     }
     for (const l of this.lobs) if ((l.left -= dt) <= 0) this.place(l.cell, l.owner, l.color, true);
     this.lobs = this.lobs.filter(l => l.left > 0);
     for (const b of this.bombs) {
       b.fuse -= dt;
-      b.pass = b.pass.filter(id => { const p = this.players.find(q => q.id === id); return p?.life === 'alive' && this.grid.overlaps(p, b.cell); });
+      b.pass = b.pass.filter(id => { const p = this.players.find(id); return p?.life === 'alive' && this.grid.overlaps(p, b.cell); });
     }
     this.moveShots(dt); // before the blasts, so a bomb that gets shot goes off this tick
     // All bombs due this tick see the same map, so order never changes the result.
@@ -129,7 +113,7 @@ export class BoomMatch implements Match {
       const boxes = b.ghost ? [] : hit.boxes;
       boxes.forEach(c => broken.add(c));
       this.flames.push({ cells: hit.cells, ttl: 0.35, owner: b.owner });
-      this.events.push({ e: 'boom', cells: hit.cells, boxes });
+      this.events.must({ e: 'boom', cells: hit.cells, boxes });
       // Any bomb the blast reaches joins this loop, so a whole chain goes off at once.
       due.push(...this.bombs.filter(o => hit.cells.includes(o.cell)));
       this.bombs = this.bombs.filter(o => !hit.cells.includes(o.cell));
@@ -137,33 +121,32 @@ export class BoomMatch implements Match {
     for (const c of broken) { this.map[c] = G.FLOOR; this.mapDirty = true; }
     for (const f of this.flames) {
       f.ttl -= dt;
-      for (const p of this.players)
+      for (const p of list)
         if (this.canHit(p, f.owner) && f.cells.some(c => this.grid.overlaps(p, c, 0.15))) this.kill(p, f.owner);
     }
     this.flames = this.flames.filter(f => f.ttl > 0);
     this.spreadGas(dt);
 
     const standing = this.standing();
-    if (this.left < 30) this.intensify(2);
+    if (phase.left < 30) this.intensify(2);
     else if (standing.length === 2 && this.size > 2) this.intensify(1);
     // A short settle lets simultaneous deaths count as a draw. Solo practice ends only on the last death.
     if (standing.length <= (this.size > 1 ? 1 : 0)) this.settle += dt;
-    if (this.settle > 1 || this.left === 0) {
-      this.phase = 'over'; this.left = 4;
+    if (this.settle > 1 || phase.left === 0) {
+      phase.enter('over', 4);
       const w = this.settle > 1 ? standing[0] : this.leader(standing);
       if (w) this.winner = w.id;
-      const c = this.ctx.music.cue(w ? 'champ' : 'draw');
-      this.ctx.music.cue('lobby', c.start + 4);
+      endMusic(this.ctx, w ? 'champ' : 'draw');
     }
   }
 
   /** Everyone still in the match, including those about to come back. */
-  private standing() { return this.players.filter(p => p.life === 'alive' || (p.life === 'dying' && p.lives > 0)); }
+  private standing() { return this.players.list.filter(p => p.life === 'alive' || (p.life === 'dying' && p.lives > 0)); }
   /** Who wins when time runs out: most lives, then most kills. With one life each, surviving isn't enough. */
   private leader(standing: Player[]) {
     if (this.size === 1 || this.settings.lives === 1) return;
-    const [a, b] = [...standing].sort((a, b) => b.lives - a.lives || b.kills - a.kills);
-    return a && b && a.lives === b.lives && a.kills === b.kills ? undefined : a;
+    const best = leaders(standing, p => p.lives, p => p.kills);
+    return best.length === 1 ? best[0] : undefined;
   }
   private canHit(p: Player, by: number) { return p.life === 'alive' && !p.shield && (this.settings.friendly > 0 || p.id !== by); }
 
@@ -171,7 +154,7 @@ export class BoomMatch implements Match {
     const { grid, map, gas, settings } = this;
     const taken = new Set([...this.bombs, ...this.lobs].map(b => b.cell));
     const marked = new Set(this.bombs.flatMap(b => grid.blast(map, b.cell, b.range).cells));
-    const others = this.players.filter(q => q.life === 'alive');
+    const others = this.players.list.filter(q => q.life === 'alive');
     const wishes: ((c: number) => boolean)[] = [ // most important first; one nothing meets is dropped
       c => !taken.has(c),
       c => !gas || this.gasDist[c] <= gas.radius,
@@ -194,11 +177,11 @@ export class BoomMatch implements Match {
   private moveShots(dt: number) {
     this.shots = this.shots.filter(s => {
       const hits = this.grid.moveShot(s, dt, this.map);
-      if (hits) this.events.push({ e: 'bounce', cell: this.grid.cellOf(s.x, s.y) });
+      if (hits) this.events.add({ e: 'bounce', cell: this.grid.cellOf(s.x, s.y) });
       if (s.bounces < 0) return false;
-      const owner = this.find(s.owner);
+      const owner = this.players.find(s.owner);
       if (!owner || Math.hypot(s.x - owner.x, s.y - owner.y) > G.SHOT_ARM) s.armed = true;
-      const hit = this.players.find(p => this.canHit(p, s.owner) && (s.armed || p.id !== s.owner) && Math.hypot(p.x - s.x, p.y - s.y) < G.TANK_RADIUS + G.SHOT_RADIUS);
+      const hit = this.players.list.find(p => this.canHit(p, s.owner) && (s.armed || p.id !== s.owner) && Math.hypot(p.x - s.x, p.y - s.y) < G.TANK_RADIUS + G.SHOT_RADIUS);
       if (hit) { this.kill(hit, s.owner, true); return false; }
       // Only a shot coming at a bomb sets it off, so a tank on top of one can shoot away from it.
       const bomb = this.bombs.find(b => {
@@ -212,32 +195,31 @@ export class BoomMatch implements Match {
 
   private kill(p: Player, by: number, shot = false) {
     p.lives--;
-    const killer = by === p.id ? undefined : this.find(by);
+    const killer = by === p.id ? undefined : this.players.find(by);
     if (killer) killer.kills++;
     p.life = 'dying'; p.dying = 1.5; p.holding = 0; p.charge = 0; p.go = 0;
-    this.events.push({ e: 'dead', id: p.id, by, shot });
+    this.events.must({ e: 'dead', id: p.id, by, shot });
   }
 
   private spreadGas(dt: number) {
     if (!this.gas) return;
     const was = this.gas;
-    const gas = this.gas = G.gasAt(was.center, this.settings.time - this.left, this.settings.time, this.gasMax);
-    if (was.wait > 0 && gas.wait === 0) this.events.push({ e: 'gas' });
+    const gas = this.gas = G.gasAt(was.center, this.settings.time - this.phase.left, this.settings.time, this.gasMax);
+    if (was.wait > 0 && gas.wait === 0) this.events.must({ e: 'gas' });
     if (gas.radius < this.gasMax) {
       const cells = [...this.map.keys()].filter(c => this.map[c] === G.BOX && this.gasDist[c] > gas.radius - G.GAS_CRUMBLE);
       for (const c of cells) this.map[c] = G.FLOOR;
-      if (cells.length) { this.mapDirty = true; this.events.push({ e: 'crumble', cells }); }
+      if (cells.length) { this.mapDirty = true; this.events.must({ e: 'crumble', cells }); }
     }
     if (this.settle) return; // the match is decided, so the gas can't turn a win into a draw
-    for (const p of this.players) {
+    for (const p of this.players.list) {
       if (p.life !== 'alive') continue;
       if (this.gasDist[this.grid.cellOf(p.x, p.y)] <= gas.radius) p.gas = Math.max(0, p.gas - dt / 2);
       else if ((p.gas += dt) >= G.GAS_LIMIT) this.kill(p, 0);
     }
   }
 
-  private apply(p: Player, i: G.Input) {
-    p.ack = i.seq;
+  private apply(p: Player, i: G.Control) {
     const pressed = i.a && !p.held;
     if (p.life === 'alive') {
       this.grid.moveTank(p, i.dx, i.dy, p.id, this.map, this.bombs, this.settings.speed);
@@ -249,7 +231,7 @@ export class BoomMatch implements Match {
         p.reload = G.SHOT_RELOAD; p.shield = 0;
         const id = this.nextId++;
         this.shots.push({ id, color: p.color, ...this.grid.fire(p, p.aim, this.map), owner: p.id, armed: false });
-        this.events.push({ e: 'shot', cell: c, by: p.id, id });
+        this.events.must({ e: 'shot', cell: c, by: p.id, id });
       }
     } else if (p.life === 'ghost') {
       this.grid.moveGhost(p, i.dx, i.dy);
@@ -260,7 +242,7 @@ export class BoomMatch implements Match {
         const cell = this.grid.lobTarget(p, p.holding, this.map);
         if (cell >= 0 && ready) {
           this.lobs.push({ id: this.nextId++, color: p.color, from: { x: p.x, y: p.y }, cell, left: G.LOB_FLIGHT, owner: p.id });
-          this.events.push({ e: 'lob', cell });
+          this.events.must({ e: 'lob', cell });
           // Ghosts slow down once it's a duel so they don't decide it.
           p.cooldown = this.settings.lobs * (this.standing().length <= 2 ? 2 : 1);
         }
@@ -274,23 +256,23 @@ export class BoomMatch implements Match {
   private place(cell: number, owner: number, color: number, ghost: boolean) {
     this.bombs.push({
       id: this.nextId++, color, cell, owner, ghost, fuse: ghost ? G.LOB_FUSE : this.settings.fuse, range: ghost ? G.LOB_BLAST : this.settings.blast,
-      pass: this.players.filter(p => p.life === 'alive' && this.grid.overlaps(p, cell)).map(p => p.id),
+      pass: this.players.list.filter(p => p.life === 'alive' && this.grid.overlaps(p, cell)).map(p => p.id),
     });
-    this.events.push({ e: 'drop', cell });
+    this.events.must({ e: 'drop', cell });
   }
 
   view(): G.View {
-    const players: G.PlayerView[] = this.players.map(({ id, color, x, y, angle, go, life, cooldown, charge, gas, aim, reload, lives, kills, shield }) => ({ id, color, x, y, angle, go, life, cooldown, charge, gas, aim, reload, lives, kills, shield }));
+    const players: G.PlayerView[] = this.players.list.map(({ id, color, x, y, angle, go, life, cooldown, charge, gas, aim, reload, lives, kills, shield }) => ({ id, color, x, y, angle, go, life, cooldown, charge, gas, aim, reload, lives, kills, shield }));
     const view: G.View = {
-      time: this.time, clock: this.ctx.music.now(), phase: this.phase, left: this.left, winner: this.winner, solo: this.size === 1,
-      players, bombs: this.bombs.map(({ owner, ...b }) => b), lobs: this.lobs.map(({ owner, ...l }) => l), shots: this.shots.map(({ owner, armed, ...s }) => s), gas: this.gas, events: this.events,
+      time: this.time, clock: this.ctx.music.now(), phase: this.phase.name, left: this.phase.left, winner: this.winner, solo: this.size === 1,
+      players, bombs: this.bombs.map(({ owner, ...b }) => b), lobs: this.lobs.map(({ owner, ...l }) => l), shots: this.shots.map(({ owner, armed, ...s }) => s), gas: this.gas, events: this.events.take(),
       ...(this.mapDirty ? { map: { w: this.grid.W, h: this.grid.H, cells: this.map } } : {}),
     };
-    this.events = []; this.mapDirty = false;
+    this.mapDirty = false;
     return view;
   }
   watch() { this.mapDirty = true; }
-  viewFor(id: number) { return { ack: this.find(id)?.ack ?? 0 }; }
+  viewFor(id: number): G.Own { return { ack: this.players.find(id)?.inbox.ack ?? 0 }; }
 }
 
-export const boomParty: ServerGame = { info: G.INFO, start: ctx => new BoomMatch(ctx) };
+export const boomParty = G.GAME.server({ input: read, start: ctx => new BoomMatch(ctx) });

@@ -1,9 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as G from './rules.ts';
-import { BoomMatch } from './match.ts';
-import { COLORS } from '../../shared/protocol.ts';
-import { Music } from '../../shared/server/music.ts';
+import { boomParty, type BoomMatch } from './match.ts';
+import { testMatch } from '../../kit/testing/match.ts';
 
 test('random maps: starts are sealed, escapable, and diggable to each other', () => {
   for (let n = 1; n <= 8; n++) for (let k = 0; k < 60; k++) {
@@ -21,14 +20,13 @@ test('random maps: starts are sealed, escapable, and diggable to each other', ()
 });
 
 function setup(n: number, change: Partial<G.Settings> = {}) {
-  const people = COLORS.slice(0, n).map((_, i) => ({ id: i + 1, name: 'p' + i, color: i, connected: true }));
-  const room = new BoomMatch({ players: () => people, settings: { ...G.defaults(), ...change }, music: new Music() }), ps = [...room.players];
-  while (room.phase !== 'play') room.tick();
+  const t = testMatch(boomParty, n, change), { m: room, input } = t, ps = [...room.players.list];
+  t.until(m => m.phase.is('play'));
   let seq = 0;
   const go = (p: { id: number }, dx: number, dy: number, a: boolean, ticks = 1) => {
-    for (let i = 0; i < ticks; i++) { room.input(p.id, { seq: ++seq, dx, dy, a }); room.tick(); }
+    for (let i = 0; i < ticks; i++) { input(p.id, { seq: ++seq, dx, dy, a }); room.tick(); }
   };
-  return { room, ps, go };
+  return { room, ps, go, input };
 }
 const run = (room: BoomMatch, s: number) => { for (let i = 0; i < s * 60; i++) room.tick(); };
 
@@ -42,7 +40,7 @@ test('a bomb breaks boxes, spares steel, and kills its owner', () => {
   for (const c of boxes) assert.equal(room.map[c], G.FLOOR);
   before.forEach((v, c) => { if (v === G.FIXED) assert.equal(room.map[c], G.FIXED); });
   assert.equal(ps[0].life, 'dying');
-  assert.equal(room.phase, 'play');
+  assert.equal(room.phase.name, 'play');
 });
 
 test('dead players become ghosts on the rim and can lob without breaking boxes', () => {
@@ -65,21 +63,21 @@ test('last tank wins and the game ends', () => {
   const { room, ps, go } = setup(2);
   go(ps[0], 0, 0, true);
   run(room, G.defaults().fuse + 1.5);
-  assert.equal(room.phase, 'over');
+  assert.equal(room.phase.name, 'over');
   assert.equal(room.winner, ps[1].id);
   run(room, 4.1);
-  assert.equal(room.result, 'p1 wins!');
+  assert.equal(room.result, 'p2 wins!');
 });
 
 test('flooding inputs cannot make a tank faster than real time', () => {
-  const { room, ps } = setup(2);
+  const { room, ps, input } = setup(2);
   let seq = 0;
   const p = ps[0];
-  for (let t = 0; t < 120; t++) { for (let k = 0; k < 10; k++) room.input(p.id, { seq: ++seq, dx: 0, dy: 0, a: false }); room.tick(); }
-  assert.ok(p.ack <= seq);
+  for (let t = 0; t < 120; t++) { for (let k = 0; k < 10; k++) input(p.id, { seq: ++seq, dx: 0, dy: 0, a: false }); room.tick(); }
+  assert.ok(p.inbox.ack <= seq);
   let applied = 0;
   (room as any).apply = () => applied++;
-  for (let t = 0; t < 120; t++) { for (let k = 0; k < 10; k++) room.input(p.id, { seq: ++seq, dx: 0, dy: 0, a: false }); room.tick(); }
+  for (let t = 0; t < 120; t++) { for (let k = 0; k < 10; k++) input(p.id, { seq: ++seq, dx: 0, dy: 0, a: false }); room.tick(); }
   assert.ok(applied <= 132, String(applied));
 });
 
@@ -88,7 +86,7 @@ test('tanks never end up inside a wall', () => {
   room.gas = null; // this holds the clock still for longer than a tank could survive it
   for (let i = 0; i < 300; i++) {
     go(ps[0], Math.floor(Math.random() * 3) - 1, Math.floor(Math.random() * 3) - 1, false, 8);
-    room.left = 99;
+    room.phase.left = 99;
     room.map.forEach((v, c) => { if (v !== G.FLOOR) assert.ok(!room.grid.overlaps(ps[0], c)); });
   }
 });
@@ -110,14 +108,14 @@ test('every mix of map settings gives a full game a fair map', () => {
 });
 
 test('with ghosts off, the dead sit out the rest of the game', () => {
-  const { room, ps } = setup(3, { lobs: 0, fuse: 2, time: 60 });
-  assert.equal(room.left, 60);
-  room.input(ps[0].id, { seq: 1, dx: 0, dy: 0, a: true });
+  const { room, ps, input } = setup(3, { lobs: 0, fuse: 2, time: 60 });
+  assert.equal(room.phase.left, 60);
+  input(ps[0].id, { seq: 1, dx: 0, dy: 0, a: true });
   run(room, 2.1);
   assert.equal(ps[0].life, 'dying');
   run(room, 2);
   assert.equal(ps[0].life, 'spectator');
-  assert.equal(room.phase, 'play');
+  assert.equal(room.phase.name, 'play');
 });
 
 test('a tank can drop ten bombs back to back, one per square, and no more', () => {
@@ -135,7 +133,7 @@ test('a tank can drop ten bombs back to back, one per square, and no more', () =
 
 test('a draw ends the game too', () => {
   const { room } = setup(2);
-  room.left = 0.01;
+  room.phase.left = 0.01;
   run(room, 4.2);
   assert.equal(room.result, 'Draw!');
 });
@@ -179,7 +177,7 @@ test('gas closes in stages, always leaves a connected safe area, and ends up eve
 test('a tank always has time to outrun the gas, even in the worst case', () => {
   const speed = 3.7;
   for (let k = 0; k < 20; k++) {
-    const { room, ps } = setup(1, { size: 3, time: 60, speed, gas: 1 });
+    const { room, ps, input } = setup(1, { size: 3, time: 60, speed, gas: 1 });
     const p = ps[0];
     const dist = room.grid.gasDistances(room.map, room.gas!.center);
     let seq = 1e6, worst = 0;
@@ -189,7 +187,7 @@ test('a tank always has time to outrun the gas, even in the worst case', () => {
       const at = room.grid.center(n ?? c), near = (v: number) => (Math.abs(v) < 0.04 ? 0 : Math.sign(v));
       const dx = near(at.x - p.x), dy = near(at.y - p.y);
       const sideways = n !== undefined && Math.abs(n - c) === 1 ? dy : dx; // line up first
-      room.input(p.id, n !== undefined && Math.abs(n - c) === 1
+      input(p.id, n !== undefined && Math.abs(n - c) === 1
         ? { seq: ++seq, dx: sideways ? 0 : dx, dy: sideways, a: false } : { seq: ++seq, dx: sideways, dy: sideways ? 0 : dy, a: false });
       room.tick();
       worst = Math.max(worst, p.gas);
@@ -201,12 +199,12 @@ test('a tank always has time to outrun the gas, even in the worst case', () => {
 
 test('gas kills after a few seconds, wears off outside it, and leaves the last tank the winner', () => {
   const { room, ps } = setup(2);
-  room.left = 1 + G.GAS_LIMIT; // long past the last stage
+  room.phase.left = 1 + G.GAS_LIMIT; // long past the last stage
   ps[0].gas = 1;
   run(room, G.GAS_LIMIT - 1 + 0.1);
   assert.deepEqual(ps.map(p => p.life), ['dying', 'alive']);
   run(room, 1.1);
-  assert.equal(room.phase, 'over');
+  assert.equal(room.phase.name, 'over');
   assert.equal(room.winner, ps[1].id);
 
   const next = setup(2);
@@ -215,7 +213,7 @@ test('gas kills after a few seconds, wears off outside it, and leaves the last t
   assert.ok(Math.abs(next.ps[0].gas - 1.5) < 0.05);
 
   const { room: off, ps: [p] } = setup(1, { gas: 0 });
-  off.left = 10;
+  off.phase.left = 10;
   run(off, 9);
   assert.equal(p.life, 'alive');
 });
@@ -230,18 +228,18 @@ test('a reconnecting player is sent the map again and their inputs restart; a la
   assert.ok(room.view().map);
   assert.equal(ps[0].life, 'alive');
   room.join(9, 2);
-  assert.equal(room.players.at(-1)!.life, 'spectator');
+  assert.equal(room.players.list.at(-1)!.life, 'spectator');
   room.remove(1);
-  assert.deepEqual(room.players.map(p => p.id), [2, 9]);
+  assert.deepEqual(room.players.list.map(p => p.id), [2, 9]);
 });
 
 test('junk from a browser is ignored', () => {
-  const { room, ps } = setup(2);
-  for (const junk of [null, undefined, 'x', 5, [], {}, { seq: 'a' }, { seq: 1.5 }]) room.input(1, junk);
-  room.input(99, { seq: 1, dx: 1, dy: 0, a: true });
-  assert.equal(ps[0].queue.length, 0);
-  room.input(1, { seq: 1, dx: 50, dy: '1', a: 1, f: 1, aim: NaN });
-  assert.deepEqual(ps[0].queue, [{ seq: 1, dx: 0, dy: 0, a: false, f: false, aim: null }]);
+  const { room, ps, input } = setup(2), queue = () => (ps[0].inbox as any).queue;
+  for (const junk of [null, undefined, 'x', 5, [], {}, { seq: 'a' }, { seq: 1.5 }]) input(1, junk);
+  input(99, { seq: 1, dx: 1, dy: 0, a: true });
+  assert.equal(queue().length, 0);
+  input(1, { seq: 1, dx: 50, dy: '1', a: 1, f: 1, aim: NaN });
+  assert.deepEqual(queue(), [{ seq: 1, k: { dx: 0, dy: 0, a: false, f: false, aim: null } }]);
 });
 
 /** Everything open, with the tanks parked along the top row and no gas. */
@@ -250,7 +248,7 @@ function range(n: number) {
   s.room.map.fill(G.FLOOR);
   s.ps.forEach((p, i) => Object.assign(p, s.room.grid.center(i * 4)));
   let seq = 1e6;
-  const shoot = (p: { id: number }, aim: number | null) => { s.room.input(p.id, { seq: ++seq, dx: 0, dy: 0, a: false, f: true, aim }); s.room.tick(); };
+  const shoot = (p: { id: number }, aim: number | null) => { s.input(p.id, { seq: ++seq, dx: 0, dy: 0, a: false, f: true, aim }); s.room.tick(); };
   return { ...s, shoot };
 }
 
@@ -282,9 +280,9 @@ test('a shot that bounces back hits its own tank, but never at point-blank range
 
 test('shots run out of bounces and never leave a sealed start', () => {
   for (let k = 0; k < 40; k++) {
-    const { room, ps } = setup(2, { gas: 0 });
+    const { room, ps, input } = setup(2, { gas: 0 });
     const pocket = room.grid.flood(room.grid.cellOf(ps[0].x, ps[0].y), c => room.map[c] === G.FLOOR);
-    room.input(1, { seq: 1, dx: 0, dy: 0, a: false, f: true, aim: Math.random() * 7 });
+    input(1, { seq: 1, dx: 0, dy: 0, a: false, f: true, aim: Math.random() * 7 });
     let ticks = 0;
     for (; ticks === 0 || room.shots.length; ticks++) {
       room.tick();
@@ -340,11 +338,11 @@ test('a wall between two bombs stops the chain', () => {
 });
 
 test('with bombs off, a match is only shooting, whatever the other settings say', () => {
-  const { room, ps, go } = setup(3, { bombs: 0, turrets: 0, boxes: 0.55, gas: 0 });
+  const { room, ps, go, input } = setup(3, { bombs: 0, turrets: 0, boxes: 0.55, gas: 0 });
   assert.ok(!room.map.includes(G.BOX));
   go(ps[0], 0, 0, true);
   assert.equal(room.bombs.length, 0);
-  room.input(ps[0].id, { seq: 1e6, dx: 0, dy: 0, a: false, f: true, aim: 0 });
+  input(ps[0].id, { seq: 1e6, dx: 0, dy: 0, a: false, f: true, aim: 0 });
   room.tick();
   assert.equal(room.shots.length, 1);
   (room as any).kill(ps[0], 0);
@@ -376,7 +374,7 @@ test('with lives to spare, a tank comes back shielded somewhere safe, and only i
     (room as any).kill(p, 0);
     run(room, 2);
     assert.equal(p.life, 'ghost');
-    assert.equal(room.phase, 'play');
+    assert.equal(room.phase.name, 'play');
   }
 });
 
@@ -385,11 +383,11 @@ test('a tank about to come back keeps the match going, and can still win it', ()
   (room as any).kill(ps[0], 0);
   (room as any).kill(ps[1], 0);
   run(room, 3);
-  assert.equal(room.phase, 'play');
+  assert.equal(room.phase.name, 'play');
   (room as any).kill(ps[0], 0);
   (room as any).kill(ps[1], 0);
   run(room, 1.1);
-  assert.equal(room.phase, 'over');
+  assert.equal(room.phase.name, 'over');
   assert.equal(room.winner, 0);
 
   const next = setup(2, { lives: 2 });
@@ -425,9 +423,9 @@ test('when time runs out with several lives each, most lives wins, then most kil
   for (const [lives, kills, winner] of [[[3, 2], [0, 5], 1], [[2, 2], [0, 1], 2], [[2, 2], [1, 1], 0]] as const) {
     const { room, ps } = setup(2, { lives: 3 });
     ps.forEach((p, i) => Object.assign(p, { lives: lives[i], kills: kills[i] }));
-    room.left = 0.01;
+    room.phase.left = 0.01;
     run(room, 0.1);
-    assert.equal(room.phase, 'over');
+    assert.equal(room.phase.name, 'over');
     assert.equal(room.winner, winner);
   }
 });

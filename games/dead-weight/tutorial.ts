@@ -4,7 +4,6 @@ import { defineLevel, type Level } from './level.ts';
 import type { LoadId } from './loads.ts';
 import * as P from './physics.ts';
 import { film, ramp, type Kit, type Picture, type Tutorial } from '../../shared/client/tutorial.ts';
-import type { Settings } from '../../shared/protocol.ts';
 import { cart, spinner } from './level.ts';
 
 const ROOM = ['################', '#..............#', '#..............#', '#..............#', '#..............#', '#..............#', '#..............#', '#..............#', '################'];
@@ -50,13 +49,13 @@ const movers = film2(site(ROOM, 'piano', { theme: 'depot', parts: [cart([9, 1.8]
 const LOADS: [LoadId, string, string][] = [['piano', 'Grand piano', 'heavy'], ['aquarium', 'Aquarium', 'sloshes, fragile'], ['bear', 'Sleeping bear', 'heavy, bouncy'], ['cake', 'Wedding cake', 'slides, fragile'], ['sofa', 'Corner sofa', 'tough, awkward'], ['baguette', 'Baguette', 'very long']];
 const parade: Picture = { view: VIEW, loop: 12, still: 1, draw(k, t) { k.box(0, 0, 16, 9, '#d9a066'); LOADS.forEach(([id, name, note], i) => { const x = 2.8 + (i % 3) * 5.2, y = 1.8 + Math.floor(i / 3) * 4.4, c = site(ROOM, id); k.g.save(); k.g.translate(x, y); k.g.scale(0.92, 0.92); B.paintLoad(k.g, c, { ...P.newWorld(c).load, x: 0, y: 0 }, 100, t); k.g.restore(); k.say(name, x, y + 1.7, { size: 3.4 }); k.say(note, x, y + 2.3, { size: 2.7, color: '#fff0c8' }); }); } };
 
-export function tutorial(all: Settings): Tutorial {
-  const s = all as G.Settings, n = G.jobsFor(s).length;
+export function tutorial(s: G.Settings): Tutorial {
+  const n = G.jobsFor(s).length;
   const score: Picture = { view: VIEW, loop: 5, still: 4, draw(k, t) { k.box(0, 0, 16, 9, '#1d4e89'); k.pill(2, 0.9, 12, 7.2, 0.5, B.PAPER, B.INK, 0.12); const ink = { color: B.INK, edge: null }; ([['Time', '34 sec', '34'], ['Damage', '8%', '+ 8'], ['Score', '', '42']] as const).forEach(([a, b, v], i) => { const y = 2.2 + i * 1.5; k.say(a, 3, y, { ...ink, align: 'left', size: 4.6 }); k.say(b, 8, y, { ...ink, size: 4 }); k.say(v, 13, y, { ...ink, align: 'right', size: 5 }); }); k.line(3, 4.5, 13, 4.5, B.INK, 0.06); for (let i = 0; i < 3; i++) { const on = i < 2 && t > 1 + i * 0.5, x = 6 + i * 2; k.g.beginPath(); for (let j = 0; j < 10; j++) { const r = j % 2 ? 0.38 : 0.85, a = (j * Math.PI) / 5 - Math.PI / 2; k.g.lineTo(x + Math.cos(a) * r, 6.9 + Math.sin(a) * r); } k.g.closePath(); k.g.fillStyle = on ? '#f2c230' : '#d8cdb2'; k.g.fill(); k.g.strokeStyle = B.INK; k.g.lineWidth = 0.1; k.g.stroke(); } } };
   const lost: Picture = { view: VIEW, loop: 4, still: 2.4, draw(k, t) { const c = site(), w = P.newWorld(c); Object.assign(w.load, { x: 8, y: 4.5 }); show(k, c, { w, hp: 100 - ramp(t, 0, 1.2) * 100, hurt: -9, parked: false }, t); if (t > 1.2) { k.mark(false, 8, 4.5, 14); k.tag(s.retries >= G.FOREVER ? 'Try again' : s.retries ? `Second chances left: ${s.retries - 1}` : 'You’re all fired!', 8, 7.4, { size: 4.6 }); } } };
   return {
     goal: `You’re a moving crew, all roped to the same ridiculous object. **Get it to the drop-off before time runs out, without smashing it.** ${n === 1 ? 'There’s one job.' : `There are ${n} jobs.`} You win or lose together.`,
-    controls: [['Walk and pull', '[W] [A] [S] [D] or arrows'], ['Tie on, let go', '[Space] next to the load'], ['Brake', 'Stand still on a tight rope']],
+    controls: [['Walk and pull', '[W] [A] [S] [D] or arrows'], ['Tie on, let go', '[Space] next to the load'], ['Brake', 'Stand still on a tight rope'], ['Controller', 'Left stick or D-pad walks, [A] or [RT] ties on and lets go'], ['Touch', 'Drag on the left to walk, tap Rope to tie on and let go']],
     chapters: [
       { title: 'Ropes', steps: [
         { title: 'Tie on', text: 'Walk up to the load and press [Space]. Your rope ties to the bit nearest you, so where you stand decides where you pull from. Press it again to let go.', picture: grab },

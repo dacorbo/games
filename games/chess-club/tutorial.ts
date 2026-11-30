@@ -1,7 +1,6 @@
 import * as G from './rules.ts';
 import { INK, LAMP, RED, SKY, START, TEAMS, paintBoard, paintCheck, paintPiece, paintTarget, tint } from './board.ts';
 import { along, ramp, type Kit, type Picture, type Tutorial } from '../../shared/client/tutorial.ts';
-import type { Settings } from '../../shared/protocol.ts';
 
 const DESK = '#5c3823';
 const at = (s: string) => s.charCodeAt(0) - 97 + (8 - Number(s[1])) * 8;
@@ -174,12 +173,12 @@ const ask: Picture = { view: [0, 0, 16], loop: 5, still: 1.6, draw(k, t) {
   k.mouse(p.x, p.y, t > 0.6 && t < 1);
 } };
 
-export function tutorial(all: Settings): Tutorial {
-  const s = all as G.Settings, duo = s.mode === G.BUGHOUSE, mins = G.clockFor(s) / 60;
+export function tutorial(s: G.Settings): Tutorial {
+  const duo = s.mode === G.BUGHOUSE, mins = G.clockFor(s) / 60;
   const clock = { title: 'The clock', text: `You each have **${mins} minute${mins === 1 ? '' : 's'}**. Only the clock of whoever’s turn it is runs. At zero you lose${duo ? '' : ', unless your opponent has nothing left that could ever checkmate'}.${s.bonus ? ` Every move gives you back ${s.bonus} seconds.` : ''}`, picture: clocks(s) };
   const move = { title: 'Moving', text: 'Drag a piece, or click it and then where to. Dots mark where it can go.', picture: moving };
   const pre = { title: 'Move ahead of time', text: 'While it’s their turn, you can line up your next move. It’s played at once if it turns out to be legal. Right-click, [Esc] or a tap elsewhere calls it off.', picture: premove };
-  const controls: Tutorial['controls'] = [['Move', 'Drag, or click and click. Or arrows and [Enter]'], ...(duo ? [['Drop a piece', 'Drag or click it in your pocket, or [1] to [5]'], ['Talk to your partner', 'Buttons, or [Shift] [1] to [5] to ask for a piece and [Z] [X] [C] [V] [B] for the rest']] as Tutorial['controls'] : []), ['Cancel', 'Right-click or [Esc]'], ['Draw on the board', 'Right-drag for arrows and circles'], ['Controller', `Stick or D-pad and [A] move, [B] cancels${duo ? ', [LB] [RB] pick a piece to drop' : ''}, [Y] reaches the buttons`]];
+  const controls: Tutorial['controls'] = [['Move', 'Drag, or click or tap where from and where to. Or arrows and [Enter]'], ...(duo ? [['Drop a piece', 'Drag or click it in your pocket, or [1] to [5]'], ['Talk to your partner', 'Buttons, or [Shift] [1] to [5] to ask for a piece and [Z] [X] [C] [V] [B] for the rest']] as Tutorial['controls'] : []), ['Cancel', 'Right-click or [Esc]'], ['Draw on the board', 'Right-drag for arrows and circles'], ['Controller', `Stick or D-pad and [A] move, [B] cancels${duo ? ', [LB] [RB] pick a piece to drop' : ''}, [Y] reaches the buttons`]];
   if (!duo) return {
     goal: '**Trap your opponent’s king.** Attack it so that it can’t move away, be shielded, or have its attacker taken: that’s checkmate, and you win.',
     controls,

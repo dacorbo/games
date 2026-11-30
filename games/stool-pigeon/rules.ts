@@ -1,4 +1,6 @@
 import { defaultsOf, type GameInfo, type Setting } from '../../shared/protocol.ts';
+import type { Input } from './input.ts';
+import { defineGame } from '../../kit/game.ts';
 
 // Rules used by both sides: the server runs them, the client predicts movement with them.
 export const W = 18, H = 10, RADIUS = 0.42, SPEED = 4.6, REACH = 1.75;
@@ -105,9 +107,5 @@ export type Own = {
   /** The stool pigeon only. */
   dirty: { armed: boolean; wait: number; stations: number[] } | null;
 };
-export type Input =
-  | { a: 'move'; seq: number; dx: number; dy: number; act: boolean; wipe: boolean }
-  | { a: 'eye' | 'sing'; id: number } // 0 to look away
-  | { a: 'dirty' }
-  | { a: 'call'; n: number }
-  | { a: 'talk'; text: string };
+export type { Input };
+export const GAME = defineGame<Settings, View, Own, Input>(INFO);

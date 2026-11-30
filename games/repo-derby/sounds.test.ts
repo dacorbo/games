@@ -31,11 +31,11 @@ test('the line-up lasts as long as the grid, and the song carries through to the
   const derby = music.playing()!;
   assert.deepEqual([derby.mode, derby.seed], ['derby', lineup.seed]);
   assert.ok(Math.abs(derby.start - lineup.start - G.GRID) < 0.05);
-  m.left = 44; run(3);
+  m.phase.left = 44; run(3);
   const last = music.playing()!;
   assert.deepEqual([last.mode, last.seed, last.from % M.BAR], ['showdown', derby.seed, 0]);
   assert.ok(Math.abs(derby.start + last.from * M.stepLen(derby) - last.start) < 1e-9);
-  m.left = 0; run(1);
+  m.phase.left = 0; run(1);
   assert.match(music.playing()!.mode, /trophy|deadlock/);
   run(4.2);
   assert.equal(music.playing()!.mode, 'lobby');

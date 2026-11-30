@@ -8,7 +8,7 @@ export function robber(id: number, nerve = 5) {
   let seq = 0, posedFor = 0, flip = false, calm = 0, flee: Vec | null = null;
   return (n: NightMatch) => {
     const t = n.thieves.find(q => q.id === id), m = n.museum, g = n.guard;
-    if (!t || n.phase !== 'play') return;
+    if (!t || !n.phase.is('play')) return;
     const press = (i: Partial<G.Input>) => n.input(id, { ...G.NO_INPUT, seq: ++seq, ...i });
     flip = !flip;
     const danger = Math.hypot(g.x - t.x, g.y - t.y), lit = G.inLight(m, g, t, n.settings.beam);

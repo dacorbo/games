@@ -5,18 +5,18 @@ import { defineMap, RADIUS } from './map.ts';
 import { maps } from './maps/index.ts';
 import { NightMatch, nightShift } from './match.ts';
 import { robber } from './robber.ts';
-import { COLORS } from '../../shared/protocol.ts';
+import { testMatch } from '../../kit/testing/match.ts';
 import { Music } from '../../shared/server/music.ts';
 import { Room, type Player } from '../../shared/server/room.ts';
 
 const OPEN = { map: 0, guard: 0 };
+let seed = 0; // a different night every time
 function setup(n: number, change: Partial<G.Settings> = {}) {
-  const people = COLORS.slice(0, n).map((_, i) => ({ id: i + 1, name: 'p' + i, color: i, connected: true })), music = new Music();
-  const night = new NightMatch({ players: () => people, settings: { ...G.defaults(), ...OPEN, ...change }, music });
-  while (night.phase !== 'play') night.tick();
+  const t = testMatch(nightShift, n, { ...G.defaults(), ...OPEN, ...change }, { seed: ++seed }), { m: night, people } = t;
+  assert.ok(t.until(() => night.phase.is('play')));
   const m = night.museum, g = night.guard;
   let seq = 0;
-  const go = (id: number, i: Partial<G.Input>, ticks = 1) => { for (let k = 0; k < ticks; k++) { night.input(id, { ...G.NO_INPUT, seq: ++seq, ...i }); night.tick(); } };
+  const go = (id: number, i: Partial<G.Input>, ticks = 1) => { for (let k = 0; k < ticks; k++) { t.input(id, { ...G.NO_INPUT, seq: ++seq, ...i }); t.tick(); } };
   const tap = (id: number, i: Partial<G.Input>) => { go(id, i); go(id, {}); };
   /** Everyone far from anything that matters, with the guard facing a corner. */
   const park = () => { Object.assign(g, { x: m.W / 2, y: 1.5, aim: -Math.PI / 2 }); };
@@ -29,8 +29,7 @@ function setup(n: number, change: Partial<G.Settings> = {}) {
     return plinth;
   };
   const catchUp = (t: NightMatch['thieves'][0]) => { Object.assign(t, m.post, { safe: 0 }); Object.assign(g, { x: m.post.x, y: m.post.y, cool: 0, stun: 0 }); go(g.id, {}); go(g.id, { a: true }); go(g.id, {}); };
-  const run = (s: number) => { for (let i = 0; i < s * 60; i++) night.tick(); };
-  return { night, people, m, g, ts: night.thieves, go, tap, park, beside, pose, catchUp, run };
+  return { t, night, people, m, g, ts: night.thieves, go, tap, park, beside, pose, catchUp, run: t.run };
 }
 /** Puts the guard where a spot is `d` away and in plain sight, looking at it or straight away from it. */
 function stand(g: NightMatch['guard'], m: NightMatch['museum'], p: { x: number; y: number }, d: number, look: boolean) {
@@ -62,7 +61,7 @@ test('every museum: thieves can walk to each case and carry it to an exit', () =
   maps.forEach((_, map) => {
     const { night, m, ts: [t], park, go, beside } = setup(2, { map, haul: 2 });
     for (let i = 0; i < m.cases.length; i++) {
-      Object.assign(night, { delivered: 0, left: 99 }); night.jams.fill(0); park(); night.guard.aim = -Math.PI / 2;
+      night.delivered = 0; night.phase.left = 99; night.jams.fill(0); park(); night.guard.aim = -Math.PI / 2;
       const at = beside(m.cases[i]);
       Object.assign(t, { x: at.x, y: at.y, jailed: false, carry: -1 });
       go(t.id, { a: true }, G.STEAL_TIME * 60 + 4);
@@ -223,9 +222,9 @@ test('jailbreaks free everyone and protect them for a moment; a lone thief gets 
 // ---- endings ----
 test('the guard wins by catching everyone or lasting until dawn', () => {
   const a = setup(3); a.catchUp(a.ts[0]); assert.equal(a.night.winner, null); a.catchUp(a.ts[1]);
-  assert.equal(a.night.winner, 'guard'); assert.equal(a.night.headline(), 'p0 caught every raccoon!');
-  const b = setup(3); b.park(); b.night.left = 0.05; b.run(0.2);
-  assert.equal(b.night.winner, 'guard'); assert.equal(b.night.headline(), 'p0 saved the museum!');
+  assert.equal(a.night.winner, 'guard'); assert.equal(a.night.headline(), 'p1 caught every raccoon!');
+  const b = setup(3); b.park(); b.night.phase.left = 0.05; b.run(0.2);
+  assert.equal(b.night.winner, 'guard'); assert.equal(b.night.headline(), 'p1 saved the museum!');
   const r = b.night.view().report!;
   assert.deepEqual(r.rows.map(x => x.id), [1, 2, 3]); assert.equal(r.next, 2);
 });
@@ -248,7 +247,7 @@ const wire = (n: NightMatch, id = n.guard.id) => JSON.stringify([n.view(), n.vie
 test('an unseen thief changes nothing the guard is sent, wherever they are and whatever they do', () => {
   const { night, m, g, ts: [t], go, park, beside, tap, pose } = setup(3);
   const dark: string[] = [];
-  const stamp = () => { const was = { time: night.time, left: night.left }; Object.assign(night, { time: 10, left: 100 }); g.lightsIn = 0; const s = wire(night).replace(/"clock":[\d.]+/, ''); Object.assign(night, was); dark.push(s); };
+  const stamp = () => { const was = { time: night.time, left: night.phase.left }; night.time = 10; night.phase.left = 100; g.lightsIn = 0; const s = wire(night).replace(/"clock":[\d.]+/, ''); night.time = was.time; night.phase.left = was.left; dark.push(s); };
   for (const q of night.thieves) Object.assign(q, m.exits[0]);
   Object.assign(g, { x: m.W / 2, y: 1.5 }); g.aim = -Math.PI / 2;
   stamp();
@@ -281,7 +280,7 @@ test('a posed thief, a decoy and a real statue are the same to the guard, byte f
     Object.assign(g, { x: m.W / 2, y: 1.5 });
     const plinth = pose(t); t.pose = 3;
     stand(g, m, p[plinth], 3, true); g.lit = m.galleryAt(p[plinth]); // everything in the gallery lit up
-    const fix = () => { Object.assign(night, { time: 10, left: 100, alarm: -1 }); return wire(night).replace(/"clock":[\d.]+/, ''); };
+    const fix = () => { Object.assign(night, { time: 10, alarm: -1 }); night.phase.left = 100; return wire(night).replace(/"clock":[\d.]+/, ''); };
     wire(night);
     const posed = fix();
     assert.ok(!JSON.stringify(night.viewFor(1)).includes('posed'));
@@ -359,10 +358,10 @@ test('through a real room, the guard is never sent a thief the light does not to
 
 // ---- coming and going ----
 test('junk input is ignored and nobody moves faster by sending more', () => {
-  const { night, g, m, ts: [t] } = setup(3);
+  const { t: match, night, g, m, ts: [t] } = setup(3);
   Object.assign(t, m.exits[0]);
   const was = { x: t.x, y: t.y };
-  for (const junk of [null, 1, 'x', [], {}, { seq: 'a' }, { seq: 1e99 }, { seq: NaN }, { seq: 1, dx: 1e9, dy: NaN, aim: Infinity }, { seq: 2, dx: '1', a: 'yes' }]) for (const id of [1, 2, 3, 99]) night.input(id, junk);
+  for (const junk of [null, 1, 'x', [], {}, { seq: 'a' }, { seq: 1e99 }, { seq: NaN }, { seq: 1, dx: 1e9, dy: NaN, aim: Infinity }, { seq: 2, dx: '1', a: 'yes' }]) for (const id of [1, 2, 3, 99]) match.input(id, junk);
   for (let i = 0; i < 30; i++) night.tick();
   assert.deepEqual({ x: t.x, y: t.y }, was); assert.ok(Number.isFinite(g.aim) && Number.isFinite(g.x));
   // A whole second of flooding moves them no more than a second's walk.

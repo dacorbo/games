@@ -6,66 +6,85 @@ import { tutorial } from './tutorial.ts';
 import art from './art.svg';
 import { COLORS, TICK } from '../../shared/protocol.ts';
 import * as A from '../../shared/client/audio.ts';
-import { controls } from '../../shared/client/controls.ts';
-import { fit, pen } from '../../shared/client/draw.ts';
-import type { ClientGame, GameContext, GameScreen } from '../../shared/client/game.ts';
+import { pen } from '../../shared/client/draw.ts';
 import { Timeline } from '../../shared/client/timeline.ts';
+import { Floats } from '../../kit/canvas/fx.ts';
+import { still } from '../../kit/canvas/motion.ts';
+import { mixPoint } from '../../kit/canvas/smooth.ts';
+import { Stage } from '../../kit/canvas/stage.ts';
+import { BODY, DISPLAY, labelAt, type Ink } from '../../kit/canvas/text.ts';
+import { View, fitWorld } from '../../kit/canvas/view.ts';
+import { mmss } from '../../kit/format.ts';
+import type { Context, Screen } from '../../kit/game.ts';
+import { actions, button, stick } from '../../kit/input/actions.ts';
+import { device, forDevice, onDevice } from '../../kit/input/device.ts';
+import { onKey } from '../../kit/input/guard.ts';
+import { pointIn } from '../../kit/input/pointer.ts';
+import { mod } from '../../kit/math.ts';
+import { Predictor } from '../../kit/net/predictor.ts';
+import { Smooth } from '../../kit/net/smooth.ts';
+import { button as pageButton, el, show, text } from '../../kit/ui/dom.ts';
+import { mount } from '../../kit/ui/mount.ts';
+import { Button, Dot, Icon, h } from '../../kit/ui/parts.ts';
 
-const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches, touch = matchMedia('(pointer: coarse)').matches;
-const el = (tag: string, cls: string, ...kids: (Node | string)[]) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; };
-const text = (e: HTMLElement, s: string) => { if (e.textContent !== s) e.textContent = s; };
-/** Only redraws a piece of the page when what it shows has changed. */
-const changed = (e: HTMLElement, key: string) => e.dataset.key !== key && ((e.dataset.key = key), true);
-const mmss = (s: number) => `${Math.floor(Math.ceil(s) / 60)}:${String(Math.ceil(s) % 60).padStart(2, '0')}`;
-const SECRET: Record<G.Own['role'], [title: string, text: string]> = {
-  crew: ['You are an honest pigeon', 'Get the letters out. One of you is fouling the tools, so watch who was where. Wipe a tool if you don’t trust it.'],
-  cat: ['You are the stool pigeon', (touch ? 'Press Foul' : 'Press F') + ', then do a job or wipe a tool. It looks the same, but that tool ruins the next letter. Working leaves your feather on it. Wiping doesn’t.'],
-  watching: ['Who is the stool pigeon?', 'One of these pigeons is secretly fouling the tools. Keep an eye on who works where.'],
-};
+const EDGE: Ink = { edge: INK, base: 'alphabetic' };
+const CALLS = ['Not me', 'Saw something', 'Was fouled', 'Was clean'];
 
-function open(ctx: GameContext): GameScreen {
+function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, G.Own> {
   const { myId, signal } = ctx;
-  const read = controls(signal), timeline = new Timeline<G.View>();
-  const cv = document.createElement('canvas'), g = cv.getContext('2d')!;
-  cv.setAttribute('aria-label', 'The post loft');
-  const status = el('div', 'sp-status'), card = el('div', 'sp-card'), secret = el('button', 'sp-secret') as HTMLButtonElement;
-  const files = el('div', 'sp-files'), line = el('div', 'sp-line'), acts = el('div', 'sp-acts');
-  const hold = { act: false, wipe: false };
-  const field = document.createElement('input');
-  Object.assign(field, { placeholder: 'Say something (Enter)', maxLength: G.TALK_MAX, autocomplete: 'off', ariaLabel: 'Say something' });
-  const button = (label: string, run: () => void) => { const b = el('button', '', label) as HTMLButtonElement; b.type = 'button'; b.onclick = () => { b.blur(); run(); }; return b; };
-  const call = (n: number) => ctx.send({ a: 'call', n } satisfies G.Input);
-  const form = document.createElement('form');
-  form.append(field);
+  const timeline = new Timeline<G.View>(), keys = new Predictor<{ dx: number; dy: number }>(120), off = new Smooth<'x' | 'y'>({ axes: ['x', 'y'], jump: 1.5, rate: 12 });
+
+  // ---- the page ----
+  const root = el('div', 'sp');
+  ctx.stage.append(root);
+  type Tally = { done: number; of: number; strikes: number; limit: number; flying: number };
+  const status = mount<Tally>(root, signal, t => [
+    h('span', null, 'Delivered ', h('b', null, `${t.done} of ${t.of}`)),
+    h('span', null, 'Strikes ', h('b', { class: 'sp-x' }, '✕'.repeat(Math.min(t.strikes, t.limit))), h('b', { class: 'sp-o' }, '✕'.repeat(Math.max(0, t.limit - t.strikes)))),
+    h('span', { class: 'sp-air' }, t.flying ? `${t.flying} in the air` : ''),
+  ], { cls: 'sp-status' });
+  const room = el('div', 'sp-view'), stage = new Stage(room, 'The post loft'), { g } = stage;
+  root.append(room);
+  const { disc, ring, pill, box } = pen(g);
+  const secret = pageButton('sp-secret', () => { covered = !covered; });
+  room.append(secret);
+  type Card = { title: string; body: string; small: string; cat: boolean; color: number; lines: string[] };
+  const card = mount<Card>(room, signal, c => [
+    h('h2', null, c.color >= 0 ? h(Dot, { color: c.color }) : null, c.title), h('p', null, c.body),
+    c.small ? h('small', null, c.small) : null, c.lines.length ? h('ul', null, c.lines.map(l => h('li', null, l))) : null,
+  ], { cls: 'sp-card' });
+  card.show(null);
+  const files = mount<G.Case[]>(root, signal, all => [h('b', null, 'Caught by the cat'), all.map((c, i) => h('span', { class: 'sp-case' }, `${i + 1}`, c.prints.map(({ station, print }) => {
+    const words = `${G.TITLES[station]}: ${print ? `${print.name}’s feather was on it` : 'no feather on it'}`;
+    return h('i', { role: 'img', title: words, 'aria-label': words }, Icon({ svg: stationSvg(station) }), print ? Icon({ svg: svg(FEATHER, COLORS[print.color]) }) : h('em', null, 'none'));
+  })))], { cls: 'sp-files' });
+  files.show(null);
+  type Suspect = { id: number; who: string; color: number; note: string; on: boolean; no: boolean; at: boolean };
+  const line = mount<{ title: string; list: Suspect[] }>(root, signal, ({ title, list }) => [h('b', null, title), list.map((p, i) => h(Button, {
+    key: p.id, focus: `${p.id}`, act: () => point(p.id), pressed: p.on, disabled: p.no, cls: p.at ? 'at' : '',
+    children: [h('small', { class: 'sp-k' }, `${i + 1}`), h(Dot, { color: p.color }), h('span', null, p.who), h('small', { class: 'sp-n' }, p.note)],
+  }))], { cls: 'sp-line' });
+  const field = el('input'), form = el('form', '', field);
+  Object.assign(field, { maxLength: G.TALK_MAX, autocomplete: 'off', ariaLabel: 'Say something' });
   form.onsubmit = e => {
     e.preventDefault();
-    if (field.value.trim()) ctx.send({ a: 'talk', text: field.value } satisfies G.Input);
+    if (field.value.trim()) ctx.send({ a: 'talk', text: field.value });
     field.value = ''; field.blur();
   };
-  const calls = ['Z  Not me', 'X  Saw something', 'C  Was fouled', 'V  Was clean'].map((s, n) => button(touch ? s.slice(3) : s, () => call(n)));
-  acts.append(...calls, form);
-  const dirty = button('Foul', () => ctx.send({ a: 'dirty' } satisfies G.Input));
-  if (touch) {
-    const pad = el('div', 'sp-pad');
-    for (const [label, k] of [['Wipe', 'wipe'], ['Work', 'act']] as const) {
-      const b = el('button', '', label);
-      b.onpointerdown = e => { e.preventDefault(); b.setPointerCapture(e.pointerId); hold[k] = true; };
-      b.onpointerup = b.onpointercancel = () => (hold[k] = false);
-      pad.append(b);
-    }
-    pad.append(dirty);
-    acts.prepend(pad);
-  }
-  const view3 = el('div', 'sp-view', cv, secret, card), root = el('div', 'sp', status, view3, files, line, acts);
+  field.onkeydown = e => { if (e.code === 'Escape') field.blur(); };
+  const call = (n: number) => ctx.send({ a: 'call', n }), calls = CALLS.map((_, n) => pageButton('', () => call(n))), acts = el('div', 'sp-acts', ...calls, form);
+  onDevice(() => {
+    calls.forEach((b, n) => text(b, forDevice({ keys: `${'ZXCV'[n]}  `, pad: `${'↑→↓←'[n]}  `, touch: '' }) + CALLS[n]));
+    field.placeholder = forDevice({ keys: 'Say something (Enter)', pad: 'Say something', touch: 'Say something' });
+  }, signal);
   acts.hidden = ctx.spectating;
-  ctx.stage.append(root);
-  const { disc, ring, pill, box } = pen(g);
-  const still = document.createElement('canvas'), sg = still.getContext('2d')!;
-  let stillKey = '', snap: G.View | null = null, own: G.Own | null = null, cam = { k: 1, x: 0, y: 0 };
-  let seq = 0, pending: { seq: number; dx: number; dy: number }[] = [], body: G.Body | null = null, err = { x: 0, y: 0 };
+  root.append(acts);
+
+  let snap: G.View | null = null, own: G.Own | null = null, eye = new View(1, 0, 0), body: G.Body | null = null, chosen = 0, dirtyOn = false, showing: boolean | null = null;
   let target: { x: number; y: number } | null = null, foundSeen: number | null = null, covered = false;
   let faces = new Map<number, { x: number; y: number; face: number; step: number }>(), says = new Map<number, { text: string; at: number }>();
-  let puffs: { text: string; x: number; y: number; at: number; c: string }[] = [], birds: { at: number; y: number }[] = [], flash = -9;
+  const puffs = new Floats({ secs: 2.2, rise: 0.6, size: 0.5 });
+  let birds: { at: number; y: number }[] = [], flash = -9;
 
   const who = (id: number) => ctx.players().find(p => p.id === id)?.name ?? 'A pigeon';
   const mine = () => snap?.players.find(p => p.id === myId);
@@ -79,7 +98,7 @@ function open(ctx: GameContext): GameScreen {
     // What a wipe found is said only on screen, and only to whoever wiped.
     if (o.found && foundSeen !== null && o.found.n !== foundSeen) {
       const [x, y] = G.SPOTS[o.found.station];
-      puffs.push({ text: o.found.fouled ? 'It was fouled!' : 'It was clean', x, y: y - 0.7, at: now, c: o.found.fouled ? '#ff8f7a' : '#a9f0c8' });
+      puffs.add(o.found.fouled ? 'It was fouled!' : 'It was clean', x, y - 0.7, { color: o.found.fouled ? '#ff8f7a' : '#a9f0c8' });
     }
     foundSeen = o.found?.n ?? 0;
     for (const e of m.events) onEvent(e, m, now);
@@ -88,43 +107,39 @@ function open(ctx: GameContext): GameScreen {
   function reconcile(m: G.View, ack: number) {
     const me = mine(), before = body;
     body = me ? { x: me.x, y: me.y } : null;
-    pending = pending.filter(i => i.seq > ack);
-    if (!free()) pending = [];
-    if (!body) return;
-    for (const i of pending) G.walk(body, i.dx, i.dy, TICK);
-    if (before) { err.x += before.x - body.x; err.y += before.y - body.y; }
-    if (Math.hypot(err.x, err.y) > 1.5) err = { x: 0, y: 0 };
+    keys.snap(ack, body && free() ? k => G.walk(body!, k.dx, k.dy, TICK) : null);
+    if (!free()) keys.clear();
+    if (body && before) off.shift(myId, before, body);
   }
 
   // ---- controls ----
-  const keys = new Set<string>();
-  const typing = (e: Event) => e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement;
-  const point = (id: number) => {
+  function point(id: number) {
     if (!snap || id === myId) return;
-    if (snap.phase === 'grill' && snap.trial?.id === myId) ctx.send({ a: 'sing', id } satisfies G.Input);
-    else ctx.send({ a: 'eye', id: mine()?.eye === id ? 0 : id } satisfies G.Input);
-  };
-  addEventListener('keydown', e => {
-    if (e.code === 'Escape' && e.target === field) field.blur();
-    if (ctx.spectating || typing(e) || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.code === 'Enter' && !(e.target instanceof HTMLButtonElement) && snap?.phase !== 'over') { e.preventDefault(); field.focus(); }
-    else if (e.code === 'KeyF') ctx.send({ a: 'dirty' } satisfies G.Input);
-    else if (e.code === 'KeyQ') covered = !covered;
-    else if (e.code === 'KeyE') keys.add('e');
-    else if (['KeyZ', 'KeyX', 'KeyC', 'KeyV'].includes(e.code)) call('ZXCV'.indexOf(e.code[3]));
-    else if (/^Digit[1-8]$/.test(e.code)) { const p = snap?.players[Number(e.code[5]) - 1]; if (p) point(p.id); }
-  }, { signal });
-  addEventListener('keyup', e => { if (e.code === 'KeyE') keys.delete('e'); }, { signal });
-  addEventListener('blur', () => { keys.clear(); hold.act = hold.wipe = false; }, { signal });
-  field.onfocus = () => keys.clear();
-  secret.onclick = () => { secret.blur(); covered = !covered; };
-  cv.addEventListener('pointerdown', e => {
-    if (e.button !== 0) return;
-    const r = cv.getBoundingClientRect(), d = cv.width / r.width;
-    target = { x: ((e.clientX - r.left) * d - cam.x) / cam.k, y: ((e.clientY - r.top) * d - cam.y) / cam.k };
-  }, { signal });
+    if (snap.phase === 'grill' && snap.trial?.id === myId) ctx.send({ a: 'sing', id });
+    else ctx.send({ a: 'eye', id: mine()?.eye === id ? 0 : id });
+  }
+  /** With a controller, one suspect at a time is picked out, and a trigger stares at them. */
+  function choose(by: number) {
+    const n = snap?.players.length ?? 0;
+    for (let i = 0; i < n; i++) { chosen = mod(chosen + by, n); if (snap!.players[chosen].id !== myId) return; }
+  }
+  const act = (label: string, text: string) => ({ label, text, cls: 'sp-act', in: 'sp-pad' });
+  const input = actions(ctx, {
+    walk: stick({ dpad: false, touch: { label: 'Walk', cls: 'sp-walk' } }),
+    wipe: button({ keys: ['KeyE'], pad: ['X', 'B'], touch: act('Wipe the tool', 'Wipe') }),
+    act: button({ keys: ['Space'], pad: ['A'], touch: act('Pick up, put down or work', 'Work') }),
+    dirty: button({ keys: ['KeyF'], pad: ['Y'], touch: act('Foul the next tool', 'Foul'), run: () => ctx.send({ a: 'dirty' }) }),
+    hide: button({ keys: ['KeyQ'], pad: ['LT'], run: () => { covered = !covered; } }),
+    before: button({ pad: ['LB'], run: () => choose(-1) }), after: button({ pad: ['RB'], run: () => choose(1) }),
+    stare: button({ pad: ['RT'], run: () => { const p = snap?.players[chosen]; if (p) point(p.id); } }),
+    ...Object.fromEntries(CALLS.map((_, n) => [`call${n}`, button({ keys: [`Key${'ZXCV'[n]}`], pad: [(['up', 'right', 'down', 'left'] as const)[n]], run: () => call(n) })])),
+    ...Object.fromEntries([...Array(8).keys()].map(n => [`eye${n}`, button({ keys: [`Digit${n + 1}`], run: () => { const p = snap?.players[n]; if (p) point(p.id); } })])),
+  }, { into: root });
+  if (!ctx.spectating) onKey(signal, { Enter: () => { if (snap?.phase === 'over') return false; field.focus(); } });
+  stage.cv.addEventListener('pointerdown', e => { if (e.button === 0) target = eye.world(pointIn(stage.cv, e)); }, { signal });
   function tick() {
-    let { dx, dy, a } = read() as { dx: number; dy: number; a: boolean };
+    const { walk, act, wipe } = input.read();
+    let { x: dx, y: dy } = walk;
     if (dx || dy) target = null;
     else if (target && body) {
       const x = target.x - body.x, y = target.y - body.y, d = Math.hypot(x, y);
@@ -132,25 +147,24 @@ function open(ctx: GameContext): GameScreen {
       if (d < 0.12 || (same && snap?.phase === 'play')) target = null; else { dx = x / Math.max(d, 0.1); dy = y / Math.max(d, 0.1); }
     }
     if (!own || own.role === 'watching' || snap?.phase === 'over') return;
-    ctx.send({ a: 'move', seq: ++seq, dx, dy, act: a || hold.act, wipe: keys.has('e') || hold.wipe } satisfies G.Input);
-    if (!free() || !body) { target = null; return; }
-    pending.push({ seq, dx, dy });
-    if (pending.length > 120) pending.shift();
-    G.walk(body, dx, dy, TICK);
+    const go = free() && !!body;
+    ctx.send({ a: 'move', ...keys.send({ dx, dy }, go), act: act.on, wipe: wipe.on });
+    if (!go) { target = null; return; }
+    G.walk(body!, dx, dy, TICK);
   }
 
   // ---- words ----
   function hud(m: G.View, o: G.Own) {
     const me = mine();
     ctx.clock(m.phase === 'over' ? '' : m.phase === 'grill' ? `Grilling ${mmss(m.left)}` : mmss(m.shift));
-    const key = [m.delivered, m.quota, m.strikes, m.limit, m.flying].join();
-    if (changed(status, key)) status.replaceChildren(
-      el('span', '', 'Delivered ', el('b', '', `${m.delivered} of ${m.quota}`)),
-      el('span', '', 'Strikes ', el('b', 'sp-x', '✕'.repeat(Math.min(m.strikes, m.limit))), el('b', 'sp-o', '✕'.repeat(Math.max(0, m.limit - m.strikes)))),
-      el('span', 'sp-air', m.flying ? `${m.flying} in the air` : ''));
+    status.show({ done: m.delivered, of: m.quota, strikes: m.strikes, limit: m.limit, flying: m.flying });
     ctx.marks(new Map(m.players.map(p => [p.id, { out: p.caged > 0, note: p.caged ? `caged ${Math.ceil(p.caged)}` : p.cleared ? 'cleared' : '' }])));
     ctx.banner(m.phase !== 'verdict' || !m.trial ? '' : m.trial.caged ? `${who(m.trial.id)} was innocent. Strike!` : `${who(m.trial.id)} walks free`);
-    secrets(m, o); cases(m); lineup(m); cards(m, o);
+    secrets(m, o); lineup(m); cards(m, o);
+    files.show(m.cases.length ? m.cases : null);
+    const on = !!me && m.phase !== 'over', zone = input.zone('dirty');
+    if (on !== showing) input.show(showing = on);
+    if (zone) show(zone, on && dirtyOn);
     calls.forEach(b => (b.disabled = !me));
     field.disabled = !me;
     ctx.hint(hint(m, o));
@@ -159,13 +173,13 @@ function open(ctx: GameContext): GameScreen {
     const me = mine();
     if (o.role === 'watching' || !me) return ctx.spectating ? '' : 'You are watching. You play from the next match.';
     if (m.phase === 'grill') {
-      if (m.trial!.id === myId) return 'You are on the stool. Press a number to sing on someone, or Enter to talk your way out.';
+      if (m.trial!.id === myId) return 'You are on the stool. ' + forDevice({ keys: 'Press a number to sing on someone, or Enter to talk your way out.', pad: 'LB and RB pick someone, RT sings on them.', touch: 'Tap a name to sing on them, or talk your way out.' });
       return me.caged ? 'You are in the cage, so you have no vote.' : `Stand left to cage ${who(m.trial!.id)}, right to let them go.`;
     }
     if (m.phase !== 'play') return '';
     if (me.caged) return `You are caged for ${Math.ceil(me.caged)} more seconds.`;
     if (!m.shift) return 'The shift is over. Waiting for the last letters.';
-    const at = G.spotAt(me), st = m.stations[at], work = touch ? 'Work' : 'Space', wipe = touch ? 'Wipe' : 'E', l = me.carry;
+    const at = G.spotAt(me), st = m.stations[at], work = input.name('act'), wipe = input.name('wipe'), l = me.carry;
     if (l) {
       if (l.done === G.STEPS) return at === G.WINDOW ? `${work} sends the letter out.` : 'This letter is done. Take it to the window on the right.';
       const next = l.steps[l.done];
@@ -181,61 +195,45 @@ function open(ctx: GameContext): GameScreen {
       return `Hold ${work} to work on it. Hold ${wipe} to wipe the tool first.`;
     }
     if (st) return `Nothing to work on here. Hold ${wipe} to wipe the tool.`;
-    return touch ? 'Tap to walk. Get letters from the tray on the left.' : 'WASD or arrows to walk, or click. Get letters from the tray on the left. Press 1 to 8 to stare at a suspect.';
+    return forDevice({ keys: 'WASD or arrows to walk, or click. Get letters from the tray on the left. Press 1 to 8 to stare at a suspect.', pad: 'Get letters from the tray on the left. LB and RB pick a suspect, RT stares.', touch: 'Tap the room to walk, or use your left thumb. Get letters from the tray on the left.' });
   }
   function secrets(m: G.View, o: G.Own) {
     const d = o.dirty, hide = covered && m.phase !== 'over';
-    const label = hide ? 'Role hidden (Q)' : o.role === 'watching' ? 'Watching' : o.role === 'crew' ? 'Honest pigeon' : !d ? '' : d.armed ? 'Stool pigeon: your next job fouls the tool' : d.wait > 0 ? `Stool pigeon: dirty work in ${Math.ceil(d.wait)}` : touch ? 'Stool pigeon: press Foul for dirty work' : 'Stool pigeon: press F for dirty work';
+    const label = hide ? `Role hidden (${forDevice({ keys: 'Q', pad: 'LT', touch: 'tap' })})` : o.role === 'watching' ? 'Watching' : o.role === 'crew' ? 'Honest pigeon' : !d ? '' : d.armed ? 'Stool pigeon: your next job fouls the tool' : d.wait > 0 ? `Stool pigeon: dirty work in ${Math.ceil(d.wait)}` : `Stool pigeon: press ${input.name('dirty')} for dirty work`;
     text(secret, label);
     secret.classList.toggle('cat', !hide && o.role === 'cat'); secret.classList.toggle('armed', !hide && !!d?.armed);
-    secret.hidden = ctx.spectating || m.phase === 'intro' || m.phase === 'over';
-    dirty.hidden = hide || o.role !== 'cat';
-  }
-  function cases(m: G.View) {
-    files.hidden = !m.cases.length;
-    if (!changed(files, `${m.cases.length}`)) return;
-    files.replaceChildren(el('b', '', 'Caught by the cat'), ...m.cases.map((c, i) => {
-      const f = el('span', 'sp-case', `${i + 1}`);
-      for (const { station, print } of c.prints) {
-        const s = el('i', '');
-        s.innerHTML = stationSvg(station) + (print ? svg(FEATHER, COLORS[print.color]) : '<em>none</em>'); // our own drawings, no player text
-        s.title = `${G.TITLES[station]}: ${print ? `${print.name}’s feather was on it` : 'no feather on it'}`;
-        s.setAttribute('role', 'img'); s.ariaLabel = s.title;
-        f.append(s);
-      }
-      return f;
-    }));
+    show(secret, !ctx.spectating && m.phase !== 'intro' && m.phase !== 'over');
+    dirtyOn = o.role === 'cat' && !hide;
   }
   function lineup(m: G.View) {
     const singing = m.phase === 'grill' && m.trial?.id === myId, me = mine(), n = new Map<number, number>();
     for (const p of m.players) if (p.eye) n.set(p.eye, (n.get(p.eye) ?? 0) + 1);
-    const here = m.players.filter(p => ctx.players().find(q => q.id === p.id)?.connected).length;
-    line.hidden = m.phase === 'over';
-    if (!changed(line, JSON.stringify([m.players.map(p => [p.id, who(p.id), p.cleared, n.get(p.id)]), me?.eye, singing, m.trial?.sing, here, m.phase]))) return;
-    line.replaceChildren(el('b', '', ctx.spectating ? 'Stares' : singing ? 'Sing on' : 'Stare at'), ...m.players.map((p, i) => {
-      const dot = el('i', ''), b = button('', () => point(p.id));
-      dot.style.background = COLORS[p.color];
-      b.replaceChildren(el('small', '', `${i + 1}`), dot, el('span', '', who(p.id)), el('small', 'sp-n', p.cleared ? 'cleared' : n.get(p.id) ? `${n.get(p.id)}/${G.needed(here - 1)}` : ''));
-      b.disabled = p.id === myId || !me || (singing ? false : p.cleared || m.phase !== 'play');
-      b.setAttribute('aria-pressed', String(singing ? m.trial!.sing === p.id : me?.eye === p.id));
-      return b;
-    }));
+    const here = m.players.filter(p => ctx.players().find(q => q.id === p.id)?.connected).length, pad = device() === 'pad' && !!me;
+    if (pad && m.players[chosen]?.id === myId) choose(1);
+    line.show(m.phase === 'over' ? null : { title: ctx.spectating ? 'Stares' : singing ? 'Sing on' : 'Stare at', list: m.players.map((p, i) => ({
+      id: p.id, who: who(p.id), color: p.color, note: p.cleared ? 'cleared' : n.get(p.id) ? `${n.get(p.id)}/${G.needed(here - 1)}` : '',
+      on: singing ? m.trial!.sing === p.id : me?.eye === p.id, no: p.id === myId || !me || (singing ? false : p.cleared || m.phase !== 'play'), at: pad && i === chosen,
+    })) });
   }
+  const SECRET = (role: G.Own['role']): [title: string, text: string] => ({
+    crew: ['You are an honest pigeon', 'Get the letters out. One of you is fouling the tools, so watch who was where. Wipe a tool if you don’t trust it.'],
+    cat: ['You are the stool pigeon', `Press ${input.name('dirty')}, then do a job or wipe a tool. It looks the same, but that tool ruins the next letter. Working leaves your feather on it. Wiping doesn’t.`],
+    watching: ['Who is the stool pigeon?', 'One of these pigeons is secretly fouling the tools. Keep an eye on who works where.'],
+  } satisfies Record<G.Own['role'], [string, string]>)[role];
   function cards(m: G.View, o: G.Own) {
-    const over = m.phase === 'over' && m.left > 0;
-    card.hidden = m.phase !== 'intro' && !over;
-    if (card.hidden || !changed(card, m.phase + o.role + covered)) return;
+    let c: Card | null = null;
     if (m.phase === 'intro') {
-      const [title, body] = covered ? ['Role hidden', 'Press Q to look.'] : SECRET[o.role];
-      card.className = 'sp-card' + (o.role === 'cat' && !covered ? ' cat' : '');
-      card.replaceChildren(el('h2', '', title), el('p', '', body), el('small', '', `Each letter needs three jobs, and nobody does two in a row. Send ${m.quota} before the shift ends. ${m.limit} strikes and the cat wins.`));
-    } else if (m.reveal) {
-      const r = m.reveal, dot = el('i', ''), head = el('h2', '', dot, `${r.name} was the stool pigeon`);
-      dot.style.background = COLORS[r.color];
-      card.className = 'sp-card';
-      const list = el('ul', '', ...r.fouls.slice(-7).map(f => el('li', '', `${mmss(f.at)}  Fouled the ${G.TITLES[f.station].toLowerCase()} while ${f.how === 'work' ? 'working' : 'wiping'}${f.hit ? ', and it spoiled a letter' : ''}`)));
-      card.replaceChildren(head, el('p', '', `${r.why} ${r.win === 'crew' ? 'The crew wins!' : r.win === 'cat' ? 'The stool pigeon wins!' : 'No winner.'}`), r.fouls.length ? list : el('p', '', 'They never fouled a thing.'));
+      const [title, body] = covered ? ['Role hidden', `Press ${forDevice({ keys: 'Q', pad: 'LT' })} to look.`] : SECRET(o.role);
+      c = { title, body, cat: o.role === 'cat' && !covered, color: -1, lines: [], small: `Each letter needs three jobs, and nobody does two in a row. Send ${m.quota} before the shift ends. ${m.limit} strikes and the cat wins.` };
+    } else if (m.phase === 'over' && m.left > 0 && m.reveal) {
+      const r = m.reveal;
+      c = {
+        title: `${r.name} was the stool pigeon`, body: `${r.why} ${r.win === 'crew' ? 'The crew wins!' : r.win === 'cat' ? 'The stool pigeon wins!' : 'No winner.'}`, cat: false, color: r.color, small: '',
+        lines: r.fouls.length ? r.fouls.slice(-7).map(f => `${mmss(f.at)}  Fouled the ${G.TITLES[f.station].toLowerCase()} while ${f.how === 'work' ? 'working' : 'wiping'}${f.hit ? ', and it spoiled a letter' : ''}`) : ['They never fouled a thing.'],
+      };
     }
+    card.root.classList.toggle('cat', !!c?.cat);
+    card.show(c);
   }
 
   // ---- events ----
@@ -249,8 +247,8 @@ function open(ctx: GameContext): GameScreen {
       case 'stamp': play(S.stamp); break;
       case 'wiped': play(S.wiped); break;
       case 'launch': play(S.launch); birds.push({ at: now, y: 5 }); break;
-      case 'home': play(S.home); puffs.push({ text: 'Delivered!', x: 16.2, y: 3.4, at: now, c: '#a9f0c8' }); break;
-      case 'caught': play(S.caught); flash = now; puffs.push({ text: 'The cat got it!', x: 15.6, y: 3.4, at: now, c: '#ff8f7a' }); ctx.feed('The cat caught a letter'); break;
+      case 'home': play(S.home); puffs.add('Delivered!', 16.2, 3.4, { color: '#a9f0c8' }); break;
+      case 'caught': play(S.caught); flash = now; puffs.add('The cat got it!', 15.6, 3.4, { color: '#ff8f7a' }); ctx.feed('The cat caught a letter'); break;
       case 'call': say(e.id, e.n >= 2 ? `The ${G.TITLES[e.station].toLowerCase()} ${G.CALLS[e.n]}` : G.CALLS[e.n]); break;
       case 'talk': say(e.id, e.text); break;
       case 'grill': play(S.grill); target = null; ctx.feed(`${who(e.id)} is on the stool`); break;
@@ -261,13 +259,7 @@ function open(ctx: GameContext): GameScreen {
   }
 
   // ---- drawing ----
-  function label(s: string, x: number, y: number, size: number, color: string, font = 'Bricolage Grotesque') {
-    g.save(); g.translate(x, y); g.scale(1 / cam.k, 1 / cam.k);
-    g.font = `700 ${Math.max(11, cam.k * size)}px "${font}"`; g.textAlign = 'center'; g.lineJoin = 'round';
-    g.lineWidth = Math.max(3, cam.k * size * 0.24); g.strokeStyle = INK; g.fillStyle = color;
-    g.strokeText(s, 0, 0); g.fillText(s, 0, 0);
-    g.restore();
-  }
+  const label = (s: string, x: number, y: number, size: number, color: string, font = BODY) => labelAt(g, s, x, y, size, { ...EDGE, color, font });
   function steps(l: G.LetterView, x: number, y: number) {
     pill(x - 0.72, y - 0.23, 1.44, 0.46, 0.2, '#1a1626dd');
     l.steps.forEach((s, i) => {
@@ -278,6 +270,7 @@ function open(ctx: GameContext): GameScreen {
     });
   }
   function bubble(s: string, x: number, y: number) {
+    const cam = eye, cv = stage.cv;
     g.save(); g.translate(x, y);
     const size = Math.max(12, cam.k * 0.34), words = s.split(' '), lines: string[] = [''];
     for (const w of words) for (const part of w.match(/.{1,26}/gu) ?? []) { const t = lines.at(-1)! + (lines.at(-1) ? ' ' : '') + part; if (t.length > 26 && lines.at(-1)) lines.push(part); else lines[lines.length - 1] = t; }
@@ -289,19 +282,16 @@ function open(ctx: GameContext): GameScreen {
     g.restore();
   }
   function frame(now: number, dt: number) {
-    const { w, h } = fit(g);
-    if (!snap || !own) return;
-    const m = snap, k = Math.min(w / (G.W + 1), h / (G.H + 1.4));
-    cam = { k, x: (w - G.W * k) / 2, y: (h - (G.H - 0.2) * k) / 2 };
-    const key = `${w},${h}`;
-    if (key !== stillKey) { stillKey = key; still.width = w; still.height = h; sg.setTransform(k, 0, 0, k, cam.x, cam.y); paintRoom(sg); }
-    g.drawImage(still, 0, 0);
-    g.setTransform(k, 0, 0, k, cam.x, cam.y);
+    if (!stage.begin() || !snap || !own) return;
+    const m = snap, reduced = still();
+    eye = fitWorld(stage, { x: 0, y: 0, w: G.W, h: G.H }, { room: { left: 0.5, right: 0.5, top: 0.8, bottom: 0.6 } });
+    stage.still('room', eye, paintRoom);
+    eye.apply(g);
     paintCat(g, Math.min(1, m.strikes / m.limit), reduced ? 1 : now);
     if (m.phase === 'grill' || m.phase === 'verdict') {
       paintVote(g);
-      label('Cage them', 3.5, 5.2, 0.8, '#ff9d8c', 'Bagel Fat One'); label('Let them go', 13.8, 5.2, 0.8, '#9ff0c4', 'Bagel Fat One');
-      label(String(m.trial?.cage ?? 0), 3.5, 6.5, 1.1, '#fff', 'Bagel Fat One'); label(String(m.trial?.spring ?? 0), 13.8, 6.5, 1.1, '#fff', 'Bagel Fat One');
+      label('Cage them', 3.5, 5.2, 0.8, '#ff9d8c', DISPLAY); label('Let them go', 13.8, 5.2, 0.8, '#9ff0c4', DISPLAY);
+      label(String(m.trial?.cage ?? 0), 3.5, 6.5, 1.1, '#fff', DISPLAY); label(String(m.trial?.spring ?? 0), 13.8, 6.5, 1.1, '#fff', DISPLAY);
     }
     for (let i = 0; i < Math.min(5, m.tray); i++) paintLetter(g, 0.72 + (i % 2) * 0.06, 5.45 - i * 0.22, 0);
     label('In', 0.72, 3.95, 0.4, '#fff'); label('Out', 17.4, 3.3, 0.4, '#fff');
@@ -312,11 +302,11 @@ function open(ctx: GameContext): GameScreen {
       if (!covered && own!.dirty?.stations.includes(i)) { ring(x - 0.48, y - 0.08, 0.5, '#b7ff4a', 0.07); label('fouled', x, y + 0.95, 0.32, '#c9ff7a'); }
     });
 
-    const { a, b, f } = timeline.at(now, 0.1), decay = Math.exp(-dt * 12);
-    err.x *= decay; err.y *= decay;
+    off.fade(dt);
+    const { a, b, f } = timeline.at(now, 0.1), o = off.get(myId);
     const spots = m.players.map(p => {
-      const P = a.players.find(q => q.id === p.id) ?? p, Q = b.players.find(q => q.id === p.id) ?? P, jump = Math.hypot(P.x - Q.x, P.y - Q.y) > 1.5;
-      const at = p.id === myId && body && free() ? { x: body.x + err.x, y: body.y + err.y } : jump ? { x: Q.x, y: Q.y } : { x: P.x + (Q.x - P.x) * f, y: P.y + (Q.y - P.y) * f };
+      const P = a.players.find(q => q.id === p.id) ?? p, Q = b.players.find(q => q.id === p.id) ?? P;
+      const at = p.id === myId && body && free() ? { x: body.x + o.x, y: body.y + o.y } : mixPoint(P, Q, f, 1.5);
       const s = faces.get(p.id) ?? { ...at, face: at.x < 9 ? 1 : -1, step: 0 }, vx = at.x - s.x, d = Math.hypot(vx, at.y - s.y);
       if (Math.abs(vx) > 0.008) s.face = Math.sign(vx);
       s.step = d > 0.004 ? s.step + d * 5 : 0;
@@ -345,15 +335,14 @@ function open(ctx: GameContext): GameScreen {
     }
     birds = birds.filter(q => now - q.at < 0.9);
     for (const q of birds) { const u = (now - q.at) / 0.9; g.globalAlpha = 1 - u; paintPigeon(g, '#cfd3de', { x: 16.6 + u * 1.2, y: q.y - u * 2.2, face: 1, step: 0, peck: 0, wipe: !reduced, look: null, now }); paintLetter(g, 17.2 + u * 1.2, q.y - u * 2.2, G.STEPS, 0.7); g.globalAlpha = 1; }
-    puffs = puffs.filter(p => now - p.at < 2.2);
-    puffs.forEach(p => { const u = (now - p.at) / 2.2; g.globalAlpha = Math.min(1, (1 - u) * 3); label(p.text, p.x, p.y - (reduced ? 0 : u * 0.6), 0.5, p.c, 'Bagel Fat One'); g.globalAlpha = 1; });
+    puffs.draw(g, eye.at, now, EDGE);
     for (const { p, x, y } of spots) {
       const s = says.get(p.id);
       if (s && now - s.at < 2.5 + s.text.length * 0.06) bubble(s.text, x, y - 1.3);
     }
-    if (now - flash < 0.5 && !reduced) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = `rgba(217,56,43,${0.3 * (1 - (now - flash) / 0.5)})`; g.fillRect(0, 0, w, h); }
+    if (now - flash < 0.5 && !reduced) { stage.pixels(); g.fillStyle = `rgba(217,56,43,${0.3 * (1 - (now - flash) / 0.5)})`; g.fillRect(0, 0, stage.w, stage.h); }
   }
   return { view, tick, frame };
 }
 
-export const stoolPigeon: ClientGame = { info: G.INFO, art, tutorial, open };
+export const stoolPigeon = G.GAME.client({ art, tutorial, open });

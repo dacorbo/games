@@ -1,18 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as G from './rules.ts';
-import { SwitchboardMatch } from './match.ts';
+import { switchboard } from './match.ts';
 import { random } from '../../shared/music.ts';
-import { Music } from '../../shared/server/music.ts';
+import { testMatch } from '../../kit/testing/match.ts';
 
 function setup(n: number, change: Partial<G.Settings> = {}, seed = n) {
-  const people = Array.from({ length: n }, (_, i) => ({ id: i + 1, name: 'p' + i, color: i, connected: true }));
-  const m = new SwitchboardMatch({ players: () => people, settings: { ...G.defaults(), ...change }, music: new Music(() => 0) }, random(seed));
-  const run = (s: number) => { for (let i = 0; i < Math.ceil(s * 60 - 1e-6); i++) m.tick(); };
-  const drop = (id: number) => { people.find(p => p.id === id)!.connected = false; m.leave(id); };
-  const back = (id: number) => { people.find(p => p.id === id)!.connected = true; m.join(id); };
-  const gone = (id: number) => { drop(id); people.splice(people.findIndex(p => p.id === id), 1); m.remove(id); };
-  const arrive = (id: number) => { people.push({ id, name: 'p' + id, color: id, connected: true }); m.join(id); };
+  const t = testMatch(switchboard, n, change, { seed }), { m, people, input, run } = t;
   const owns = () => people.filter(p => p.connected).map(p => ({ id: p.id, ...m.viewFor(p.id) }));
   /** Works a call out from nothing but what the connected players can see. */
   const solve = (callId: number) => {
@@ -40,14 +34,14 @@ function setup(n: number, change: Partial<G.Settings> = {}, seed = n) {
   const connect = (id: number) => {
     const s = solve(id), cord = m.view().cords.findIndex(c => c === 'free');
     if (cord < 0) return;
-    m.input(s.by, { a: 'plug', on: 'call', id, cord });
-    m.input(s.to, { a: 'plug', on: 'house', id: s.house, cord });
+    input(s.by, { a: 'plug', on: 'call', id, cord });
+    input(s.to, { a: 'plug', on: 'house', id: s.house, cord });
   };
   const score = () => m.view().through;
   const begin = () => run(G.INTRO + 0.1);
   /** Runs until a call is waiting, and returns it. */
-  const call = () => { for (let i = 0; i < 60 * 60 && !m.calls.length; i++) m.tick(); return m.calls[0]; };
-  return { m, people, run, drop, back, gone, arrive, owns, solve, connect, score, begin, call };
+  const call = () => { for (let i = 0; i < 60 * 60 && !m.calls.length; i++) t.tick(); return m.calls[0]; };
+  return { ...t, owns, solve, connect, score, begin, call };
 }
 
 test('everything read aloud is easy to tell apart', () => {
@@ -64,7 +58,7 @@ for (let n = 2; n <= 8; n++) test(`${n} players can answer every call all night,
     const { m, owns, connect, score, run, begin } = setup(n, {}, seed * 100 + n);
     begin();
     const kinds = new Set<string>();
-    while (m.phase === 'play') {
+    while (m.phase.name === 'play') {
       for (const c of m.calls) {
         if (c.cord === null) connect(c.id);
         kinds.add(c.kind);
@@ -87,7 +81,7 @@ test('views say nothing about what anyone else holds', () => {
     const { m, owns, begin, run, connect } = setup(n);
     begin();
     let split = 0;
-    for (let i = 0; i < 1600 && m.phase === 'play'; i++) {
+    for (let i = 0; i < 1600 && m.phase.name === 'play'; i++) {
       if (i % 12 === 0) for (const c of m.calls) if (c.cord === null) connect(c.id);
       const v = m.view();
       assert.deepEqual(Object.keys(v).sort(), ['clock', 'cords', 'done', 'events', 'left', 'lost', 'phase', 'report', 'stage', 'through', 'waiting', 'water', 'wrong']);
@@ -107,48 +101,48 @@ test('views say nothing about what anyone else holds', () => {
 });
 
 test('only the holder can work a line, and bad input does nothing', () => {
-  const { m, solve, begin, call, run, score } = setup(3);
-  m.input(1, { a: 'plug', on: 'house', id: m.jacks[0].house, cord: 0 });
+  const { m, solve, begin, call, run, score, input } = setup(3);
+  input(1, { a: 'plug', on: 'house', id: m.jacks[0].house, cord: 0 });
   begin();
   const c = call(), s = solve(c.id), not = [1, 2, 3].find(i => i !== s.by)!;
-  for (const bad of [null, 5, 'x', [], {}, { a: 'plug' }, { a: 'plug', on: 'call', id: c.id }, ...[-1, 99, 0.5, NaN, '0', null, 'length'].map(cord => ({ a: 'plug', on: 'call', id: c.id, cord })), { a: 'pull', on: 'call', id: c.id }, { a: 'plug', on: '__proto__', id: c.id, cord: 0 }]) m.input(s.by, bad);
-  m.input(not, { a: 'plug', on: 'call', id: c.id, cord: 0 });
-  m.input(99, { a: 'plug', on: 'house', id: s.house, cord: 0 });
+  for (const bad of [null, 5, 'x', [], {}, { a: 'plug' }, { a: 'plug', on: 'call', id: c.id }, ...[-1, 99, 0.5, NaN, '0', null, 'length'].map(cord => ({ a: 'plug', on: 'call', id: c.id, cord })), { a: 'pull', on: 'call', id: c.id }, { a: 'plug', on: '__proto__', id: c.id, cord: 0 }]) input(s.by, bad);
+  input(not, { a: 'plug', on: 'call', id: c.id, cord: 0 });
+  input(99, { a: 'plug', on: 'house', id: s.house, cord: 0 });
   assert.ok(m.view().cords.every(x => x === 'free'));
-  m.input(s.by, { a: 'plug', on: 'call', id: c.id, cord: 1 });
-  m.input(s.to, { a: 'plug', on: 'house', id: s.house, cord: 1 });
+  input(s.by, { a: 'plug', on: 'call', id: c.id, cord: 1 });
+  input(s.to, { a: 'plug', on: 'house', id: s.house, cord: 1 });
   assert.equal(m.view().cords[1], 'ringing');
-  m.input(not, { a: 'pull', on: 'call', id: c.id });
+  input(not, { a: 'pull', on: 'call', id: c.id });
   run(G.RING + 0.1);
   assert.equal(score(), 1);
-  m.input(s.to, { a: 'pull', on: 'house', id: s.house });
+  input(s.to, { a: 'pull', on: 'house', id: s.house });
   assert.equal(m.view().cords[1], 'talking');
   run(G.TALK + 0.1);
   assert.equal(m.view().cords[1], 'free');
 });
 
 test('a cord takes one caller and one house, and a plug can be moved or pulled before it answers', () => {
-  const { m, solve, begin, call, run, score } = setup(2);
+  const { m, solve, begin, call, run, score, input } = setup(2);
   begin();
   const c = call(), s = solve(c.id), other = m.jacks.find(j => j.holder === s.to && j.house !== s.house)!;
-  m.input(s.by, { a: 'plug', on: 'call', id: c.id, cord: 0 });
-  m.input(s.to, { a: 'plug', on: 'house', id: other.house, cord: 0 });
-  m.input(s.to, { a: 'plug', on: 'house', id: s.house, cord: 0 });
+  input(s.by, { a: 'plug', on: 'call', id: c.id, cord: 0 });
+  input(s.to, { a: 'plug', on: 'house', id: other.house, cord: 0 });
+  input(s.to, { a: 'plug', on: 'house', id: s.house, cord: 0 });
   assert.equal(m.jacks.find(j => j.house === s.house)!.cord, null);
-  m.input(s.to, { a: 'pull', on: 'house', id: other.house });
+  input(s.to, { a: 'pull', on: 'house', id: other.house });
   run(G.RING + 0.1);
   assert.deepEqual([m.water, score()], [0, 0]);
-  m.input(s.by, { a: 'plug', on: 'call', id: c.id, cord: 2 });
-  m.input(s.to, { a: 'plug', on: 'house', id: s.house, cord: 2 });
+  input(s.by, { a: 'plug', on: 'call', id: c.id, cord: 2 });
+  input(s.to, { a: 'plug', on: 'house', id: s.house, cord: 2 });
   assert.deepEqual([m.view().cords[0], m.view().cords[2]], ['free', 'ringing']);
 });
 
 test('a wrong number frees the cord and raises the water, and the caller stays', () => {
-  const { m, solve, begin, call, run } = setup(2);
+  const { m, solve, begin, call, run, input } = setup(2);
   begin();
   const c = call(), s = solve(c.id), wrong = m.jacks.find(j => j.holder === s.to && j.house !== s.house)!;
-  m.input(s.by, { a: 'plug', on: 'call', id: c.id, cord: 0 });
-  m.input(s.to, { a: 'plug', on: 'house', id: wrong.house, cord: 0 });
+  input(s.by, { a: 'plug', on: 'call', id: c.id, cord: 0 });
+  input(s.to, { a: 'plug', on: 'house', id: wrong.house, cord: 0 });
   run(G.RING + 0.05);
   assert.equal(m.water, G.WRONG);
   assert.deepEqual([m.calls[0], c.cord, wrong.cord, m.view().cords[0]], [c, null, null, 'free']);
@@ -169,7 +163,7 @@ test('the night gets worse: harder calls, quicker, people move, cords drown', ()
   assert.ok(G.gap(4, 1, s) < G.gap(4, 0, s));
   const kinds: Set<string>[] = G.STAGES.map(() => new Set());
   let moved = 0, dead = 0;
-  while (early.m.phase === 'play') {
+  while (early.m.phase.name === 'play') {
     const { m } = early;
     for (const c of m.calls) if (!c.age || c.cord === null) { kinds[m.stage].add(c.kind); early.connect(c.id); }
     const v = m.view();
@@ -185,12 +179,12 @@ test('the night gets worse: harder calls, quicker, people move, cords drown', ()
 });
 
 test('a move leaves the stale address with someone who was not told, and never touches a wanted person', () => {
-  const { m, begin, run, connect } = setup(3, { length: 600 });
+  const { m, begin, run, connect, tick } = setup(3, { length: 600 });
   begin();
   let last = new Map(m.at), moves = 0;
-  while (m.phase === 'play') {
+  while (m.phase.name === 'play') {
     const wanted = new Set(m.calls.map(c => c.target));
-    m.tick();
+    tick();
     for (const [who, house] of m.at) if (last.get(who) !== house) {
       moves++;
       assert.ok(!wanted.has(who));
@@ -208,74 +202,74 @@ test('a move leaves the stale address with someone who was not told, and never t
 test('settings turn moves and crossed wires off', () => {
   const { m, begin, run, connect } = setup(3, { moves: 0, crossed: 0, length: 300 });
   begin();
-  while (m.phase === 'play') { for (const c of m.calls) { assert.ok(!c.scrap); if (c.cord === null) connect(c.id); } run(0.5); }
+  while (m.phase.name === 'play') { for (const c of m.calls) { assert.ok(!c.scrap); if (c.cord === null) connect(c.id); } run(0.5); }
   assert.ok(!m.slips.some(s => s.note.k === 'moved'));
 });
 
 test('a dropped player gets exactly the same things back', () => {
-  const { m, begin, drop, back, call, owns, solve } = setup(4);
+  const { m, begin, leave, join, call, owns, solve, input } = setup(4);
   begin();
   const c = call(), id = c.holder, before = JSON.stringify({ ...m.viewFor(id), calls: m.viewFor(id).calls.map(x => x.id) });
-  m.input(id, { a: 'plug', on: 'call', id: c.id, cord: 0 });
-  drop(id);
+  input(id, { a: 'plug', on: 'call', id: c.id, cord: 0 });
+  leave(id);
   assert.deepEqual(m.viewFor(id), { calls: [], scraps: [], houses: [], notes: [] });
   assert.equal(owns().flatMap(o => o.houses).length, m.jacks.length);
   solve(c.id);
   assert.equal(c.cord, 0);
   const spare = c.left;
-  back(id); drop(id); back(id);
+  join(id); leave(id); join(id);
   assert.equal(c.left, spare, 'reconnecting never stalls a caller twice');
   assert.equal(JSON.stringify({ ...m.viewFor(id), calls: m.viewFor(id).calls.map(x => x.id) }), before);
 });
 
 test('down to one player, every call can still be put through', () => {
-  const { m, begin, gone, run, connect, call, score } = setup(8, {}, 5);
+  const { m, begin, remove, run, connect, call, score } = setup(8, {}, 5);
   begin(); call();
-  for (let id = 8; id > 1; id--) { gone(id); for (const c of m.calls) if (c.cord === null) connect(c.id); run(1); }
+  for (let id = 8; id > 1; id--) { remove(id); for (const c of m.calls) if (c.cord === null) connect(c.id); run(1); }
   const had = score();
-  while (m.phase === 'play') { for (const c of m.calls) if (c.cord === null) connect(c.id); run(0.5); }
+  while (m.phase.name === 'play') { for (const c of m.calls) if (c.cord === null) connect(c.id); run(0.5); }
   assert.ok(score() > had + 10);
   assert.equal(m.view().report!.won, true);
   assert.ok([...m.jacks, ...m.slips].every(h => h.home === 1 && h.holder === 1));
 });
 
 test('late joiners take a fair share, and a new call needs two people again', () => {
-  const { m, begin, arrive, owns, run, connect } = setup(2);
+  const { m, begin, join, owns, run, connect } = setup(2);
   begin();
-  for (let id = 3; id <= 8; id++) arrive(id);
+  for (let id = 3; id <= 8; id++) join(id);
   for (const o of owns()) { assert.ok(o.houses.length >= 1); assert.ok(o.notes.length >= 3); }
-  while (m.phase === 'play') { for (const c of m.calls) if (c.cord === null) connect(c.id); run(0.5); }
+  while (m.phase.name === 'play') { for (const c of m.calls) if (c.cord === null) connect(c.id); run(0.5); }
   assert.equal(m.view().report!.won, true);
 });
 
 test('the storm waits for an empty room, and a stranger can pick it up', () => {
-  const { m, begin, call, drop, people, run, arrive, connect, score } = setup(2);
+  const { m, begin, call, leave, people, run, join, connect, score } = setup(2);
   begin();
   const c = call(), left = c.left;
-  drop(1); drop(2);
+  leave(1); leave(2);
   const t = m.time, now = c.left;
   assert.ok(now <= left + G.GRACE);
   run(30);
   assert.deepEqual([m.time, c.left], [t, now]);
   for (const id of [1, 2]) { people.splice(people.findIndex(p => p.id === id), 1); m.remove(id); }
-  arrive(3);
+  join(3);
   connect(c.id); run(G.RING + 0.1);
   assert.equal(score(), 1);
-  arrive(4);
+  join(4);
   assert.ok(m.viewFor(4).houses.length >= 5);
 });
 
 test('players coming and going at random never strand a call', () => {
   for (let seed = 1; seed <= 12; seed++) {
-    const r = random(seed), { m, people, begin, run, drop, back, gone, arrive, solve, connect } = setup(5, { length: 300, pressure: 80 }, seed);
+    const r = random(seed), { m, people, begin, run, leave, join, remove, solve, connect } = setup(5, { length: 300, pressure: 80 }, seed);
     let next = 6;
     begin();
-    while (m.phase === 'play') {
+    while (m.phase.name === 'play') {
       const p = people[Math.floor(r() * people.length)], k = r(), here = people.filter(q => q.connected).length;
-      if (!p.connected) { if (k < 0.5) back(p.id); else if (k < 0.7) gone(p.id); }
-      else if (k < 0.15 && here > 1) drop(p.id);
-      else if (k < 0.2 && here > 1) gone(p.id);
-      else if (k < 0.3 && people.length < 8) arrive(next++);
+      if (!p.connected) { if (k < 0.5) join(p.id); else if (k < 0.7) remove(p.id); }
+      else if (k < 0.15 && here > 1) leave(p.id);
+      else if (k < 0.2 && here > 1) remove(p.id);
+      else if (k < 0.3 && people.length < 8) join(next++);
       for (const c of m.calls) { solve(c.id); if (c.cord === null && r() < 0.5) connect(c.id); }
       run(1);
     }

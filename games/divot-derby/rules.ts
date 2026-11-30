@@ -1,4 +1,7 @@
 import { defaultsOf, type GameInfo, type Setting } from '../../shared/protocol.ts';
+import { defineGame } from '../../kit/game.ts';
+import { shuffle } from '../../kit/math.ts';
+import type { Input } from './input.ts';
 import { levels } from './levels/index.ts';
 
 export const SINGLE = 1000; // course settings from here up mean one particular level
@@ -24,8 +27,7 @@ export const INFO: GameInfo = {
 export function holesFor(s: Settings, random = Math.random): number[] {
   if (s.course >= SINGLE) return [s.course - SINGLE];
   const all = levels.map((_, i) => i);
-  if (s.order) for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
-  return s.course ? all.slice(0, s.course) : all;
+  return (s.order ? shuffle(all, random) : all).slice(0, s.course || all.length);
 }
 
 export const INTRO = 3.5, CARD = 5, OVER = 6, RUSH = 20, GOODY_BACK = 8;
@@ -57,9 +59,8 @@ export type View = {
   time: number; clock: number; phase: Phase; left: number; t: number;
   hole: number; holes: number[]; taken: number[]; rush: boolean; players: PlayerView[]; events: GameEvent[];
 };
-export type Input =
-  | { a: 'shot'; hole: number; strokes: number; angle: number; power: number } // which hole and stroke, so a late one can't count twice
-  | { a: 'taunt'; n: number };
+export type { Input };
+export const GAME = defineGame<Settings, View, null, Input>(INFO);
 
 /** Golf's name for a score. */
 export function scoreName(strokes: number, par: number) {

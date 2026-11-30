@@ -4,10 +4,9 @@ import * as P from './physics.ts';
 import * as G from './rules.ts';
 import { THEMES, type Level } from './level.ts';
 import { levels } from './levels/index.ts';
-import { HaulMatch } from './match.ts';
+import { HaulMatch, deadWeight } from './match.ts';
 import { Crew, fits } from './robot.ts';
-import { COLORS } from '../../shared/protocol.ts';
-import { Music } from '../../shared/server/music.ts';
+import { testMatch } from '../../kit/testing/match.ts';
 
 /** Half squares a mover can walk to from a point. */
 function reachable(c: P.Course, [x, y]: readonly [number, number]) {
@@ -25,20 +24,20 @@ function reachable(c: P.Course, [x, y]: readonly [number, number]) {
 }
 /** A whole match of one job, on the relaxed clock for anyone alone, played through the same inputs people send. */
 function play(level: number, n: number, late: number) {
-  const people = COLORS.slice(0, n).map((_, i) => ({ id: i + 1, name: 'p' + i, color: i, connected: true }));
-  const m = new HaulMatch({ players: () => people, settings: { ...G.defaults(), retries: 0, time: n === 1 ? 150 : 100 }, music: new Music() }, [level]);
+  const start = (ctx: unknown) => new HaulMatch(ctx as ConstructorParameters<typeof HaulMatch>[0], [level]);
+  const { m, people, tick, input } = testMatch({ ...deadWeight, start }, n, { retries: 0, time: n === 1 ? 150 : 100 });
   let crew: Crew | null = null, seq = 0;
   const g = Array(n).fill(0), dirs = Array.from({ length: n }, () => ({ dx: 0, dy: 0 }));
   for (let k = 0; !m.result && k < 60 * 400; k++) {
-    if (m.phase === 'play' && (k + late) % 6 === 0) {
+    if (m.phase.is('play') && (k + late) % 6 === 0) {
       crew ??= new Crew(m.course, m.world);
       const w = P.copy(m.world);
       for (const id of crew.think(w)) g[id - 1]++;
       w.movers.forEach(q => (dirs[q.id - 1] = { dx: q.dx, dy: q.dy }));
     }
     seq++;
-    people.forEach((p, i) => m.input(p.id, { seq, ...dirs[i], g: g[i] }));
-    m.tick();
+    people.forEach((p, i) => input(p.id, { seq, ...dirs[i], g: g[i] }));
+    tick();
   }
   return m;
 }

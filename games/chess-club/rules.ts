@@ -1,4 +1,6 @@
+import type { Input } from './input.ts';
 import { defaultsOf, type GameInfo, type Setting } from '../../shared/protocol.ts';
+import { defineGame } from '../../kit/game.ts';
 
 export const CHESS = 0, BUGHOUSE = 1;
 export const SETTINGS = {
@@ -83,10 +85,5 @@ export type View = {
 };
 /** Calls are between partners only, so they come this way. `seat` is yours, or -1. `calls` are the newest from you and your partner, each with a rising number. `heard` is the `n` of the last move of yours that was dealt with, played or not. */
 export type Own = { seat: number; calls: { n: number; seat: number; call: number }[]; heard: number } | null;
-export type Input =
-  | { a: 'sit'; seat: number } // -1 stands up. While playing, someone without a seat may take a robot's. While choosing, a person's seat asks them to swap (again cancels), which happens when they ask for yours, or at once if they're disconnected; without a seat, only a disconnected person's can be taken
-  | { a: 'ready' } // or not ready, if already. Standing, it means just watching
-  | { a: 'move'; board: number; ply: number; move: Move; n?: number } // ignored unless `ply` matches, so nothing arrives late. `n` counts up, to be told it was `heard`
-  | { a: 'resign' }
-  | { a: 'draw' } // offer, or accept. Chess only
-  | { a: 'call'; call: number }; // index in CALLS, Bughouse only
+export type { Input };
+export const GAME = defineGame<Settings, View, Own, Input>(INFO);

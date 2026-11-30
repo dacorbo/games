@@ -1,4 +1,6 @@
+import type { Input } from './input.ts';
 import { defaultsOf, type GameInfo, type Setting } from '../../shared/protocol.ts';
+import { defineGame } from '../../kit/game.ts';
 
 export const SETTINGS = {
   length: { label: 'Night', value: 420, options: [[300, 'Short, 5 min'], [420, '7 min'], [600, 'Long, 10 min']] },
@@ -89,4 +91,5 @@ export type View = { clock: number; phase: Phase; left: number; done: number; st
 export type CallView = { id: number; caller: number; ask: Ask; split: boolean; opening: number; left: number; full: number; cord: number | null };
 /** What one operator sees. Everyone else has to be told. */
 export type Own = { calls: CallView[]; scraps: { caller: number; kin: number | null }[]; houses: { house: number; cord: number | null }[]; notes: Note[] };
-export type Input = { a: 'plug'; on: 'call' | 'house'; id: number; cord: number } | { a: 'pull'; on: 'call' | 'house'; id: number };
+export type { Input };
+export const GAME = defineGame<Settings, View, Own, Input>(INFO);

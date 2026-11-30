@@ -1,4 +1,5 @@
 // Parts of the page that load when they are first needed: each game, and the heavy half of some.
+import { el } from '../../kit/ui/dom.ts';
 
 /** What each part is made of, by its file's path. Put there by the build; empty in development. */
 const chunks: Record<string, string[]> = JSON.parse(document.getElementById('chunks')?.textContent || '{}');
@@ -38,7 +39,6 @@ export const fonts = () => Promise.race([
   new Promise(done => setTimeout(done, 3000)),
 ]);
 
-const el = (tag: string, cls: string, ...kids: (Node | string)[]) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; };
 /** Fills `box` while `p` loads, then calls `then`. If it can't be loaded, says so and how to go on. Once `still` is false it keeps out of the way. */
 export function showLoading<T>(box: HTMLElement, name: string, p: Part<T>, still: () => boolean, then: (it: T) => void) {
   const say = (...kids: (Node | string)[]) => { const e = el('div', 'loading', ...kids); e.role = 'status'; box.replaceChildren(e); };

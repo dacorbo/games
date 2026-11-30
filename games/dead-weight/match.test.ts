@@ -4,17 +4,16 @@ import * as G from './rules.ts';
 import * as P from './physics.ts';
 import { levels } from './levels/index.ts';
 import { HaulMatch, deadWeight } from './match.ts';
-import { COLORS, TICK, type Person } from '../../shared/protocol.ts';
-import { Music } from '../../shared/server/music.ts';
+import { TICK } from '../../shared/protocol.ts';
 import { Room, type Player } from '../../shared/server/room.ts';
+import { testMatch } from '../../kit/testing/match.ts';
 
 function setup(n: number, change: Partial<G.Settings> = {}) {
-  const people: Person[] = COLORS.slice(0, n).map((_, i) => ({ id: i + 1, name: 'p' + i, color: i, connected: true }));
-  const m = new HaulMatch({ players: () => people, settings: { ...G.defaults(), ...change }, music: new Music() }, [0, 1, 2]);
-  const run = (s: number) => { for (let i = 0; i < Math.round(s * 60); i++) m.tick(); };
-  const until = (phase: G.Phase) => { for (let i = 0; i < 60 * 400 && m.phase !== phase; i++) m.tick(); assert.equal(m.phase, phase); };
+  const t = testMatch({ ...deadWeight, start: ctx => new HaulMatch(ctx as ConstructorParameters<typeof HaulMatch>[0], [0, 1, 2]) }, n, change);
+  const { m, people, run, input } = t;
+  const until = (phase: G.Phase) => { t.until(() => m.phase.is(phase), 400); assert.equal(m.phase.name, phase); };
   let seq = 0;
-  const press = (id: number, dx = 0, dy = 0, g = 0) => m.input(id, { seq: ++seq, dx, dy, g });
+  const press = (id: number, dx = 0, dy = 0, g = 0) => input(id, { seq: ++seq, dx, dy, g });
   /** Puts the load down in the middle of the drop-off. */
   const deliver = () => {
     until('play');
@@ -27,10 +26,10 @@ function setup(n: number, change: Partial<G.Settings> = {}) {
   };
   const smash = () => {
     until('play');
-    for (let i = 0; i < 400 && m.phase === 'play'; i++) { Object.assign(m.world.load, { ...P.newWorld(m.course).load, x: 2, vx: -5, calm: 0 }); m.tick(); }
+    for (let i = 0; i < 400 && m.phase.is('play'); i++) { Object.assign(m.world.load, { ...P.newWorld(m.course).load, x: 2, vx: -5, calm: 0 }); m.tick(); }
     assert.equal(m.log.at(-1)!.outcome, 'ruined');
   };
-  return { m, people, run, until, press, deliver, smash, mover: (id: number) => m.world.movers.find(q => q.id === id)! };
+  return { m, people, run, until, input, press, deliver, smash, mover: (id: number) => m.world.movers.find(q => q.id === id)! };
 }
 
 test('jobs are drawn at random, from easier to harder', () => {
@@ -47,43 +46,43 @@ test('jobs are drawn at random, from easier to harder', () => {
   for (const n of [3, 5, 10, 0]) assert.notDeepEqual(build(n, () => 0), build(n, () => 0.99));
 });
 test('nothing moves until the job starts, and untrusted inputs are ignored', () => {
-  const { m, press, run, until, mover } = setup(2);
+  const { m, press, run, until, mover, input } = setup(2);
   const x = mover(1).x;
   press(1, 1); run(1);
   assert.equal(mover(1).x, x);
   until('play');
-  for (const bad of [null, 3, 'x', [], {}, { seq: 1e99, dx: 0, dy: 0, g: 0 }, { seq: 900, dx: 2, dy: 0, g: 0 }, { seq: 900, dx: '1', dy: 0, g: 0 }, { seq: 900, dx: NaN, dy: 0, g: 0 }, { seq: 900, dx: 1, dy: 0, g: 1.5 }, { seq: 900, dx: 1, dy: 0 }]) m.input(1, bad);
-  m.input(99, { seq: 1, dx: 1, dy: 0, g: 0 });
+  for (const bad of [null, 3, 'x', [], {}, { seq: 1e99, dx: 0, dy: 0, g: 0 }, { seq: 900, dx: 2, dy: 0, g: 0 }, { seq: 900, dx: '1', dy: 0, g: 0 }, { seq: 900, dx: NaN, dy: 0, g: 0 }, { seq: 900, dx: 1, dy: 0, g: 1.5 }, { seq: 900, dx: 1, dy: 0 }]) input(1, bad);
+  input(99, { seq: 1, dx: 1, dy: 0, g: 0 });
   run(0.2);
   assert.ok(mover(1).x - x < 1);
-  assert.ok(m.players[0].seq < 900);
+  assert.ok(m.players.list[0].seq < 900);
 });
 test('flooding inputs is no faster, and a quiet browser stops walking', () => {
-  const { m, until, run, mover } = setup(2);
+  const { m, until, run, mover, input } = setup(2);
   until('play');
   const x = mover(1).x;
-  for (let i = 1; i < 500; i++) m.input(1, { seq: i, dx: 1, dy: 0, g: 0 });
+  for (let i = 1; i < 500; i++) input(1, { seq: i, dx: 1, dy: 0, g: 0 });
   run(0.2);
   assert.ok(mover(1).x - x <= P.RUN * 0.2 + 1e-6);
   run(2);
   assert.ok(mover(1).dx === 0 && Math.abs(mover(1).vx) < 0.01);
 });
 test('a press of grab counts once, even when its input is dropped', () => {
-  const { m, until, mover } = setup(2);
+  const { m, until, mover, input } = setup(2);
   until('play');
   const l = m.world.load, q = mover(1);
   Object.assign(q, { x: l.x - 1.8, y: l.y });
-  m.input(1, { seq: 1, dx: 0, dy: 0, g: 1 }); m.tick();
+  input(1, { seq: 1, dx: 0, dy: 0, g: 1 }); m.tick();
   assert.ok(q.hold);
-  m.input(1, { seq: 1, dx: 0, dy: 0, g: 2 }); m.input(1, { seq: 2, dx: 0, dy: 0, g: 1 }); m.tick();
+  input(1, { seq: 1, dx: 0, dy: 0, g: 2 }); input(1, { seq: 2, dx: 0, dy: 0, g: 1 }); m.tick();
   assert.ok(q.hold);
-  m.input(1, { seq: 9, dx: 0, dy: 0, g: 2 }); m.tick();
+  input(1, { seq: 9, dx: 0, dy: 0, g: 2 }); m.tick();
   assert.equal(q.hold, null);
   assert.deepEqual(m.viewFor(1), { ack: 9, g: 2 });
 });
 test('delivering every job wins, with stars and a headline', () => {
   const { m, deliver, run, until } = setup(2);
-  deliver(); assert.equal(m.phase, 'card'); assert.equal(m.log[0].stars, 3);
+  deliver(); assert.equal(m.phase.name, 'card'); assert.equal(m.log[0].stars, 3);
   run(G.CARD + 0.1); assert.equal(m.job, 1); assert.equal(m.hp, 100);
   deliver(); run(G.CARD + 0.1); deliver();
   until('over'); assert.ok(m.won); assert.equal(m.result, null);
@@ -91,25 +90,25 @@ test('delivering every job wins, with stars and a headline', () => {
   assert.equal(m.result, 'Delivered! 9 of 9 stars');
 });
 test('passing through the drop-off too fast, or only partly in, is no delivery', () => {
-  const { m, until } = setup(2);
+  const { m, until, input } = setup(2);
   until('play');
   for (let i = 0; i < 120; i++) { Object.assign(m.world.load, { x: 19, y: 13, vx: 2, vy: 0 }); m.tick(); }
-  assert.equal(m.phase, 'play');
+  assert.equal(m.phase.name, 'play');
 });
 test('a smashed load uses a second chance and starts the same job afresh', () => {
   const { m, smash, run } = setup(2);
   smash();
-  assert.equal(m.phase, 'card');
+  assert.equal(m.phase.name, 'card');
   run(G.CARD + 0.1);
-  assert.deepEqual([m.job, m.attempt, m.retries, m.hp, m.phase], [0, 2, 1, 100, 'intro']);
+  assert.deepEqual([m.job, m.attempt, m.retries, m.hp, m.phase.name], [0, 2, 1, 100, 'intro']);
   assert.ok(m.world.movers.every(q => !q.hold));
 });
 test('without second chances the whole crew loses', () => {
   const a = setup(2, { retries: 0 });
-  a.smash(); assert.equal(a.m.phase, 'over'); a.run(G.OVER + 0.1);
+  a.smash(); assert.equal(a.m.phase.name, 'over'); a.run(G.OVER + 0.1);
   assert.equal(a.m.result, 'Smashed. You’re all fired!');
   const b = setup(2, { retries: 0, time: 75 });
-  b.until('play'); assert.equal(Math.round(b.m.left), levels[0].time * 0.75);
+  b.until('play'); assert.equal(Math.round(b.m.phase.left), levels[0].time * 0.75);
   b.until('over'); assert.equal(b.m.log[0].outcome, 'late');
   b.run(G.OVER + 0.1);
   assert.equal(b.m.result, 'Too late. You’re all fired!');
@@ -117,7 +116,7 @@ test('without second chances the whole crew loses', () => {
 test('endless second chances never run out', () => {
   const { m, smash, run } = setup(2, { retries: G.FOREVER });
   for (let i = 0; i < 4; i++) { smash(); run(G.CARD + 0.1); }
-  assert.equal(m.phase, 'intro'); assert.equal(m.retries, G.FOREVER);
+  assert.equal(m.phase.name, 'intro'); assert.equal(m.retries, G.FOREVER);
 });
 test('packing changes what a bump costs, and gentle ones are free', () => {
   const c = P.compile(levels[0]), cost = (packing: number, v: number) => G.damageOf(c, { ...G.defaults(), packing }, v);
@@ -151,11 +150,11 @@ test('awards name the top of each, share ties, and skip what nobody did', () => 
   assert.deepEqual(G.awards([]), []);
 });
 test('a seventh player watches until someone leaves for good', () => {
-  const { m, people, until } = setup(6);
+  const { m, people, until, input } = setup(6);
   until('play');
   for (const id of [7, 8]) { people.push({ id, name: 'late', color: id - 1, connected: true }); m.join(id, id - 1); }
   assert.equal(m.world.movers.length, 6);
-  m.input(7, { seq: 1, dx: 1, dy: 0, g: 1 }); m.tick();
+  input(7, { seq: 1, dx: 1, dy: 0, g: 1 }); m.tick();
   m.leave(3); m.tick();
   assert.equal(m.world.movers.length, 6); // they may be back
   m.remove(3);
@@ -164,10 +163,10 @@ test('a seventh player watches until someone leaves for good', () => {
   assert.equal(m.world.movers.length, 5);
 });
 test('someone who drops out lets go, is in nobody’s way, and comes back with their place', () => {
-  const { m, people, until, run, mover } = setup(3);
+  const { m, people, until, run, mover, input } = setup(3);
   until('play');
   Object.assign(mover(2), { x: m.world.load.x - 1.8, y: m.world.load.y });
-  m.input(2, { seq: 5, dx: 0, dy: 0, g: 1 }); m.tick();
+  input(2, { seq: 5, dx: 0, dy: 0, g: 1 }); m.tick();
   assert.ok(mover(2).hold);
   people[1].connected = false; m.leave(2);
   assert.equal(mover(2).hold, null);
@@ -177,25 +176,25 @@ test('someone who drops out lets go, is in nobody’s way, and comes back with t
   people[1].connected = true; m.join(2, 1);
   assert.equal(m.world.movers.length, 3);
   assert.ok(mover(2).flat && !mover(2).away);
-  m.input(2, { seq: 1, dx: 0, dy: 1, g: 0 }); m.tick(); // a fresh screen counts from the start
+  input(2, { seq: 1, dx: 0, dy: 1, g: 0 }); m.tick(); // a fresh screen counts from the start
   assert.deepEqual(m.viewFor(2), { ack: 1, g: 0 });
-  for (let i = 2; i < 120; i++) { m.input(2, { seq: i, dx: 0, dy: 1, g: 0 }); m.tick(); }
+  for (let i = 2; i < 120; i++) { input(2, { seq: i, dx: 0, dy: 1, g: 0 }); m.tick(); }
   assert.equal(mover(2).flat, false);
 });
 test('the clock waits while everyone is gone, and one left behind can play on', () => {
   const { m, until, run } = setup(2);
   until('play');
   m.leave(1); run(1);
-  const left = m.left;
+  const left = m.phase.left;
   m.leave(2); run(5);
-  assert.equal(m.left, left);
+  assert.equal(m.phase.left, left);
   m.join(2, 1); run(1);
-  assert.ok(m.left < left);
+  assert.ok(m.phase.left < left);
   m.remove(1);
   assert.equal(m.world.movers.length, 1);
 });
 test('late joiners start clear of each other and the load', () => {
-  const { m, people, until } = setup(2);
+  const { m, people, until, input } = setup(2);
   until('play');
   for (let id = 3; id < 7; id++) { people.push({ id, name: 'l', color: id, connected: true }); m.join(id, id - 1); }
   const qs = m.world.movers;
@@ -216,7 +215,7 @@ test('a room plays it through: one to six can start, then result and rematch', (
   assert.equal((room.match as HaulMatch).world.movers.length, 6);
 });
 test('a browser that runs ahead on its own keys lands close to the server', () => {
-  const { m, until } = setup(2);
+  const { m, until, input } = setup(2);
   until('play');
   const DELAY = 4; // ticks each way, 130 ms there and back
   const c = m.course, up: [number, G.Input][] = [], down: [number, G.View, G.Own][] = [];
@@ -227,8 +226,8 @@ test('a browser that runs ahead on its own keys lands close to the server', () =
   for (let k = 0; k < 360; k++) {
     const i: G.Input = { seq: ++seq, dx: k > 10 ? 1 : 0, dy: k > 100 ? 1 : 0, g: k > 5 ? 1 : 0 };
     up.push([k + DELAY, i]); pending.push(i); act(i);
-    while (up[0]?.[0] <= k) m.input(1, up.shift()![1]);
-    m.input(2, { seq: k + 1, dx: k > 30 && k % 90 < 60 ? 1 : 0, dy: k > 60 ? 1 : 0, g: k > 5 ? 1 : 0 });
+    while (up[0]?.[0] <= k) input(1, up.shift()![1]);
+    input(2, { seq: k + 1, dx: k > 30 && k % 90 < 60 ? 1 : 0, dy: k > 60 ? 1 : 0, g: k > 5 ? 1 : 0 });
     m.tick();
     if (k % 2) down.push([k + DELAY, structuredClone(m.view()), m.viewFor(1)]);
     while (down[0]?.[0] <= k) {

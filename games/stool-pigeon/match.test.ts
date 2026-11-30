@@ -3,21 +3,19 @@ import assert from 'node:assert/strict';
 import * as G from './rules.ts';
 import { PigeonMatch, stoolPigeon } from './match.ts';
 import { random } from '../../shared/music.ts';
-import { COLORS } from '../../shared/protocol.ts';
-import { Music } from '../../shared/server/music.ts';
+import { testMatch } from '../../kit/testing/match.ts';
 import { Room, type Player } from '../../shared/server/room.ts';
 
 /** A match whose stool pigeon is player `cat`, and whose other dice are always the same. */
 function setup(n = 5, change: Partial<G.Settings> = {}, cat = 1) {
-  const people = COLORS.slice(0, n).map((_, i) => ({ id: i + 1, name: 'p' + (i + 1), color: i, connected: true }));
   const r = random(7);
   let first = true;
   const pick = (k: number) => { if (first) { first = false; return cat - 1; } return Math.floor(r() * k); };
-  const m = new PigeonMatch({ players: () => people, settings: { ...G.defaults(), ...change }, music: new Music(() => 5) }, pick);
+  const t = testMatch({ ...stoolPigeon, start: ctx => new PigeonMatch(ctx as ConstructorParameters<typeof PigeonMatch>[0], pick) }, n, { ...G.defaults(), ...change }), { m, people } = t;
   const seq = new Map<number, number>();
-  const run = (s: number) => { for (let i = 0; i < Math.ceil(s * 60 - 1e-6); i++) m.tick(); };
-  const move = (id: number, act = false, wipe = false, dx = 0, dy = 0) => { const q = (seq.get(id) ?? 0) + 1; seq.set(id, q); m.input(id, { a: 'move', seq: q, dx, dy, act, wipe }); };
-  const hold = (id: number, s: number, act: boolean, wipe = false) => { for (let i = 0; i < s * 60; i++) { move(id, act, wipe); m.tick(); } move(id); m.tick(); };
+  const run = (s: number) => { t.tick(Math.ceil(s * 60 - 1e-6)); };
+  const move = (id: number, act = false, wipe = false, dx = 0, dy = 0) => { const q = (seq.get(id) ?? 0) + 1; seq.set(id, q); t.input(id, { a: 'move', seq: q, dx, dy, act, wipe }); };
+  const hold = (id: number, s: number, act: boolean, wipe = false) => { for (let i = 0; i < s * 60; i++) { move(id, act, wipe); t.tick(); } move(id); t.tick(); };
   const seat = (id: number) => m.seats.find(s => s.id === id)!;
   const at = (id: number, spot: number) => { const [x, y] = G.SPOTS[spot]; Object.assign(seat(id), { x, y: spot < 2 ? y + 1.1 : spot < 4 ? y - 1.1 : y }); };
   const press = (id: number, spot: number) => { at(id, spot); hold(id, 0.05, true); };
@@ -40,8 +38,8 @@ function setup(n = 5, change: Partial<G.Settings> = {}, cat = 1) {
   const stare = (target: number, by: number[]) => { for (const id of by) m.input(id, { a: 'eye', id: target }); run(G.HEAT + 0.1); };
   const stand = (id: number, x: number) => { seat(id).x = x; };
   run(G.INTRO + 0.05);
-  assert.equal(m.phase, 'play');
-  return { m, people, run, move, hold, seat, at, press, work, wipe, dirty, letter, stare, stand };
+  assert.equal(m.phase.name, 'play');
+  return { t, m, people, run, move, hold, seat, at, press, work, wipe, dirty, letter, stare, stand };
 }
 const own = (m: PigeonMatch, id: number) => m.viewFor(id);
 
@@ -65,7 +63,7 @@ test('nobody does two jobs in a row, unless everyone else is away', () => {
   for (const p of people) if (p.id !== 2) p.connected = false;
   work(2, l.steps[1]);
   assert.equal(l.done, 2);
-  assert.equal(m.phase, 'play');
+  assert.equal(m.phase.name, 'play');
 });
 
 test('letters only go to their next station, and only finished ones leave', () => {
@@ -129,10 +127,10 @@ test('only the stool pigeon can foul, and only when it is ready', () => {
 });
 
 test('junk input changes nothing', () => {
-  const { m, run, seat } = setup();
+  const { t, m, run, seat } = setup();
   const before = [seat(2).x, seat(2).y, seat(2).eye];
   for (const bad of [null, 5, 'x', [], {}, { a: 'move' }, { a: 'move', seq: 1, dx: NaN, dy: 0 }, { a: 'move', seq: 1.5, dx: 1, dy: 0 }, { a: 'move', seq: 1, dx: '1', dy: 0 },
-    { a: 'eye', id: 2 }, { a: 'eye', id: 99 }, { a: 'eye', id: '__proto__' }, { a: 'sing', id: 3 }, { a: 'call', n: '__proto__' }, { a: 'call', n: 99 }, { a: 'call', n: 2 }, { a: 'talk', text: {} }, { a: 'talk', text: ' \u0000 ' }]) m.input(2, bad);
+    { a: 'eye', id: 2 }, { a: 'eye', id: 99 }, { a: 'eye', id: '__proto__' }, { a: 'sing', id: 3 }, { a: 'call', n: '__proto__' }, { a: 'call', n: 99 }, { a: 'call', n: 2 }, { a: 'talk', text: {} }, { a: 'talk', text: ' \u0000 ' }]) t.input(2, bad);
   run(0.2);
   assert.deepEqual([seat(2).x, seat(2).y, seat(2).eye], before);
   assert.deepEqual(m.view().events, []);
@@ -147,22 +145,22 @@ test('sending moves faster does not walk faster', () => {
 });
 
 test('talk is trimmed and rate limited', () => {
-  const { m } = setup();
+  const { t, m } = setup();
   m.view();
-  m.input(2, { a: 'talk', text: '  ' + 'a'.repeat(200) });
-  m.input(2, { a: 'talk', text: 'again' });
+  t.input(2, { a: 'talk', text: '  ' + 'a'.repeat(200) });
+  t.input(2, { a: 'talk', text: 'again' });
   assert.deepEqual(m.view().events, [{ e: 'talk', id: 2, text: 'a'.repeat(G.TALK_MAX) }]);
 });
 
 test('more than half the others must keep staring to put someone on the stool', () => {
-  const { m, run, stare } = setup();
-  stare(1, [2, 3]); assert.equal(m.phase, 'play');
+  const { t, m, run, stare } = setup();
+  stare(1, [2, 3]); assert.equal(m.phase.name, 'play');
   m.input(4, { a: 'eye', id: 1 }); run(G.HEAT - 0.5);
-  m.input(4, { a: 'eye', id: 0 }); run(1); assert.equal(m.phase, 'play');
-  stare(1, [4]); assert.equal(m.phase, 'grill'); assert.equal(m.trial!.id, 1);
+  m.input(4, { a: 'eye', id: 0 }); run(1); assert.equal(m.phase.name, 'play');
+  stare(1, [4]); assert.equal(m.phase.name, 'grill'); assert.equal(m.trial!.id, 1);
   assert.deepEqual([m.view().trial!.cage, m.view().trial!.spring], [0, 0]);
   const x = m.seats[0].x;
-  m.input(1, { a: 'move', seq: 9999, dx: 1, dy: 0 }); run(0.2);
+  t.input(1, { a: 'move', seq: 9999, dx: 1, dy: 0 }); run(0.2);
   assert.equal(m.seats[0].x, x);
   m.input(2, { a: 'sing', id: 3 }); assert.equal(m.trial!.sing, 0);
   m.input(1, { a: 'sing', id: 3 }); assert.equal(m.trial!.sing, 3);
@@ -173,7 +171,7 @@ test('caging the stool pigeon wins it for the crew', () => {
   stare(1, [2, 3, 4]);
   for (const id of [2, 3, 4]) stand(id, 3);
   run(G.defaults().grill + 0.1);
-  assert.equal(m.phase, 'over'); assert.equal(m.result, null);
+  assert.equal(m.phase.name, 'over'); assert.equal(m.result, null);
   assert.deepEqual([m.view().reveal!.win, m.view().reveal!.id], ['crew', 1]);
   run(G.OVER);
   assert.equal(m.result, 'The crew wins! p1 was the stool pigeon.');
@@ -184,7 +182,7 @@ test('caging the wrong pigeon costs a strike and clears them', () => {
   stare(2, [1, 3, 4]);
   for (const id of [1, 3, 4]) stand(id, 3);
   run(G.defaults().grill + G.VERDICT + 0.1);
-  assert.equal(m.strikes, 1); assert.equal(m.phase, 'play'); assert.ok(seat(2).caged > 0);
+  assert.equal(m.strikes, 1); assert.equal(m.phase.name, 'play'); assert.ok(seat(2).caged > 0);
   assert.equal(m.view().reveal, null);
   run(G.CAGED); assert.equal(seat(2).caged, 0);
   m.input(3, { a: 'eye', id: 2 }); assert.equal(seat(3).eye, 0);
@@ -195,9 +193,9 @@ test('a tie lets them go, and they are safe for a while', () => {
   stare(1, [2, 3, 4]);
   stand(2, 3); stand(3, 3); stand(4, 15); stand(5, 15);
   run(6 + G.VERDICT);
-  assert.equal(m.phase, 'play'); assert.equal(m.strikes, 0);
-  run(G.REST); stare(1, [2, 3, 4]); assert.equal(m.phase, 'play');
-  run(G.SPRUNG); assert.equal(m.phase, 'grill');
+  assert.equal(m.phase.name, 'play'); assert.equal(m.strikes, 0);
+  run(G.REST); stare(1, [2, 3, 4]); assert.equal(m.phase.name, 'play');
+  run(G.SPRUNG); assert.equal(m.phase.name, 'grill');
 });
 
 test('the quota wins for the crew; strikes or the clock win for the cat', () => {
@@ -210,7 +208,7 @@ test('letters in the air when the shift ends still count', () => {
   const { m, run, letter } = setup();
   letter([2, 3, 4]);
   m.delivered = m.quota - 1; m.shift = 0.01;
-  run(0.5); assert.equal(m.phase, 'play');
+  run(0.5); assert.equal(m.phase.name, 'play');
   run(G.FLIGHT[1]); assert.equal(m.reveal!.win, 'crew');
 });
 
@@ -273,16 +271,16 @@ test('late joiners watch, so nobody is cleared by arriving late', () => {
 });
 
 test('a reconnect keeps the role, puts back the letter, and a reloaded browser can move again', () => {
-  const { m, people, run, seat, press, move } = setup();
+  const { t, m, people, run, seat, press, move } = setup();
   press(1, G.TRAY);
   const l = seat(1).carry;
   for (let i = 0; i < 100; i++) { move(1); m.tick(); }
   people[0].connected = false; m.leave(1); run(5);
-  assert.equal(seat(1).carry, null); assert.deepEqual(m.tray, [l]); assert.equal(m.phase, 'play');
+  assert.equal(seat(1).carry, null); assert.deepEqual(m.tray, [l]); assert.equal(m.phase.name, 'play');
   people[0].connected = true; m.join(1);
   assert.equal(own(m, 1).role, 'cat');
   Object.assign(seat(1), { x: 9, y: 6 });
-  m.input(1, { a: 'move', seq: 1, dx: 1, dy: 0 }); run(0.1);
+  t.input(1, { a: 'move', seq: 1, dx: 1, dy: 0 }); run(0.1);
   assert.ok(seat(1).x > 9); assert.equal(own(m, 1).ack, 1);
 });
 
@@ -301,16 +299,16 @@ test('the stool pigeon leaving for good ends the match with no winner', () => {
 test('a crew pigeon leaving shrinks the quota, and too few left calls it off', () => {
   const { m, people, run } = setup();
   const before = m.quota;
-  people.pop(); m.remove(5); assert.ok(m.quota < before); run(0.1); assert.equal(m.phase, 'play');
-  people.pop(); m.remove(4); run(0.1); assert.equal(m.phase, 'play');
+  people.pop(); m.remove(5); assert.ok(m.quota < before); run(0.1); assert.equal(m.phase.name, 'play');
+  people.pop(); m.remove(4); run(0.1); assert.equal(m.phase.name, 'play');
   people.pop(); m.remove(3); assert.equal(m.reveal!.win, 'none');
 });
 
 test('a suspect leaving for good calls off the grilling', () => {
   const { m, people, run, stare } = setup();
-  stare(5, [1, 2, 3]); assert.equal(m.phase, 'grill');
+  stare(5, [1, 2, 3]); assert.equal(m.phase.name, 'grill');
   people.pop(); m.remove(5); run(0.1);
-  assert.equal(m.phase, 'play'); assert.equal(m.trial, null);
+  assert.equal(m.phase.name, 'play'); assert.equal(m.trial, null);
 });
 
 test('a whole room: roles go only to their owner, and a rematch deals again', () => {
@@ -329,7 +327,7 @@ test('a whole room: roles go only to their owner, and a rematch deals again', ()
   assert.ok(dealt.size > 1);
   room.start(ps[0]);
   const m = room.match as PigeonMatch;
-  m.phase = 'play'; m.strikes = 99; run(G.OVER + 0.5);
+  m.phase.enter('play'); m.strikes = 99; run(G.OVER + 0.5);
   assert.equal(room.phase, 'ended');
   assert.match(got[0].findLast(x => x.t === 'room').room.result, /the stool pigeon, wins!/);
   room.start(ps[0]); assert.equal(room.phase, 'match');

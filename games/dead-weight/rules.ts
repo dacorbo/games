@@ -1,4 +1,7 @@
 import { defaultsOf, type GameInfo, type Setting } from '../../shared/protocol.ts';
+import { defineGame } from '../../kit/game.ts';
+import { shuffle } from '../../kit/math.ts';
+import type { Input } from './input.ts';
 import { LOADS } from './loads.ts';
 import { levels } from './levels/index.ts';
 import { FREE_BUMP, type Course, type Event, type World } from './physics.ts';
@@ -26,10 +29,6 @@ export function jobsFor(s: Settings, random = Math.random): number[] {
   const at = (k: number) => Math.floor(k * all.length / s.jobs);
   return Array.from({ length: s.jobs }, (_, k) => at(k) + Math.floor(random() * (at(k + 1) - at(k))));
 }
-function shuffle<T>(a: T[], random: () => number): T[] {
-  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
-  return a;
-}
 
 export const INTRO = 4, CARD = 5, OVER = 4, SETTLE = 0.5, HURRY = 20;
 export const damageOf = (c: Course, s: Settings, v: number) => Math.max(0, v - FREE_BUMP) ** 1.3 * c.load.fragile * s.packing / 100;
@@ -49,10 +48,10 @@ export type View = {
   hp: number; retries: number; world: World; log: Entry[]; tally: Tally[]; won: boolean;
   events: (Event & { damage?: number })[];
 };
-/** `g` counts presses of the grab key, so one can't be lost or counted twice. */
-export type Input = { seq: number; dx: number; dy: number; g: number };
 /** The last of this player's inputs to take effect. */
 export type Own = { ack: number; g: number };
+export type { Input };
+export const GAME = defineGame<Settings, View, Own, Input>(INFO);
 
 export type Award = { title: string; ids: number[]; note: string };
 /** Who gets named at the end. Ties share. */

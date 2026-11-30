@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as C from './course.ts';
 import * as P from './physics.ts';
-import { Inbox, Predictor } from './predict.ts';
+import { predict } from './predict.ts';
+import { Inbox } from '../../kit/net/inbox.ts';
 import { steer } from './bot.ts';
 
 const flat = (strokes: [C.Kind, ...C.Pt[]][] = [], more: Partial<C.CourseDef> = {}) => C.build(C.defineCourse({ name: 't', tip: '', theme: 'meadow', length: 400, edge: [[0, 0, 12]], grade: [[0, 0.5]], strokes, ...more }));
@@ -127,30 +128,30 @@ function lagged(rtt: number, jitter: number) {
   let seed = 7;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const c = flat([['mud', [4, 60], [6, 66]], ['log', [-6, 90], [2, 90]]], { rocks: [[2, 50, 1.2], [-3, 120, 1.5]] }), r = C.route(c), server = [at(-0.6, 8, 1), at(0.8, 10, 2)];
-  const inbox = [new Inbox(), new Inbox()], mine = [new Predictor(1), new Predictor(2)], held: P.Control[] = [go, go], up: any[] = [], down: any[] = [], last = { up: [0, 0], down: [0, 0] };
+  const inbox = [new Inbox(P.IDLE), new Inbox(P.IDLE)], mine = [1, 2].map(i => predict(i, () => c, () => rules)), held: P.Control[] = [go, go], up: any[] = [], down: any[] = [], last = { up: [0, 0], down: [0, 0] };
   const own: number[] = [], late: number[] = [], going = [false, false];
   let t = 0;
   // Delays vary but nothing overtakes, like a real socket.
   const post = (line: 'up' | 'down', i: number, now: number) => (last[line][i] = Math.max(last[line][i], now + rtt / 2000 + random() * jitter / 1000));
   for (let n = 0; n < 60 * 20; n++) {
     const now = n / 60;
-    while (up[0]?.at <= now) { const q = up.shift(); inbox[q.i].push(q.p.seq, q.p); }
+    while (up[0]?.at <= now) { const q = up.shift(); const { seq, ...k } = q.p; inbox[q.i].push(seq, k); }
     if (n > 30) { t += dt; inbox.forEach((b, i) => (held[i] = b.next())); P.step(c, server, id => held[id - 1], t, dt, rules); }
     if (n % 2 === 0) for (const i of [0, 1]) down.push({ at: post('down', i, now), i, t, ack: inbox[i].ack, going: n > 30, birds: server.map((b, j) => ({ ...b, ...held[j] })) });
     down.sort((a, b) => a.at - b.at);
     while (down[0]?.at <= now) {
-      const q = down.shift(), p = mine[q.i], was = p.birds.find(b => b.id === q.i + 1);
+      const q = down.shift(), p = mine[q.i], was = p.find(q.i + 1);
       const before = was && { x: was.x, y: was.y };
-      p.snap(c, q.birds, q.t, q.ack, rules, q.going); going[q.i] = q.going;
-      const b = p.birds.find(b => b.id === q.i + 1)!;
+      p.snap(q.birds, q.t, q.ack, q.going); going[q.i] = q.going;
+      const b = p.find(q.i + 1)!;
       if (before && q.t > 1 && b.life === 'run') own.push(Math.hypot(b.x - before.x, b.y - before.y));
     }
     mine.forEach((p, i) => {
-      const me = p.birds.find(b => b.id === i + 1);
+      const me = p.find(i + 1);
       if (!me) return;
       const k = { ...steer(c, r, me, 0.9), dx: n % 50 < 25 ? (i ? 1 : -1) : steer(c, r, me, 0.9).dx }, s = p.send(k), x = me.vx;
       up.push({ at: post('up', i, now), i, p: s }); up.sort((a, b) => a.at - b.at);
-      if (going[i]) { p.tick(c, k, rules); if (n % 50 === 25 && me.stun <= 0 && me.z === 0) late.push(Math.abs(me.vx - x)); }
+      if (going[i]) { p.run(s); if (n % 50 === 25 && me.stun <= 0 && me.z === 0) late.push(Math.abs(me.vx - x)); }
     });
   }
   own.sort((a, b) => a - b);
@@ -163,7 +164,7 @@ test('your own chicken answers at once and is hardly ever corrected, on good and
   }
 });
 test('controls cannot be sped up, replayed or left held down forever', () => {
-  const box = new Inbox(), right = { dx: 1, dy: 0, f: false };
+  const box = new Inbox(P.IDLE), right = { dx: 1, dy: 0, f: false };
   for (let i = 1; i <= 500; i++) box.push(i, right);
   assert.equal(box.next().dx, 1); assert.equal(box.ack, 1);
   for (const bad of [1, 0, -1, 1.5, NaN, '9', null, 2 ** 60]) box.push(bad, right);

@@ -5,32 +5,41 @@ import * as P from './physics.ts';
 import * as V from './sight.ts';
 import { Brain, KINDS } from './bot.ts';
 import { Inbox } from './predict.ts';
+import { read } from './input.ts';
 import { COLORS, SPECTATOR, TICK } from '../../shared/protocol.ts';
-import { SONGS, random } from '../../shared/music.ts';
-import type { Match, MatchContext, ServerGame } from '../../shared/server/match.ts';
+import type { GameMatch, ServerContext } from '../../kit/game.ts';
+import { Events } from '../../kit/match/events.ts';
+import { endMusic, generated } from '../../kit/match/music.ts';
+import { Phases } from '../../kit/match/phase.ts';
+import { Seats } from '../../kit/match/seats.ts';
+import { leaders, outcome, placeOf, ranked } from '../../kit/match/standings.ts';
+import { round, seeded, shuffle } from '../../kit/math.ts';
+import { isRobot } from '../../kit/robots.ts';
 
 export type Miner = {
   id: number; color: number; claim: number; body: P.Body; inbox: Inbox; control: P.Control & { dyn: boolean };
   known: Uint8Array; delta: Set<number>; fresh: boolean; lookAt: [number, number, number];
-  events: G.GameEvent[]; noise: G.Noise[]; digging: number; sticks: number; dynHeld: boolean;
+  events: Events<G.GameEvent>; noise: G.Noise[]; digging: number; sticks: number; dynHeld: boolean;
   aboard: boolean; boardedAt: number; safeAt: number; fullAt: number; brain: Brain | null; quiet: number;
   banked: number; gain: number; stolen: number; cuts: number; missed: number; best: number; trips: number;
 };
 export type Item = { id: number; kind: number; x: number; y: number; vx: number; vy: number; by: number; lock: number; from: number; rest: boolean };
 type Stick = { x: number; y: number; vy: number; left: number; by: number };
-const round = (n: number) => Math.round(n * 1000) / 1000;
 const MAX_ITEMS = 500;
+/** What someone has been told since their last view is kept to this many. */
+const MOST = 60;
 /** Seconds without a word from someone's browser before a bot drives for them. */
 const QUIET = 2;
 
-export class CageMatch implements Match {
+export class CageMatch implements GameMatch<G.View, G.Own, G.Input> {
   readonly settings: G.Settings;
   readonly mine: M.Mine;
-  miners: Miner[] = [];
+  readonly seats: Seats<Miner>;
   items: Item[] = [];
   sticks: Stick[] = [];
-  phase: G.Phase = 'intro';
-  left = G.INTRO; time = 0; trip = 1;
+  /** A trip's clock runs on while its cage goes up. */
+  readonly phase = new Phases<G.Phase>('intro', G.INTRO);
+  time = 0; trip = 1;
   cage = { state: 'parked' as G.CageState, floor: M.SKY, left: 0, cut: [] as number[] };
   water: number;
   result: string | null = null;
@@ -38,30 +47,30 @@ export class CageMatch implements Match {
   /** For the tuning harness. */
   stats = { weights: [] as [weight: number, limit: number][], spills: 0, steals: 0, cuts: 0, rammed: 0, taken: 0, dug: 0 };
   private cutValue = 0;
-  events: G.GameEvent[] = [];
+  readonly events = new Events<G.GameEvent>();
   ticks = 0;
   private report: G.Report | null = null;
   private nextKind: number;
   version = 0;
   private spectators = true;
   private told = new Set<number>();
-  private ctx: MatchContext;
+  private ctx: ServerContext<G.Settings>;
   private rnd: () => number;
 
   /** Only tests and tuning give a seed. From one, anybody could work the whole mountain out. */
-  constructor(ctx: MatchContext, seed?: number) {
+  constructor(ctx: ServerContext<G.Settings>, seed?: number) {
     const secret = () => randomInt(2 ** 32) / 2 ** 32;
-    this.ctx = ctx; this.rnd = seed === undefined ? secret : random(seed ^ 0x5bd1e995);
-    this.settings = ctx.settings as G.Settings;
+    this.ctx = ctx; this.rnd = seed === undefined ? secret : seeded(seed ^ 0x5bd1e995);
+    this.settings = ctx.settings;
     const people = ctx.players().filter(p => p.connected), n = Math.min(COLORS.length, Math.max(1, people.length, this.settings.fill));
     this.mine = M.generate(seed ?? secret, n, this.settings.trips, this.settings.ore);
     this.water = this.mine.H;
     this.nextKind = Math.floor(this.rnd() * KINDS.length);
-    for (const p of people) this.miners.push(this.newMiner(p.id, p.color));
-    while (this.miners.length < n) this.miners.push(this.newMiner(this.botId(), this.spare()));
-    const seats = this.mine.starts.map((_, i) => i);
-    for (let i = seats.length - 1; i > 0; i--) { const j = Math.floor(this.rnd() * (i + 1)); [seats[i], seats[j]] = [seats[j], seats[i]]; }
-    this.miners.forEach((m, i) => { m.claim = this.mine.starts[seats[i]]; m.body.x = m.claim + 0.5; });
+    this.seats = new Seats<Miner>(ctx, (id, color) => this.newMiner(id, color), G.BOTS);
+    this.seats.addPeople();
+    while (this.miners.length < n) this.seats.addRobot();
+    const claims = shuffle(this.mine.starts, this.rnd);
+    this.miners.forEach((m, i) => { m.claim = claims[i]; m.body.x = m.claim + 0.5; });
     ctx.music.cue('stroll');
   }
   private newMiner(id: number, color: number): Miner {
@@ -69,16 +78,13 @@ export class CageMatch implements Match {
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (M.built(this.mine, x, y)) known[y * W + x] = cells[y * W + x];
     return {
       id, color, claim: -1, body: P.newBody(this.mine.cx + 0.5 + (this.rnd() - 0.5) * 12, M.SKY - P.HH), inbox: new Inbox(), control: { ...P.IDLE, dyn: false },
-      known, delta: new Set(), fresh: true, lookAt: [0, 0, -1], events: [], noise: [], digging: 0, sticks: this.settings.dynamite, dynHeld: false,
-      aboard: false, boardedAt: 0, safeAt: -99, fullAt: -9, brain: id < 0 ? new Brain(this.nextKind++ % KINDS.length, this.rnd) : null, quiet: 0,
+      known, delta: new Set(), fresh: true, lookAt: [0, 0, -1], events: new Events(MOST), noise: [], digging: 0, sticks: this.settings.dynamite, dynHeld: false,
+      aboard: false, boardedAt: 0, safeAt: -99, fullAt: -9, brain: isRobot(id) ? new Brain(this.nextKind++ % KINDS.length, this.rnd) : null, quiet: 0,
       banked: 0, gain: 0, stolen: 0, cuts: 0, missed: 0, best: 0, trips: 0,
     };
   }
-  find(id: number) { return this.miners.find(m => m.id === id); }
-  private botId() { let id = -1; while (this.find(id)) id--; return id; }
-  private connected(id: number) { return id > 0 && !!this.ctx.players().find(p => p.id === id)?.connected; }
-  private name(id: number) { return id < 0 ? G.BOTS[(-id - 1) % G.BOTS.length] : this.ctx.players().find(p => p.id === id)?.name ?? ''; }
-  private spare(not = -1) { return Math.max(0, COLORS.findIndex((_, c) => c !== not && !this.miners.some(m => m.color === c) && !this.ctx.players().some(p => p.color === c))); }
+  get miners(): readonly Miner[] { return this.seats.list; }
+  find(id: number) { return this.seats.find(id); }
   get last() { return this.trip === this.settings.trips; }
   get stop() { return this.mine.stops[Math.min(this.trip, this.mine.stops.length) - 1]; }
   get limit() { return G.limit(Math.max(1, this.miners.length), this.trip, this.settings.trips, this.settings.cage); }
@@ -87,53 +93,50 @@ export class CageMatch implements Match {
 
   join(id: number, color: number) {
     const back = this.find(id);
-    if (back) { back.inbox.reset(); back.quiet = 0; back.fresh = true; back.brain = null; back.events = []; back.noise = []; back.dynHeld = false; return; }
+    if (back) { back.inbox.reset(); back.quiet = 0; back.fresh = true; back.brain = null; back.events.take(); back.noise = []; back.dynHeld = false; return; }
     this.told.delete(id);
-    if (this.phase === 'over') return;
+    if (this.phase.is('over')) return;
     // They take over the bot that has banked least, or start at the surface.
-    const bot = this.miners.filter(m => m.id < 0).sort((a, b) => a.banked - b.banked)[0];
-    // Colors are the room's to give out, so a bot wearing theirs changes.
-    const clash = this.miners.find(m => m.id < 0 && m !== bot && m.color === color);
-    if (clash) clash.color = bot ? bot.color : this.spare(color);
-    if (bot) { this.hand(bot, id); Object.assign(bot, { color, brain: null, quiet: 0 }); }
-    else if (this.miners.length < COLORS.length) this.miners.push(this.newMiner(id, color));
+    if (!this.seats.robots.length && this.miners.length >= COLORS.length) return;
+    this.seats.newcomer(id, color, r => leaders(r, m => -m.banked)[0], (m, from) => { this.hand(m, from); m.brain = null; m.quiet = 0; });
   }
-  /** Gives a seat, and everything in its name, to somebody else. */
-  private hand(m: Miner, id: number) {
-    for (const i of this.items) { if (i.by === m.id) i.by = id; if (i.from === m.id) i.from = id; }
-    for (const s of this.sticks) if (s.by === m.id) s.by = id;
-    this.cage.cut = this.cage.cut.map(c => (c === m.id ? id : c));
-    Object.assign(m, { id, fresh: true, inbox: new Inbox(), events: [], noise: [], dynHeld: false, control: { ...P.IDLE, dyn: false } });
+  /** Gives a seat's new owner everything in the old one's name. */
+  private hand(m: Miner, from: number) {
+    const { id } = m;
+    for (const i of this.items) { if (i.by === from) i.by = id; if (i.from === from) i.from = id; }
+    for (const s of this.sticks) if (s.by === from) s.by = id;
+    this.cage.cut = this.cage.cut.map(c => (c === from ? id : c));
+    Object.assign(m, { fresh: true, inbox: new Inbox(), events: new Events(MOST), noise: [], dynHeld: false, control: { ...P.IDLE, dyn: false } });
   }
   /** A bot drives for them until they are back. */
   leave(id: number) { const m = this.find(id); if (m) m.inbox.reset(); }
   remove(id: number) {
     const m = this.find(id);
-    if (!m || this.phase === 'over') return; // they stay in the ledger
-    if (this.miners.length <= this.settings.fill) { this.hand(m, this.botId()); m.brain ??= new Brain(this.nextKind++ % KINDS.length, this.rnd); return; }
+    if (!m || this.phase.is('over')) return; // they stay in the ledger
+    if (this.miners.length <= this.settings.fill) { this.seats.vacate(m, (_, from) => this.hand(m, from)); m.brain ??= new Brain(this.nextKind++ % KINDS.length, this.rnd); return; }
     // What a rider had is left where the cage was.
     if (m.body.ride) m.body.y = this.stop - P.HH;
     this.scatter(m, m.body.cart.splice(0), 0);
-    this.miners = this.miners.filter(o => o !== m);
+    this.seats.drop(m);
     this.cage.cut = this.cage.cut.filter(c => c !== id);
   }
   watch() { this.spectators = true; }
 
-  input(id: number, data: unknown) {
-    const m = this.find(id), i = data as Partial<Record<string, unknown>> | null, axis = (v: unknown) => (v === 1 || v === -1 ? v : 0);
-    if (!m || this.phase !== 'play' || !i || typeof i !== 'object' || !Number.isSafeInteger(i.seq) || (i.seq as number) < 1) return;
+  input(id: number, i: G.Input) {
+    const m = this.find(id);
+    if (!m || !this.phase.is('play') || i.seq < 1) return;
     m.quiet = 0;
-    m.inbox.push({ seq: i.seq as number, dx: axis(i.dx), dy: axis(i.dy), ram: i.ram === true, dump: i.dump === true, dyn: i.dyn === true });
+    m.inbox.push(i);
   }
 
   tick() {
     if (this.result) return;
     this.time += TICK; this.ticks++;
-    this.left = Math.max(0, this.left - TICK);
-    if (this.phase === 'intro') { if (!this.left) this.begin(); return; }
-    if (this.phase === 'over') { if (!this.left) this.result = this.verdict; return; }
+    const up = this.phase.tick();
+    if (this.phase.is('intro')) { if (up) this.begin(); return; }
+    if (this.phase.is('over')) { if (up) this.result = this.verdict; return; }
     this.runCage();
-    if ((this.phase as G.Phase) === 'over') return;
+    if (this.phase.is('over')) return;
     const env = this.env();
     this.miners.forEach((m, n) => this.drive(m, n, env));
     this.boarding();
@@ -145,7 +148,7 @@ export class CageMatch implements Match {
   private env(): P.Env { return { water: this.water, cx: this.mine.cx, floor: this.cage.floor, dump: this.cage.state === 'overload' }; }
   private drive(m: Miner, n: number, env: P.Env) {
     let todo: (P.Control & { dyn: boolean })[];
-    const here = this.connected(m.id);
+    const here = this.seats.connected(m.id);
     m.quiet += TICK;
     if (here && m.quiet <= QUIET) { m.brain = null; todo = m.inbox.next(); }
     else {
@@ -154,7 +157,7 @@ export class CageMatch implements Match {
         this.look(m);
         m.brain.sense(this.view0(), { body: m.body, seen: this.seenBy(m), loot: this.lootFor(m), lit: this.litFor(m), noise: m.noise, sticks: m.sticks, known: m.known });
         // A browser that has only gone quiet is still told everything. Any other that comes back to this seat gets the whole map.
-        if (!here) { m.noise = []; m.events = []; m.delta.clear(); m.fresh = true; }
+        if (!here) { m.noise = []; m.events.take(); m.delta.clear(); m.fresh = true; }
       }
       m.inbox.rest();
       todo = [m.brain.act(m.body)];
@@ -176,7 +179,7 @@ export class CageMatch implements Match {
       const x = h.i % W + 0.5, y = Math.floor(h.i / W) + 0.5, k = M.oreOf(h.v);
       this.version++; m.digging = G.NOISE_EVERY; this.stats.dug++;
       this.tell({ e: 'dug', x, y, m: M.matOf(h.v), k: h.kept ? k : 0 }, m.id);
-      if (k && !h.kept) { this.drop(k, x, y, (this.rnd() - 0.5) * 2, -2); if (this.time - m.fullAt > 1.5) { m.fullAt = this.time; m.events.push({ e: 'full' }); } }
+      if (k && !h.kept) { this.drop(k, x, y, (this.rnd() - 0.5) * 2, -2); if (this.time - m.fullAt > 1.5) { m.fullAt = this.time; m.events.must({ e: 'full' }); } }
       this.wake(x, y);
     } else if (h.e === 'ram') this.tell({ e: 'ram', id: m.id, x: round(b.x), y: round(b.y) }, m.id);
     else if (h.e === 'dump') { this.drop(h.kind, b.x - b.face * 0.3, b.y - 0.2, -b.face * 2.5, -3, m.id, G.DUMP_LOCK); this.tell({ e: 'spill', id: m.id, x: round(b.x), y: round(b.y), n: 1 }, m.id); }
@@ -186,22 +189,22 @@ export class CageMatch implements Match {
       this.tell({ e: 'spill', id: m.id, x: round(b.x), y: round(b.y), n: lost.length }, m.id);
     }
   }
-  private full(m: Miner) { if (P.load(m.body) >= P.CART && this.time - m.fullAt > 1.5) { m.fullAt = this.time; m.events.push({ e: 'full' }); } }
+  private full(m: Miner) { if (P.load(m.body) >= P.CART && this.time - m.fullAt > 1.5) { m.fullAt = this.time; m.events.must({ e: 'full' }); } }
 
   // ---- the cage ----
   private begin() {
-    this.phase = 'play'; this.left = this.settings.time;
-    this.song = Math.floor(this.rnd() * 1e6) * SONGS + SONGS - 1; // always a generated song
+    this.phase.enter('play', this.settings.time);
+    this.song = generated(this.rnd);
     this.ctx.music.cue('battle', undefined, this.song);
     this.startTrip();
   }
   private song = 0;
   private startTrip() {
-    this.events.push({ e: 'trip', n: this.trip });
+    this.events.must({ e: 'trip', n: this.trip });
     this.cage.cut = []; this.cutValue = 0;
     for (const m of this.miners) m.sticks = this.settings.dynamite;
     if (!this.last) return;
-    this.events.push({ e: 'motherlode' }, { e: 'flood' });
+    this.events.must({ e: 'motherlode' }, { e: 'flood' });
     for (const [x, y] of this.mine.chips) {
       for (let j = y - 1; j <= y + 1; j++) for (let i = x - 2; i <= x + 2; i++) if (!M.built(this.mine, i, j)) {
         const at = j * this.mine.W + i, k = M.oreOf(this.mine.cells[at]);
@@ -214,12 +217,12 @@ export class CageMatch implements Match {
     this.version++;
   }
   private runCage() {
-    const c = this.cage, at = this.left;
+    const c = this.cage, at = this.phase.left;
     c.left = Math.max(0, c.left - TICK);
     if (c.state === 'parked' && at <= G.BOARD + G.LOWER) c.state = 'moving';
     if (c.state === 'moving') {
       c.floor = M.SKY + (this.stop - M.SKY) * Math.min(1, (G.BOARD + G.LOWER - at) / G.LOWER);
-      if (at <= G.BOARD) { c.floor = this.stop; c.state = 'boarding'; this.events.push({ e: 'arrive' }); this.ctx.music.cue('hurry', undefined, this.song); }
+      if (at <= G.BOARD) { c.floor = this.stop; c.state = 'boarding'; this.events.must({ e: 'arrive' }); this.ctx.music.cue('hurry', undefined, this.song); }
     } else if (c.state === 'boarding' && !at) this.bell();
     else if (c.state === 'overload') this.overload();
     else if (c.state === 'rising') {
@@ -241,7 +244,7 @@ export class CageMatch implements Match {
       const is = open && this.inCage(m.body);
       if (is === m.aboard) continue;
       m.aboard = is;
-      if (open || !is) this.events.push({ e: is ? 'board' : 'off', id: m.id });
+      if (open || !is) this.events.must({ e: is ? 'board' : 'off', id: m.id });
       if (!is) continue;
       m.boardedAt = this.time;
       // Not again for stepping out and back in.
@@ -250,7 +253,7 @@ export class CageMatch implements Match {
   }
   private bell() {
     this.boarding();
-    this.events.push({ e: 'bell' });
+    this.events.must({ e: 'bell' });
     for (const m of this.miners) if (m.aboard) { m.body.ride = true; m.body.vx = 0; }
     const w = this.weight();
     this.stats.weights.push([w, this.limit]);
@@ -265,15 +268,15 @@ export class CageMatch implements Match {
     if (!heavy || !heavy.body.cart.length) return this.rise(); // nothing left to cut
     const value = G.worth(heavy.body.cart);
     this.cage.cut.push(heavy.id); this.cutValue += value; heavy.cuts++; this.stats.cuts++;
-    this.events.push({ e: 'cut', id: heavy.id, value });
+    this.events.must({ e: 'cut', id: heavy.id, value });
     this.scatter(heavy, heavy.body.cart.splice(0), 0);
     this.cage.left = G.CUT_GAP;
   }
   private rise() {
-    this.events.push({ e: 'rise' });
+    this.events.must({ e: 'rise' });
     this.cage.state = 'rising'; this.cage.left = G.RISE; this.riseFrom = this.cage.floor;
     if (this.last) { this.ending = true; return; }
-    this.left = this.settings.time;
+    this.phase.left = this.settings.time;
     this.ctx.music.cue(this.trip + 1 === this.settings.trips ? 'duel' : 'battle', undefined, this.song);
   }
   /** At the surface: everything aboard is banked. */
@@ -291,25 +294,23 @@ export class CageMatch implements Match {
       m.gain = l.ore + l.bonus + l.split; m.banked += m.gain; m.best = Math.max(m.best, m.gain); m.trips++;
       b.cart = []; b.ride = false; b.y = M.SKY - P.HH; b.safe = Math.max(b.safe, G.BOARD_SAFE); m.aboard = false;
     }
-    this.events.push({ e: 'bank', trip: this.trip, lines });
+    this.events.must({ e: 'bank', trip: this.trip, lines });
     this.cage.state = 'unloading'; this.cage.left = G.UNLOAD; this.cage.floor = M.SKY;
     if (!this.ending) { this.trip++; this.startTrip(); }
   }
   private end() {
-    this.phase = 'over'; this.left = G.OVER;
-    this.report = this.ranked().map(({ id, color, banked, stolen, cuts, missed, best }) => ({ id, color, name: this.name(id), banked, stolen, cuts, missed, best }));
+    this.phase.enter('over', G.OVER);
+    this.report = this.ranked().map(({ id, color, banked, stolen, cuts, missed, best }) => ({ id, color, name: this.seats.name(id), banked, stolen, cuts, missed, best }));
     this.verdict = this.headline();
     for (const m of this.miners) m.fresh = true;
     this.spectators = true; this.told.clear();
-    const c = this.ctx.music.cue(this.leaders().length > 1 ? 'draw' : 'champ');
-    this.ctx.music.cue('lobby', c.start + 4);
+    endMusic(this.ctx, this.leaders().length > 1 ? 'draw' : 'champ');
   }
-  private ranked() { return [...this.miners].sort((a, b) => b.banked - a.banked || a.id - b.id); }
-  leaders() { const top = Math.max(0, ...this.miners.map(m => m.banked)); return this.miners.filter(m => m.banked === top); }
+  private ranked() { return ranked(this.miners, m => m.banked, m => -m.id); }
+  leaders() { return leaders(this.miners, m => m.banked); }
   private headline() {
     if (this.miners.length === 1) return `${this.miners[0].banked} banked`;
-    const names = this.leaders().map(m => this.name(m.id)).filter(Boolean);
-    return !this.leaders()[0]?.banked ? 'Nobody struck it rich!' : names.length === 1 ? `${names[0]} wins!` : names.length === 2 ? `${names[0]} and ${names[1]} tie!` : `${names.length}-way tie!`;
+    return !this.leaders()[0]?.banked ? 'Nobody struck it rich!' : outcome(this.leaders().map(m => this.seats.name(m.id)));
   }
 
   // ---- ore on the loose ----
@@ -340,7 +341,7 @@ export class CageMatch implements Match {
       b.cart.push(i.kind);
       if (i.from && i.from !== m.id) { m.stolen += G.VALUE[i.kind]; this.stats.steals++; }
       this.stats.taken++;
-      m.events.push({ e: 'take', id: i.id, kind: i.kind, from: i.from === m.id ? 0 : i.from });
+      m.events.must({ e: 'take', id: i.id, kind: i.kind, from: i.from === m.id ? 0 : i.from });
       this.full(m);
       return true;
     }
@@ -365,7 +366,7 @@ export class CageMatch implements Match {
 
   // ---- dynamite ----
   private light(m: Miner) {
-    if (!m.sticks || m.body.stun || m.body.ride || this.phase !== 'play') return;
+    if (!m.sticks || m.body.stun || m.body.ride || !this.phase.is('play')) return;
     m.sticks--;
     this.sticks.push({ x: m.body.x, y: m.body.y, vy: 0, left: G.FUSE, by: m.id });
     this.tell({ e: 'fuse', id: m.id, x: round(m.body.x), y: round(m.body.y) }, m.id);
@@ -414,7 +415,7 @@ export class CageMatch implements Match {
   // ---- what each can see and hear ----
   private seesSpot(m: Miner, x: number, y: number) { return Math.hypot(m.body.x - x, m.body.y - y) <= G.SIGHT && V.clear(this.mine, m.body.x, m.body.y, x, y); }
   private tell(event: { x: number; y: number } & G.GameEvent, ...own: number[]) {
-    for (const m of this.miners) if (m.id > 0 && m.events.length < 60 && (own.includes(m.id) || this.seesSpot(m, event.x, event.y))) m.events.push(event);
+    for (const m of this.miners) if (!isRobot(m.id) && (own.includes(m.id) || this.seesSpot(m, event.x, event.y))) m.events.add(event);
   }
   private hear(m: Miner, from: { x: number; y: number }, reach: number, k: G.Noise['k']) {
     const n = m.noise.length < 12 && V.heard(m.body, from, reach, k);
@@ -447,20 +448,18 @@ export class CageMatch implements Match {
   private view0(): G.View {
     const { W, H, cx, stops } = this.mine, c = this.cage, ranked = this.ranked();
     return {
-      time: round(this.time), clock: this.ctx.music.now(), phase: this.phase, left: round(this.left), trip: this.trip, trips: this.settings.trips,
+      time: round(this.time), clock: this.ctx.music.now(), phase: this.phase.name, left: round(this.phase.left), trip: this.trip, trips: this.settings.trips,
       mine: { W, H, cx, sky: M.SKY, stops },
       cage: { state: c.state, floor: c.floor, left: round(c.left), limit: this.limit, weight: this.weight(), aboard: this.aboard().map(m => m.id), cut: c.cut },
       water: this.water, report: this.report, events: [],
-      players: ranked.map(m => ({ id: m.id, color: m.color, claim: m.claim, name: m.id < 0 ? this.name(m.id) : this.report?.find(r => r.id === m.id)?.name ?? '', banked: m.banked, gain: m.gain, place: ranked.findIndex(o => o.banked === m.banked) + 1 })),
+      players: ranked.map(m => ({ id: m.id, color: m.color, claim: m.claim, name: isRobot(m.id) ? this.seats.name(m.id) : this.report?.find(r => r.id === m.id)?.name ?? '', banked: m.banked, gain: m.gain, place: placeOf(ranked, m, o => o.banked) })),
     };
   }
   view(): G.View {
-    const view = { ...this.view0(), events: this.events };
-    this.events = [];
-    return view;
+    return { ...this.view0(), events: this.events.take() };
   }
   viewFor(id: number): G.Own {
-    const m = this.find(id), over = this.phase === 'over', all = over ? { seen: this.miners.filter(o => o !== m).map(seen), loot: this.items.map(i => this.loot(i, id)), lit: [] } : null;
+    const m = this.find(id), over = this.phase.is('over'), all = over ? { seen: this.miners.filter(o => o !== m).map(seen), loot: this.items.map(i => this.loot(i, id)), lit: [] } : null;
     if (!m) {
       const map = id === SPECTATOR ? this.spectators : !this.told.has(id);
       if (id === SPECTATOR) this.spectators = false; else this.told.add(id);
@@ -471,11 +470,11 @@ export class CageMatch implements Match {
     this.look(m);
     const own: G.Own = {
       role: 'miner', ack: m.inbox.ack, body: m.body, sticks: m.sticks, cells: [],
-      seen: this.seenBy(m), loot: this.lootFor(m), lit: this.litFor(m), noise: m.noise, events: m.events, ...all,
+      seen: this.seenBy(m), loot: this.lootFor(m), lit: this.litFor(m), noise: m.noise, events: m.events.take(), ...all,
     };
     if (m.fresh) { own.map = M.pack(over ? this.mine.cells : m.known); m.fresh = false; }
     else if (!over) own.cells = [...m.delta].map(i => i * 64 + m.known[i]);
-    m.delta.clear(); m.noise = []; m.events = [];
+    m.delta.clear(); m.noise = [];
     return own;
   }
   private publicMap(all: boolean) {
@@ -486,4 +485,4 @@ export class CageMatch implements Match {
 const seen = ({ id, body: b }: Miner): G.Seen => ({ id, x: round(b.x), y: round(b.y), vx: round(b.vx), vy: round(b.vy), face: b.face, load: P.load(b), dig: b.dig.length > 0, ram: b.ram > 0, stun: b.stun > 0, safe: b.safe > 0, ride: b.ride });
 const lit = (s: Stick): [number, number, number] => [Math.round(s.x * 100) / 100, Math.round(s.y * 100) / 100, round(s.left)];
 
-export const lastCageUp: ServerGame = { info: G.INFO, start: ctx => new CageMatch(ctx) };
+export const lastCageUp = G.GAME.server({ input: read, start: ctx => new CageMatch(ctx) });

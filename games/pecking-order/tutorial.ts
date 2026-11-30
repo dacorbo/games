@@ -5,7 +5,6 @@ import * as P from './physics.ts';
 import * as S from './scene.ts';
 import { COLORS } from '../../shared/protocol.ts';
 import { film, ramp, type Kit, type Picture, type Tutorial } from '../../shared/client/tutorial.ts';
-import type { Settings } from '../../shared/protocol.ts';
 
 const VIEW: Picture['view'] = [0, 0, 1000], W = 1000, H = 562.5;
 type Def = Partial<Pick<C.CourseDef, 'strokes' | 'rocks' | 'bales'>>;
@@ -67,15 +66,15 @@ const rake: Picture = { view: VIEW, loop: 4.5, still: 2.2, draw(k, t) { const ba
 const own = (() => { const b = hill(); return C.build(b.def, E.apply([], { brush: 'hedge', pts: Array.from({ length: 8 }, (_, i) => [-3.8 + i, 38] as const) }, 1, 2)); })();
 const pass = above(own, 3, 35, [[-1.5, 23], [1.5, 23]], [() => ({}), () => ({})], 1.6, k => { k.say('Yours: straight through', 30, 110, { size: 3.8, align: 'left' }); k.say('Everyone else: solid', 30, 505, { size: 3.8, align: 'left' }); }, 2);
 
-export function tutorial(all: Settings): Tutorial {
-  const s = all as G.Settings, table = (last: boolean): Picture => ({ view: [0, 0, 160], loop: 4, still: 1, draw(k) {
+export function tutorial(s: G.Settings): Tutorial {
+  const table = (last: boolean): Picture => ({ view: [0, 0, 160], loop: 4, still: 1, draw(k) {
     k.box(0, 0, 160, 90, '#7a2438'); k.say(last ? 'Last lap: double points' : 'Four chickens finish', 80, 11, { size: 5 });
     ['1st', '2nd', '3rd', '4th'].forEach((p, i) => { const y = 27 + i * 16; k.pill(24, y - 7, 112, 14, 3, '#fff6e0'); k.disc(34, y, 4.6, S.INK); k.disc(34, y, 3.6, COLORS[i]); k.say(p, 44, y, { align: 'left', color: S.INK, edge: null, size: 4.6 }); k.say(`+${G.points(i + 1, 4, last)}`, 128, y, { align: 'right', color: '#9c3848', edge: null, size: 5.4 }); });
   } });
   const loop: Picture = { view: [0, 0, 160], loop: 6, still: 1, draw(k, t) { k.box(0, 0, 160, 90, '#7a2438'); const on = Math.floor(t / 2); ['Race down the hill', 'Points for your place', 'Bottom player redraws the hill'].forEach((x, i) => { k.tag(x, 80, 18 + i * 27, { size: 4.6, color: i === on ? '#f7c531' : '#fff6e0' }); if (i < 2) k.arrow(80, 25 + i * 27, 80, 37 + i * 27); }); k.g.lineWidth = 2; k.g.strokeStyle = '#fff6e0'; k.g.beginPath(); k.g.moveTo(140, 72); k.g.bezierCurveTo(158, 60, 158, 30, 126, 19); k.g.stroke(); k.arrow(127, 19.2, 119, 18.4); } };
   return {
     goal: `${s.laps} laps down the same hill. After each one, **whoever is bottom of the standings redraws the course**. Most points after the last lap wins.`,
-    controls: [['Steer', '[A] [D] or left and right'], ['Tuck for speed', 'Hold [W] or up'], ['Brake', 'Hold [S] or down'], ['Flap', '[Space]. Keep holding to glide'], ['Drawing', 'Drag with the mouse, [1] to [7] change brush, scroll or arrows move along the hill'], ['Touch', 'Hold the sides to steer, tap the middle to flap']],
+    controls: [['Steer', '[A] [D] or left and right'], ['Tuck for speed', 'Hold [W] or up'], ['Brake', 'Hold [S] or down'], ['Flap', '[Space]. Keep holding to glide'], ['Drawing', 'Drag with the mouse, [1] to [7] change brush, scroll or arrows move along the hill'], ['Controller', 'Left stick steers, [RT] tucks, [LT] brakes, [A] flaps. Drawing: left stick moves the brush, hold [A] to draw, [LB] and [RB] change brush, right stick looks along the hill, [B] undoes, [Y] is done'], ['Touch', 'Hold the sides to steer, tap the middle to flap, and there are Tuck and Brake buttons. Drawing: drag on the hill, and slide along the strip below to move along it']],
     chapters: [
       { title: 'Running', steps: [
         { title: 'You run by yourself', text: 'Your chicken is always heading downhill, faster where it’s steep. You steer with [A] and [D], and [S] brakes.', picture: steer },

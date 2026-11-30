@@ -5,7 +5,6 @@ import * as P from './physics.ts';
 import { COLORS } from '../../shared/protocol.ts';
 import { shade } from '../../shared/client/draw.ts';
 import { film, ramp, type Kit, type Picture, type Tutorial } from '../../shared/client/tutorial.ts';
-import type { Settings } from '../../shared/protocol.ts';
 
 const VIEW: Picture['view'] = [-0.6, -0.4, 17.2];
 const hole = (more: Partial<L.Level> = {}) => P.compile(L.defineLevel({ name: '', tip: '', par: 2, theme: 'meadow', green: [L.rect(0, 0.4, 16, 8)], tee: [2, 4.4], cup: [14, 4.4], ...more }));
@@ -78,8 +77,8 @@ const heavy = perk('Heavy ball', { at: 0.5, ball: 0, angle: 0, power: 0.75, big:
 const magnet = perk('Magnet cup', { at: 0.5, ball: 0, angle: -0.13, power: 0.8, magnet: true }, [[2, 4.4]]);
 const dizzy: Picture = { view: VIEW, loop: 3.7, still: 0.5, draw(k, t) { course(k, plain, t); const a = Math.sin(t * 3.4) * 0.45; for (let i = 1; i < 8; i++) k.disc(5 + Math.cos(a) * i * 0.8, 4.4 + Math.sin(a) * i * 0.8, 0.12, '#fff'); ball(k, 5, 4.4, 1); k.tag('Dizzy: your aim sways', 8, 7.8); } };
 
-export function tutorial(all: Settings): Tutorial {
-  const s = all as G.Settings, holes = G.holesFor(s).length;
+export function tutorial(s: G.Settings): Tutorial {
+  const holes = G.holesFor(s).length;
   const score: Picture = { view: [0, 0, 16], loop: 4, still: 1, draw(k) {
     k.box(0, 0, 16, 9, '#1b4a3c'); k.pill(1.6, 0.9, 12.8, 7.2, 0.5, '#f4ead2', '#2b2118', 0.12);
     const ink = { color: '#2b2118', edge: null }, rows: [number, string, number[]][] = s.scoring ? [[0, 'You', [1, 2, 1]], [1, 'Ana', [2, 1, 3]], [2, 'Ben', [3, 3, 2]]] : [[0, 'You', [2, 4, 3]], [1, 'Ana', [3, 3, 5]], [2, 'Ben', [4, s.limit + 1, 3]]];
@@ -90,11 +89,12 @@ export function tutorial(all: Settings): Tutorial {
   return {
     goal: `${holes === 1 ? 'One hole' : `${holes} holes`} of mini golf with everyone putting at the same time. **Lowest total wins**, counted in ${s.scoring ? 'finishing places' : 'strokes'}.`,
     controls: [
-      ['Putt', 'Drag back anywhere with the mouse or a finger, then let go'],
+      ['Putt', 'Drag back anywhere with the mouse, then let go'],
       ['With keys', 'Left and right aim, up and down set power, [Space] putts'],
       ['Call it off', '[Esc] or right click'],
       ['Heckle', '[1] to [4]'],
-      ['Controller', 'Left stick aims, right stick or D-pad fine-tunes and sets power, [A] or [RT] putts, [B] cancels'],
+      ['Controller', 'Left stick aims, right stick or D-pad fine-tunes and sets power, [A] or [RT] putts, [B] cancels, [X] [Y] [LB] [RB] heckle'],
+      ['Touch', 'Drag back anywhere, then let go. A second finger calls it off. Tap a remark to heckle'],
     ],
     chapters: [
       { title: 'Putting', steps: [

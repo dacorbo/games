@@ -1,6 +1,7 @@
 // How trucks drive, hook and tow. The server runs this for everyone, and each browser runs it ahead of the server to hide
 // lag, so it depends on nothing but what it is given.
 import * as T from './track.ts';
+import { angle, clamp, toward } from '../../kit/math.ts';
 
 /** dx steers right, -1 to 1. dy: -1 gas, 1 brake. `f` fires the hook and `j` drifts. */
 export type Control = { dx: number; dy: number; f: boolean; j: boolean };
@@ -56,14 +57,11 @@ export const newTruck = (id: number): Truck => ({ id, on: true, ghost: 0, x: 0, 
 export const newWreck = (): Wreck => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, a: 0, s: 0, off: 0, by: 0, rope: ROPE, grip: 0, loose: 0 });
 /** Puts something on the road, pointing the way it runs. */
 export function put(c: T.Track, o: Truck | Wreck, s: number, off: number) {
-  s = T.wrap(c, s);
-  Object.assign(o, { ...T.spot(c, s, off), s, off, z: T.height(c, s), vx: 0, vy: 0, vz: 0, a: T.heading(c, s) });
+  s = c.wrap(s);
+  Object.assign(o, { ...c.spot(s, off), s, off, z: c.height(s), vx: 0, vy: 0, vz: 0, a: c.angle(s) });
 }
 export const putTruck = (c: T.Track, b: Truck, s: number, off: number) => { put(c, b, s, off); Object.assign(b, { w: 0, drift: 0, gas: 0, burn: 0, stun: 0, hook: 0, tug: 0, stuck: 0, air: false }); };
 export const speed = (o: { vx: number; vy: number }) => Math.hypot(o.vx, o.vy);
-const toward = (v: number, to: number, by: number) => (v < to ? Math.min(to, v + by) : Math.max(to, v - by));
-const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
-export const angle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const quarter = (c: T.Track) => c.length / QUARTERS;
 /** What is kept of a lap when the wreck is lost. */
 export const kept = (c: T.Track, tow: number, keep: Keep) => (keep === 'all' ? tow : keep === 'none' ? 0 : Math.floor(tow / quarter(c) + 1e-9) * quarter(c));
@@ -84,7 +82,7 @@ export const drafting = (b: Truck, w: World): boolean => {
   });
 };
 /** How much faster than usual someone chases: more the further they have to go. */
-export const chase = (c: T.Track, b: Truck, w: Wreck) => { const d = T.wrap(c, w.s - b.s); return 0.12 * clamp((d - 25) / 110, 0, 1) * clamp((c.length - d) / 40, 0, 1); };
+export const chase = (c: T.Track, b: Truck, w: Wreck) => { const d = c.wrap(w.s - b.s); return 0.12 * clamp((d - 25) / 110, 0, 1) * clamp((c.length - d) / 40, 0, 1); };
 
 export function step(c: T.Track, w: World, control: (id: number) => Control, dt: number, rules: Rules): Hit[] {
   const hits: Hit[] = [], on = w.trucks.filter(b => b.on), least = Math.min(...on.map(b => b.laps));
@@ -116,9 +114,9 @@ function drive(c: T.Track, w: World, b: Truck, held: Control, draft: boolean, le
     b.drift = 0; b.gas = 0;
   }
   if (b.drift && !air) b.gas = Math.min(1, b.gas + dt / DRIFT_TIME * (0.6 + 0.4 * clamp(Math.abs(l) / 5, 0, 1)));
-  if (!air) for (const p of c.strips) if (b.burn < 0.7 && Math.abs(T.gap(c, p.s, b.s)) < T.STRIP.long / 2 + 1 && Math.abs(b.off - p.off) < T.STRIP.wide + 0.8) { b.burn = 0.8; hit('strip'); }
+  if (!air) for (const p of c.strips) if (b.burn < 0.7 && Math.abs(c.gap(b.s, p.s)) < T.STRIP.long / 2 + 1 && Math.abs(b.off - p.off) < T.STRIP.wide + 0.8) { b.burn = 0.8; hit('strip'); }
 
-  const slope = T.slope(c, b.s) * (cos * T.along(c, b.s).tx + sin * T.along(c, b.s).ty);
+  const slope = c.slope(b.s) * (cos * c.way(b.s).tx + sin * c.way(b.s).ty);
   let top = TOP * (1 - 0.9 * slope);
   if (towing) top *= rules.haul * (rules.catchUp ? 1 - 0.025 * Math.min(3, b.laps - least) : 1);
   else if (rules.catchUp) top *= 1 + chase(c, b, w.wreck);
@@ -142,15 +140,15 @@ function drive(c: T.Track, w: World, b: Truck, held: Control, draft: boolean, le
     if (Math.abs(f) > 3) f = Math.sign(f) * (Math.abs(f) + (Math.sqrt(Math.max(0, was * was - l * l)) - Math.abs(f)) * 0.8);
   }
   // Nobody has to hold it dead straight by hand.
-  if (!k.dx && !b.drift && f > 6 && !air && b.stun <= 0) { const d = angle(T.heading(c, b.s) - b.a); if (Math.abs(d) < 0.5) b.a = angle(b.a + clamp(d, -1, 1) * 1.6 * dt); }
+  if (!k.dx && !b.drift && f > 6 && !air && b.stun <= 0) { const d = angle(c.angle(b.s) - b.a); if (Math.abs(d) < 0.5) b.a = angle(b.a + clamp(d, -1, 1) * 1.6 * dt); }
   // What turning the truck does to its own velocity is left to the tyres, so the old axes are used here and the next tick slides.
   b.vx = f * cos + l * sin; b.vy = f * sin - l * cos;
   b.x += b.vx * dt; b.y += b.vy * dt;
-  const p = T.locate(c, b.x, b.y, b.s), low = T.floor(c, { s: b.s, off: b.off }), next = T.floor(c, p);
+  const p = c.locate(b.x, b.y, b.s), low = c.floor({ s: b.s, off: b.off }), next = c.floor(p);
   ground(b, low, next, dt, () => hit('land'));
   b.s = p.s; b.off = p.off;
   b.stuck = k.dy && Math.abs(f) < 1.2 && b.stun <= 0 ? b.stuck + dt : 0;
-  if (b.stuck > RESCUE) { const free = !c.posts.some(q => Math.abs(T.gap(c, q.s, b.s)) < 4 && Math.abs(q.off) < 2); putTruck(c, b, b.s, free ? 0 : 3); b.ghost = 1.2; hit('rescue'); }
+  if (b.stuck > RESCUE) { const free = !c.posts.some(q => Math.abs(c.gap(b.s, q.s)) < 4 && Math.abs(q.off) < 2); putTruck(c, b, b.s, free ? 0 : 3); b.ghost = 1.2; hit('rescue'); }
 }
 /** Keeps something on the ground, or lets it fly off a crest or the lip of a ramp. */
 function ground(o: { z: number; vz: number; air?: boolean }, low: number, next: number, dt: number, land: () => void) {
@@ -206,7 +204,7 @@ function haul(c: T.Track, w: World, dt: number, rules: Rules, hits: Hit[]) {
     }
     if (d > 1.2) o.a = angle(o.a + clamp(angle(Math.atan2(-ny, -nx) - o.a), -6 * dt, 6 * dt));
   }
-  const p = T.locate(c, o.x, o.y, o.s), low = T.floor(c, o), next = T.floor(c, p);
+  const p = c.locate(o.x, o.y, o.s), low = c.floor(o), next = c.floor(p);
   const fell = o.z > next + 3;
   ground(o, low, next, dt, () => { if (!o.by && fell || o.loose > 0 && o.vz < -6) hits.push({ e: 'drop', id: 0, x: o.x, y: o.y }); });
   o.s = p.s; o.off = p.off;
@@ -242,7 +240,7 @@ function swipe(w: World, b: Truck, hits: Hit[]) {
 
 /** Posts, magnets and the rail, for a truck. */
 function solids(c: T.Track, w: World, b: Truck, rules: Rules, dt: number, hits: Hit[]) {
-  const here = T.height(c, b.s);
+  const here = c.height(b.s);
   for (const q of c.posts) {
     if (b.ghost || b.z > here + 1.5 || (q.x - b.x) ** 2 + (q.y - b.y) ** 2 > 16) continue;
     for (const p of ends(b)) {
@@ -255,8 +253,8 @@ function solids(c: T.Track, w: World, b: Truck, rules: Rules, dt: number, hits: 
     }
   }
   for (const m of c.magnets) {
-    if (Math.abs(T.gap(c, m.s, b.s)) > 4 || b.ghost || b.safe > 0) continue;
-    const q = T.spot(c, m.s, T.magnetAt(m, w.t));
+    if (Math.abs(c.gap(b.s, m.s)) > 4 || b.ghost || b.safe > 0) continue;
+    const q = c.spot(m.s, T.magnetAt(m, w.t));
     if (Math.hypot(b.x - q.x, b.y - q.y) > T.MAGNET + R + 0.3) continue;
     const d = Math.hypot(b.x - q.x, b.y - q.y) || 1, nx = (b.x - q.x) / d, ny = (b.y - q.y) / d;
     Object.assign(b, { stun: 0.6, safe: 1.6, vx: b.vx * 0.4 + nx * 8, vy: b.vy * 0.4 + ny * 8, drift: 0, gas: 0, hook: 0, tug: 0 });
@@ -265,17 +263,17 @@ function solids(c: T.Track, w: World, b: Truck, rules: Rules, dt: number, hits: 
   }
   const edge = c.half + T.SHOULDER - R - 0.1;
   if (Math.abs(b.off) > edge) {
-    const { tx, ty } = T.along(c, b.s), side = Math.sign(b.off), v = (b.vx * ty - b.vy * tx) * side;
-    Object.assign(b, T.spot(c, b.s, side * edge)); b.off = side * edge;
+    const { tx, ty } = c.way(b.s), side = Math.sign(b.off), v = (b.vx * ty - b.vy * tx) * side;
+    Object.assign(b, c.spot(b.s, side * edge)); b.off = side * edge;
     if (v > 0) { b.vx -= ty * side * v * 1.15; b.vy += tx * side * v * 1.15; if (v > 5) { b.vx *= 0.8; b.vy *= 0.8; hits.push({ e: 'scrape', id: b.id, x: b.x, y: b.y }); } }
     // The rail turns a nose along it, whichever way it was going.
-    const along = T.heading(c, b.s), to = Math.cos(b.a - along) >= 0 ? along : along + Math.PI;
+    const along = c.angle(b.s), to = Math.cos(b.a - along) >= 0 ? along : along + Math.PI;
     b.a = angle(b.a + clamp(angle(to - b.a), -2.2 * dt, 2.2 * dt));
   }
 }
 function wreckSolids(c: T.Track, w: World, rules: Rules, hits: Hit[]) {
   const o = w.wreck;
-  if (o.z < T.height(c, o.s) + 1.5) for (const q of c.posts) {
+  if (o.z < c.height(o.s) + 1.5) for (const q of c.posts) {
     const dx = o.x - q.x, dy = o.y - q.y, d = Math.hypot(dx, dy) || 1e-6, deep = WR + q.r - d;
     if (deep <= 0) continue;
     const nx = dx / d, ny = dy / d, v = -(o.vx * nx + o.vy * ny);
@@ -285,16 +283,16 @@ function wreckSolids(c: T.Track, w: World, rules: Rules, hits: Hit[]) {
     if (v > 9 && o.by) { hits.push({ e: 'post', id: o.by, x: q.x, y: q.y }); unhook(c, w, rules, hits); }
   }
   for (const m of c.magnets) {
-    if (!o.by || Math.abs(T.gap(c, m.s, o.s)) > 4) continue;
-    const q = T.spot(c, m.s, T.magnetAt(m, w.t));
+    if (!o.by || Math.abs(c.gap(o.s, m.s)) > 4) continue;
+    const q = c.spot(m.s, T.magnetAt(m, w.t));
     if (Math.hypot(o.x - q.x, o.y - q.y) > T.MAGNET + WR) continue;
     hits.push({ e: 'magnet', id: o.by, x: q.x, y: q.y }); unhook(c, w, rules, hits);
     o.vx *= 0.3; o.vy *= 0.3;
   }
   const edge = c.half + T.SHOULDER - WR;
   if (Math.abs(o.off) > edge) {
-    const { tx, ty } = T.along(c, o.s), side = Math.sign(o.off), v = (o.vx * ty - o.vy * tx) * side;
-    Object.assign(o, T.spot(c, o.s, side * edge)); o.off = side * edge;
+    const { tx, ty } = c.way(o.s), side = Math.sign(o.off), v = (o.vx * ty - o.vy * tx) * side;
+    Object.assign(o, c.spot(o.s, side * edge)); o.off = side * edge;
     if (v > 0) { o.vx -= ty * side * v * 1.3; o.vy += tx * side * v * 1.3; if (v > 6) hits.push({ e: 'scrape', id: o.by, x: o.x, y: o.y }); }
   }
 }
@@ -316,7 +314,7 @@ function fire(c: T.Track, w: World, b: Truck, k: Control, rules: Rules, dt: numb
   b.hook = Math.max(0, b.hook - dt);
   if (b.hook || o.by === b.id) return;
   // In flight it gets a little more room than is shown, so what looked like a hit is one.
-  if (reach(b, o, 1.12) !== 'yes' || o.z > T.height(c, o.s) + 4) return lost('miss');
+  if (reach(b, o, 1.12) !== 'yes' || o.z > c.height(o.s) + 4) return lost('miss');
   if (!o.by) return take(c, b, w, rules, hits);
   b.tug = TUG;
   hits.push({ e: 'line', id: b.id, by: o.by, x: o.x, y: o.y });
@@ -335,9 +333,9 @@ function take(c: T.Track, b: Truck, w: World, rules: Rules, hits: Hit[]) {
 }
 /** Whoever has the wreck gets a lap once they have hauled it that far, wherever they picked it up. */
 function score(c: T.Track, w: World, b: Truck, rules: Rules, hits: Hit[]) {
-  const s = T.locate(c, b.x, b.y, b.s);
+  const s = c.locate(b.x, b.y, b.s);
   if (w.wreck.by === b.id) {
-    const { tx, ty } = T.along(c, s.s), went = (b.vx * tx + b.vy * ty) / 60;
+    const { tx, ty } = c.way(s.s), went = (b.vx * tx + b.vy * ty) / 60;
     b.hauled += Math.max(0, went);
     b.tow = Math.max(kept(c, b.tow, rules.keep), b.tow + went);
     if (b.tow >= c.length) { b.tow -= c.length; b.laps++; hits.push({ e: 'lap', id: b.id, x: b.x, y: b.y }); }
@@ -351,8 +349,8 @@ export function dropSpot(c: T.Track, trucks: readonly Truck[]) {
   let best = 0, least = Infinity;
   for (let i = 0; i < 48; i++) {
     const s = (i / 48) * c.length;
-    if (c.magnets.some(m => Math.abs(T.gap(c, m.s, s)) < 12) || c.posts.some(p => Math.abs(T.gap(c, p.s, s)) < 6)) continue;
-    const far = on.map(b => T.wrap(c, s - b.s)), cost = Math.max(...far) + (Math.min(...far) < 45 ? 1000 : 0);
+    if (c.magnets.some(m => Math.abs(c.gap(s, m.s)) < 12) || c.posts.some(p => Math.abs(c.gap(s, p.s)) < 6)) continue;
+    const far = on.map(b => c.wrap(s - b.s)), cost = Math.max(...far) + (Math.min(...far) < 45 ? 1000 : 0);
     if (cost < least) { least = cost; best = s; }
   }
   return best;

@@ -1,7 +1,9 @@
 import { defaultsOf, type GameInfo, type Setting } from '../../shared/protocol.ts';
+import type { Input } from './input.ts';
 import * as P from './physics.ts';
 import type { Ran } from './predict.ts';
 import { tracks } from './tracks/index.ts';
+import { defineGame } from '../../kit/game.ts';
 
 export const SETTINGS = {
   track: { label: 'Track', value: -1, options: [[-1, 'Surprise me'], ...tracks.map((t, i): [number, string] => [i, t.name])] },
@@ -34,13 +36,15 @@ export const LAST_HAUL = 30;
 /** How far up the road the wreck starts. */
 export const START = 48;
 export const BOTS = ['Rusty', 'Dolores', 'Big Lou', 'Gasket', 'Marge', 'Sprocket', 'Earl', 'Peaches'];
-/** Robots have ids from here up. */
-export const ROBOT = 1000;
 
+/** `bot` is a robot's name, which browsers can't know otherwise. */
 export type PlayerView = { id: number; color: number; bot: string; laps: number; tow: number; steals: number; whams: number };
 export type GameEvent = P.Hit;
 export type View = {
   clock: number; phase: Phase; left: number; t: number; track: number; last: boolean;
   trucks: Ran[]; wreck: P.Wreck; players: PlayerView[]; events: GameEvent[];
 };
-export type Input = { a: 'drive'; seq: number } & P.Control;
+export type Own = { ack: number };
+export type { Input };
+
+export const GAME = defineGame<Settings, View, Own, Input>(INFO);

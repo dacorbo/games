@@ -1,5 +1,7 @@
 import { defaultsOf, type GameInfo, type Setting } from '../../shared/protocol.ts';
-import type { Body, Control } from './physics.ts';
+import { defineGame } from '../../kit/game.ts';
+import type { Input } from './input.ts';
+import type { Body } from './physics.ts';
 
 export const SETTINGS = {
   trips: { label: 'Trips', value: 4, options: [[3, '3'], [4, '4'], [5, '5']] },
@@ -89,4 +91,5 @@ export type GameEvent =
   | { e: 'spill'; id: number; x: number; y: number; n: number } | { e: 'dug'; x: number; y: number; m: number; k: number }
   | { e: 'fuse'; id: number; x: number; y: number } | { e: 'blast'; x: number; y: number }
   | { e: 'take'; id: number; kind: number; from: number } | { e: 'full' };
-export type Input = Control & { seq: number; dyn: boolean };
+export type { Input };
+export const GAME = defineGame<Settings, View, Own, Input>(INFO);

@@ -2,8 +2,10 @@ import { defaultsOf, type GameInfo, type Setting } from '../../shared/protocol.t
 import type { Stroke } from './course.ts';
 import { courses } from './courses/index.ts';
 import type { Brush } from './edit.ts';
+import type { Input } from './input.ts';
 import type { Bump } from './physics.ts';
 import type { Ran } from './predict.ts';
+import { defineGame } from '../../kit/game.ts';
 
 export const SETTINGS = {
   course: { label: 'Course', value: -1, options: [[-1, 'Surprise me'], ...courses.map((c, i): [number, string] => [i, c.name])] },
@@ -51,13 +53,11 @@ export type View = {
   editor: number; used: number; draft: Draft | null;
   events: GameEvent[];
 };
-export type Input =
-  | { a: 'run'; seq: number; dx: number; dy: number; f: boolean }
-  | { a: 'draft'; brush: Brush; pts: [number, number][]; x: number; y: number }
-  | { a: 'place'; lap: number; brush: Brush; pts: [number, number][] }
-  | { a: 'undo' | 'done'; lap: number }
-  | { a: 'cluck' };
+export type Own = { ack: number };
+export type { Input };
 export const BRUSH: Record<Brush, [name: string, note: string]> = {
   hedge: ['Hedge', 'Solid. Only a ramp clears it.'], log: ['Log', 'Trips anyone who doesn\'t hop.'], mud: ['Mud', 'Slows to a wade.'], ice: ['Ice', 'Fast, with no grip.'],
   gale: ['Gale', 'Blows the way you draw it.'], ramp: ['Ramp', 'Throws chickens over hedges.'], rake: ['Rake', 'Clears what was drawn.'],
 };
+
+export const GAME = defineGame<Settings, View, Own, Input>(INFO);

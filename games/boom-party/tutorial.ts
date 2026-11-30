@@ -1,14 +1,13 @@
 import * as G from './rules.ts';
 import { KRAFT, paintBomb, paintCrate, paintSteel, paintTank } from './board.ts';
 import { along, film, ramp, type Kit, type Picture, type Tutorial } from '../../shared/client/tutorial.ts';
-import type { Settings } from '../../shared/protocol.ts';
 
 const W = 12, H = 7, grid = G.makeGrid(W, H), VIEW: Picture['view'] = [-0.2, -0.1, 12.4];
 const plan = (rows: string) => [...rows.replace(/\s/g, '')].map(c => '.+#'.indexOf(c));
 const cell = (x: number, y: number) => y * W + x;
 
-export function tutorial(all: Settings): Tutorial {
-  const s = G.inEffect(all as G.Settings), guns = !!s.turrets, squares = s.blast === 1 ? '1 square' : `${s.blast} squares`;
+export function tutorial(all: G.Settings): Tutorial {
+  const s = G.inEffect(all), guns = !!s.turrets, squares = s.blast === 1 ? '1 square' : `${s.blast} squares`;
   function board(k: Kit, map: number[]) {
     k.box(-1, -1, W + 2, H + 2, '#0e0d0c');
     for (let x = 0; x <= W; x++) for (let y = 0; y <= H; y++) { k.box(x - 0.07, y - 0.01, 0.14, 0.02, '#f0d3a33d'); k.box(x - 0.01, y - 0.07, 0.02, 0.14, '#f0d3a33d'); }

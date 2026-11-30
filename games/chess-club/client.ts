@@ -4,74 +4,94 @@ import * as S from './sounds.ts';
 import { INK, LAMP, NAMES, TEAMS, WORTH, badgeSvg, charOf, kindOf, paintArrow, paintBoard, paintCheck, paintPiece, paintTarget, pieceSvg, pocketIndex, sideOf, square, tint, turned } from './board.ts';
 import { apply, fromView, inCheck, legal, pseudo, type Position } from './chess.ts';
 import { playing, watching, type Layout, type Place, type Rect } from './layout.ts';
-import { button, dot, drawn, el, keyed, seating } from './seats.ts';
+import { Btn, Pic } from './parts.ts';
+import { seating } from './seats.ts';
 import { tutorial } from './tutorial.ts';
 import { endText, fate } from './words.ts';
 import art from './art.svg';
 import * as A from '../../shared/client/audio.ts';
-import type { ClientGame, GameContext, GameScreen } from '../../shared/client/game.ts';
-import { padReader, steps, usingPad } from '../../shared/client/pad.ts';
-import { usingTouch } from '../../shared/client/touch.ts';
+import type { Context, Screen } from '../../kit/game.ts';
+import { mmss } from '../../kit/format.ts';
+import { clamp, mod } from '../../kit/math.ts';
+import { still } from '../../kit/canvas/motion.ts';
+import { actions, button, stick } from '../../kit/input/actions.ts';
+import { device, forDevice } from '../../kit/input/device.ts';
+import { onKey } from '../../kit/input/guard.ts';
+import { el, keyed, text } from '../../kit/ui/dom.ts';
+import { mount } from '../../kit/ui/mount.ts';
+import { Button, Dot, h, type ComponentChild } from '../../kit/ui/parts.ts';
 
-const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const SLIDE = reduced ? 0 : 0.16, FLY = reduced ? 0.01 : 0.55, TOLD = 10, REVEAL = reduced ? 0.4 : 1.1, SLOPPY = 24; // seconds, but SLOPPY is pixels. TOLD is how long to wait for word of a move, counting only while the server is heard from
+// In seconds, but SLOPPY is pixels. TOLD is how long to wait for word of a move, counting only while the server is heard from.
+const slide = () => (still() ? 0 : 0.16), fly = () => (still() ? 0.01 : 0.55), reveal = () => (still() ? 0.4 : 1.1), TOLD = 10, SLOPPY = 24;
 const CALL_KEYS = ['Shift 1', 'Shift 2', 'Shift 3', 'Shift 4', 'Shift 5', 'Z', 'X', 'C', 'V', 'B'];
 const SHORT = ['', '', '', '', '', 'Don’t trade', 'Trade!', 'I’m mating', 'Hurry up', 'Nice!'];
 const PROMO = ['q', 'n', 'r', 'b'] as const;
-const clockText = (s: number) => (s <= 0 ? '0:00' : s < 20 ? `0:${s < 10 ? '0' : ''}${(Math.floor(s * 10) / 10).toFixed(1)}` : `${Math.floor(Math.ceil(s) / 60)}:${String(Math.ceil(s) % 60).padStart(2, '0')}`);
+const clockText = (s: number) => (s <= 0 ? '0:00' : s < 20 ? `0:${s < 10 ? '0' : ''}${(Math.floor(s * 10) / 10).toFixed(1)}` : mmss(s));
 const now = () => performance.now() / 1000;
 const box = (e: HTMLElement, r: Rect) => { e.style.left = `${r.x}px`; e.style.top = `${r.y}px`; e.style.width = `${r.w}px`; e.style.height = `${r.h}px`; };
-const text = (e: HTMLElement, s: string) => { if (e.textContent !== s) e.textContent = s; };
 const matches = (a: G.Move, sel: Sel, to: number) => a.to === to && ('drop' in a ? 'drop' in sel && a.drop === sel.drop : 'from' in sel && a.from === sel.from);
 
+/** Which boards to show: your own game, one table, or (-1) all of them. */
+type Look = 'mine' | number;
 type Sel = { from: number } | { drop: G.PieceKind };
 type Strip = ReturnType<typeof strip>;
 type Unit = {
-  board: number; cv: HTMLCanvasElement; g: CanvasRenderingContext2D; top: Strip; bot: Strip; result: HTMLElement; place: Place | null; flip: boolean;
+  board: number; cv: HTMLCanvasElement; g: CanvasRenderingContext2D; top: Strip; bot: Strip; result: ReturnType<typeof mount<string[]>>; place: Place | null; flip: boolean;
   shown: string; slides: { sq: number; ch: string; x: number; y: number; at: number; pop: boolean }[]; ghosts: { sq: number; ch: string; at: number }[];
   dirty: boolean; size: number; hist: Map<number, string>;
   /** When its table's result came in. */
   ended: number;
 };
 
+type Slot = { n: number; on: boolean; has: boolean; hope: boolean; live: boolean; off: boolean };
+/** All of a strip but its clock's time, which is written straight in. */
+type Strips = {
+  badge: number; side: G.Side; dot: number; who: string; note: string; plain: boolean;
+  /** What a screen reader is told the seat is, if it can be taken. */
+  take: string; clock: boolean; timed: boolean;
+  /** Theirs to drop from. */
+  mine: boolean; pocket: Slot[] | null; taken: number[]; ahead: number;
+};
 /** One player's name, pocket and clock. */
-function strip(onPocket: (k: G.PieceKind, e: PointerEvent | null) => void) {
-  const badge = el('i', 'cc-badge'), who = el('span', 'cc-who'), take = el('button', 'cc-take', 'Take seat') as HTMLButtonElement, clock = el('span', 'cc-clock'), pocket = el('div', 'cc-pocket'), taken = el('div', 'cc-taken');
-  take.type = 'button'; take.hidden = true;
-  const slots = G.POCKET.map(k => {
-    const b = el('button', 'cc-slot') as HTMLButtonElement;
-    b.type = 'button';
-    b.addEventListener('pointerdown', e => { if (e.button === 0 && !b.disabled) { e.preventDefault(); onPocket(k, e); } });
-    b.addEventListener('click', e => { if (!e.detail) onPocket(k, null); }); // keyboard or controller
-    b.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
-    pocket.append(b);
-    return b;
-  });
-  const root = el('div', 'cc-strip', badge, who, take, pocket, taken, clock);
-  return { root, badge, who, take, pocket, taken, clock, slots, seat: -1, when: keyed() };
+function strip(into: HTMLElement, signal: AbortSignal, onPocket: (k: G.PieceKind, e: PointerEvent | null) => void, onTake: () => void) {
+  const draw = (d: Strips): ComponentChild => [
+    Pic({ svg: d.badge < 0 ? pieceSvg(d.side ? 'k' : 'K') : badgeSvg(d.badge), cls: 'cc-badge' }),
+    h('span', { class: 'cc-who' }, d.dot < 0 ? null : Dot({ color: d.dot, cls: 'cc-dot' }), h('b', null, d.who), h('small', { class: d.plain ? 'plain' : '' }, d.note)),
+    Btn({ class: 'cc-take', hidden: !d.take, 'aria-label': d.take || undefined, act: onTake, children: 'Take seat' }),
+    h('div', { class: 'cc-pocket', hidden: !d.pocket }, d.pocket && G.POCKET.map((k, i) => pocketSlot(k, d, d.pocket![i]))),
+    h('div', { class: 'cc-taken', hidden: !!d.pocket, role: 'img', 'aria-label': d.ahead > 0 ? `Ahead by ${d.ahead}` : '' },
+      G.POCKET.map((k, i) => (d.taken[i] ? h('span', { key: k, class: 'cc-set', style: { '--n': String(d.taken[i]) } }, Array.from({ length: d.taken[i] }, () => Pic({ svg: pieceSvg(charOf(k, (d.side ^ 1) as G.Side)) }))) : null)), d.ahead > 0 ? h('b', null, `+${d.ahead}`) : null),
+    h('span', { class: `cc-clock${d.timed ? '' : ' text'}`, hidden: !d.clock }),
+  ];
+  const pocketSlot = (k: G.PieceKind, { side, mine }: Strips, s: Slot) => h('button', {
+    type: 'button', key: k, class: `cc-slot${s.has || s.hope ? ' has' : ''}${s.live ? ' live' : ''}${s.hope && !s.has ? ' hope' : ''}${s.on ? ' on' : ''}`,
+    disabled: s.off, tabIndex: mine ? 0 : -1, 'aria-label': `${s.n} ${NAMES[k]}${s.n === 1 ? '' : 's'} to drop`,
+    onPointerDown: (e: PointerEvent) => { if (e.button === 0 && !s.off) { e.preventDefault(); onPocket(k, e); } },
+    onClick: (e: MouseEvent) => { if (!e.detail) onPocket(k, null); }, // keyboard or controller
+    onTouchStart: (e: TouchEvent) => e.preventDefault(),
+  }, Pic({ svg: pieceSvg(charOf(k, side)) }), h('span', null, s.n > 1 ? String(s.n) : ''));
+  return { ...mount(into, signal, draw, { cls: 'cc-strip' }), seat: -1 };
 }
 
-function open(ctx: GameContext): GameScreen {
-  const { myId, signal } = ctx, settings = ctx.settings as G.Settings, duo = settings.mode === G.BUGHOUSE, timed = G.clockFor(settings) > 0;
-  const send = (i: G.Input) => ctx.send(i);
-  const root = el('div', 'cc'), chairs = seating(ctx, send), play = el('div', 'cc-play'), air = document.createElement('canvas'), ag = air.getContext('2d')!, live = el('p', 'cc-live');
-  const tabs = el('div', 'cc-tabs'), calls = el('div', 'cc-calls'), sheet = el('div', 'cc-callsheet'), acts = el('div', 'cc-acts'), score = el('div', 'cc-score'), panel = el('div', 'cc-panel', tabs, calls, acts, score);
-  const over = el('section', 'cc-over'), picker = el('div', 'cc-promo'), bubbles = el('div', 'cc-bubbles'), notice = el('p', 'cc-notice');
-  const tabOf = new Map<string, HTMLButtonElement>(), more = button('cc-more', () => talk(!talking), 'Say…');
-  more.ariaLabel = 'Talk to your partner'; more.setAttribute('aria-haspopup', 'true');
-  const quit = button('', () => resign()), draw = button('', () => { if (draw.ariaDisabled !== 'true') send({ a: 'draw' }); }), others = button('', () => { look = tables() === 2 ? 1 - table(myBoard()) : -1; cancel(); refresh(); });
-  acts.append(draw, quit, others);
-  const when = keyed(), units: Unit[] = [], read = padReader();
-  air.className = 'cc-air'; air.ariaHidden = 'true'; live.setAttribute('role', 'status'); picker.hidden = over.hidden = notice.hidden = true;
-  picker.setAttribute('role', 'menu'); picker.ariaLabel = 'Promote to'; notice.setAttribute('role', 'status');
-  sheet.hidden = true; sheet.setAttribute('role', 'group'); sheet.ariaLabel = 'Tell your partner';
-  play.append(panel, bubbles, notice, over, picker, sheet, air);
+function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, G.Own> {
+  const { myId, signal, settings, send } = ctx, duo = settings.mode === G.BUGHOUSE, timed = G.clockFor(settings) > 0;
+  const root = el('div', 'cc'), chairs = seating(ctx), play = el('div', 'cc-play'), air = el('canvas', 'cc-air'), ag = air.getContext('2d')!, live = el('p', 'cc-live'), panel = el('div', 'cc-panel'), notice = el('p', 'cc-notice');
+  play.append(panel);
+  const tabs = mount(panel, signal, drawTabs, { cls: 'cc-tabs' }), calls = mount(panel, signal, drawCallButtons, { cls: 'cc-calls' }), acts = mount(panel, signal, drawActs, { cls: 'cc-acts' }), score = mount(panel, signal, drawScore, { cls: 'cc-score' });
+  const bubbles = mount(play, signal, drawBubbles, { cls: 'cc-bubbles' });
+  play.append(notice);
+  const over = mount(play, signal, drawEnd, { cls: 'cc-over', tag: 'section' }), picker = mount(play, signal, drawPicker, { cls: 'cc-promo' }), sheet = mount(play, signal, drawSheet, { cls: 'cc-callsheet' });
+  play.append(air);
+  const when = keyed(), units: Unit[] = [];
+  const pad = ctx.spectating ? null : actions(ctx, { way: stick({ keys: 'none' }), press: button({ pad: ['A'] }), back: button({ pad: ['B'] }), menu: button({ pad: ['Y'] }), next: button({ pad: ['RB'] }), last: button({ pad: ['LB'] }) });
+  air.ariaHidden = 'true'; live.setAttribute('role', 'status'); picker.root.hidden = over.root.hidden = sheet.root.hidden = notice.hidden = true;
+  picker.root.setAttribute('role', 'menu'); picker.root.ariaLabel = 'Promote to'; notice.setAttribute('role', 'status');
+  sheet.root.setAttribute('role', 'group'); sheet.root.ariaLabel = 'Tell your partner';
   root.append(chairs.root, play, live);
   ctx.stage.append(root);
 
   let m: G.View | null = null, own: G.Own = null, layout: Layout | null = null, layoutKey = '';
-  /** Which boards to show: your own game, one table, or (-1) all of them. */
-  let look: 'mine' | number = 'mine', hidOver = false, callSeen = -1, wasSeat = -2, lowAt = Infinity, rect = root.getBoundingClientRect();
+  let look: Look = 'mine', hidOver = false, callSeen = -1, wasSeat = -2, lowAt = Infinity, rect = root.getBoundingClientRect();
   let sel: Sel | null = null, pending: { board: number; ply: number; move: G.Move; n: number; waited: number } | null = null, pre: { sel: Sel; to: number; hold: boolean } | null = null, viewAt = 0, sent = 0;
   let promo: { sel: Sel; to: number; i: number } | null = null, cursor = -1, resignAt = 0, declinedAt = -9, lost = { at: -9, text: '' }, talking = false;
   let drag: { id: number; ch: string; x: number; y: number; sx: number; sy: number; over: number; moved: boolean; touch: boolean; again: boolean; pocket: HTMLElement | null } | null = null;
@@ -173,7 +193,7 @@ function open(ctx: GameContext): GameScreen {
     select(sel && 'drop' in sel && sel.drop === k ? null : { drop: k });
     return true;
   }
-  function closePromo() { promo = null; picker.hidden = true; mark(); }
+  function closePromo() { promo = null; picker.show(null); mark(); }
   function choose(i: number) {
     const p = promo;
     if (!p) return;
@@ -185,13 +205,11 @@ function open(ctx: GameContext): GameScreen {
     if (!u?.place || !p) return;
     // The queen goes on the square itself, the rest toward the middle of the board.
     const r = u.place.cv, s = r.w / 8, at = turned(p.to, u.flip), top = at < 32;
-    box(picker, { x: r.x + (at & 7) * s, y: r.y + (top ? 0 : 4 * s), w: s, h: s * 4 }); picker.classList.toggle('up', !top);
-    picker.replaceChildren(...PROMO.map((k, i) => {
-      const b = button(i === p.i ? 'on' : '', () => choose(i), drawn('', pieceSvg(charOf(k, mySide()))));
-      b.setAttribute('role', 'menuitem'); b.ariaLabel = `Promote to ${NAMES[k]}`;
-      return b;
-    }));
-    picker.hidden = false;
+    box(picker.root, { x: r.x + (at & 7) * s, y: r.y + (top ? 0 : 4 * s), w: s, h: s * 4 }); picker.root.classList.toggle('up', !top);
+    picker.show({ at: p.i, side: mySide() });
+  }
+  function drawPicker({ at, side }: { at: number; side: G.Side }): ComponentChild {
+    return PROMO.map((k, i) => Btn({ key: k, class: i === at ? 'on' : '', role: 'menuitem', 'aria-label': `Promote to ${NAMES[k]}`, act: () => choose(i), children: Pic({ svg: pieceSvg(charOf(k, side)) }) }));
   }
   /** Plays the move lined up, if it turned out to be legal. */
   function premove() {
@@ -202,7 +220,8 @@ function open(ctx: GameContext): GameScreen {
     if (able.length) commit(able.find(x => 'promo' in x && x.promo === 'q') ?? able[0]); else sound(S.refuse);
   }
   const call = (n: number) => { if (duo && inPlay()) send({ a: 'call', call: n }); if (talking) talk(false); };
-  function talk(on: boolean) { talking = on; refresh(); if (on) { if (menu || usingPad()) (sheet.querySelector('.cc-shut') as HTMLElement | null)?.focus(); } else if (menu) more.focus(); }
+  function talk(on: boolean) { talking = on; refresh(); if (on) { if (menu || device() === 'pad') sheet.root.querySelector<HTMLElement>('.cc-shut')?.focus(); } else if (menu) more()?.focus(); }
+  const more = () => calls.root.querySelector<HTMLElement>('.cc-more');
   function resign() {
     if (!inPlay()) return;
     if (resignAt && now() - resignAt < 4) { resignAt = 0; send({ a: 'resign' }); } else resignAt = now();
@@ -266,88 +285,88 @@ function open(ctx: GameContext): GameScreen {
   }, { signal });
   addEventListener('pointercancel', e => { if (drag?.id === e.pointerId) { drag = null; mark(); } }, { signal });
   addEventListener('blur', () => { drag = null; draft = null; mark(); }, { signal });
-  function pocketDown(st: Strip, k: G.PieceKind, e: PointerEvent | null) {
+  function pocketDown(st: { seat: number; root: HTMLElement }, k: G.PieceKind, e: PointerEvent | null) {
     if (st.seat !== seat()) return;
     rect = root.getBoundingClientRect();
     const was = sel && 'drop' in sel && sel.drop === k;
     if (!e) { pick(k); return; }
     if (!was && !pick(k)) return;
     cursor = -1;
-    lift(e, charOf(k, mySide()), -1, !!was, st.pocket);
+    lift(e, charOf(k, mySide()), -1, !!was, st.root.querySelector('.cc-pocket'));
     refresh();
   }
 
   // ---- keyboard ----
-  const KEYS: Record<string, [number, number]> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
   function step(dx: number, dy: number) {
-    if (promo) { promo.i = (promo.i + (picker.classList.contains('up') ? -dy : dy) + dx + 4) % 4; drawPromo(); return; }
+    if (promo) { promo.i = mod(promo.i + (picker.root.classList.contains('up') ? -dy : dy) + dx, 4); drawPromo(); return; }
     const u = main();
     if (!u) return;
-    const at = turned(cursor < 0 ? (u.flip ? 11 : 52) : cursor, u.flip), x = Math.max(0, Math.min(7, (at & 7) + (cursor < 0 ? 0 : dx))), y = Math.max(0, Math.min(7, (at >> 3) + (cursor < 0 ? 0 : dy)));
+    const at = turned(cursor < 0 ? (u.flip ? 11 : 52) : cursor, u.flip), x = clamp((at & 7) + (cursor < 0 ? 0 : dx), 0, 7), y = clamp((at >> 3) + (cursor < 0 ? 0 : dy), 0, 7);
     cursor = turned(y * 8 + x, u.flip); mark();
     const ch = u.shown[cursor];
     text(live, `${square(cursor)}${ch === '.' ? '' : ` ${sideOf(ch) ? 'black' : 'white'} ${NAMES[kindOf(ch)]}`}`);
   }
   const act = () => { if (promo) choose(promo.i); else if (cursor >= 0) press(cursor); else step(0, 0); refresh(); };
-  addEventListener('keydown', e => {
-    if (ctx.spectating || e.ctrlKey || e.metaKey || e.altKey || (e.target instanceof Element && e.target.closest('input,select,dialog')) || !m) return;
-    if (e.code === 'Escape') { if (look !== 'mine' && seat() >= 0) look = 'mine'; talking = false; cancel(); refresh(); return; }
-    if (!active()) return;
-    const d = KEYS[e.code], onButton = e.target instanceof Element && e.target.closest('button');
-    if (d) { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur(); step(...d); return; }
-    if (e.repeat) return;
-    if ((e.code === 'Enter' || e.code === 'Space') && !onButton) { e.preventDefault(); act(); return; }
-    const n = /^Digit([1-5])$/.exec(e.code);
-    if (n) { const i = Number(n[1]) - 1; if (e.shiftKey) call(i); else if (pick(G.POCKET[i])) { if (cursor < 0) step(0, 0); } refresh(); return; }
-    const c = 'ZXCVB'.indexOf(e.code.replace('Key', ''));
-    if (/^Key[ZXCVB]$/.test(e.code)) call(5 + c);
-  }, { signal });
+  if (!ctx.spectating) {
+    const arrow = (dx: number, dy: number) => () => { if (!active()) return false; (document.activeElement as HTMLElement | null)?.blur(); step(dx, dy); };
+    const press = (e: KeyboardEvent) => { if (!active() || (e.target instanceof Element && e.target.closest('button'))) return false; act(); };
+    const say = (i: number) => () => { if (active()) call(i); return false; };
+    onKey(signal, { ArrowUp: arrow(0, -1), ArrowDown: arrow(0, 1), ArrowLeft: arrow(-1, 0), ArrowRight: arrow(1, 0) }, { buttons: true, repeat: true });
+    onKey(signal, {
+      Enter: press, Space: press,
+      Escape: () => { if (m) { if (look !== 'mine' && seat() >= 0) look = 'mine'; talking = false; cancel(); refresh(); } return false; },
+      KeyZ: say(5), KeyX: say(6), KeyC: say(7), KeyV: say(8), KeyB: say(9),
+      ...Object.fromEntries(G.POCKET.map((k, i) => [`Digit${i + 1}`, (e: KeyboardEvent) => {
+        if (!active()) return false;
+        if (e.shiftKey) call(i); else if (pick(k) && cursor < 0) step(0, 0);
+        refresh();
+      }])),
+    }, { buttons: true });
+  }
 
   // ---- controller ----
-  let dir = '', dirAt = 0, menu = false;
-  function pad(t: number) {
-    const p = read();
-    if (!p || !m || ctx.spectating) return;
-    const { dx, dy } = steps(p), want = dx || dy ? `${dx},${dy}` : '', fresh = !!want && (want !== dir || t >= dirAt);
-    if (fresh) dirAt = t + (want === dir ? 0.12 : 0.32);
-    dir = want;
+  let dirAt = 0, menu = false;
+  function controller(t: number) {
+    if (!pad || !m) return;
+    const { way, press, back, menu: y, next, last } = pad.read(), { dx, dy } = way, fresh = way.hit || !!(dx || dy) && t >= dirAt;
+    if (fresh) dirAt = t + (way.hit ? 0.32 : 0.12);
     const leave = () => { menu = talking = false; panel.classList.remove('menu'); resignAt = 0; (document.activeElement as HTMLElement | null)?.blur(); refresh(); };
     if (m.phase === 'count' && seat() >= 0) return;
     if (!active()) {
       menu = false; panel.classList.remove('menu');
-      if (p.hit('B') && seat() >= 0 && look !== 'mine') { look = 'mine'; leave(); return; }
-      focus(fresh ? dx : 0, fresh ? dy : 0, p.hit('A'));
+      if (back.hit && seat() >= 0 && look !== 'mine') { look = 'mine'; leave(); return; }
+      focus(fresh ? dx : 0, fresh ? dy : 0, press.hit);
       return;
     }
-    if (p.hit('Y')) {
+    if (y.hit) {
       if (menu) return leave();
       // Nothing that does anything is chosen until they choose it.
       menu = true; panel.classList.add('menu'); (document.activeElement as HTMLElement | null)?.blur();
-      if (more.getClientRects().length) more.focus();
+      if (more()?.getClientRects().length) more()!.focus();
       refresh(); return;
     }
     if (menu) {
-      if (p.hit('B')) { leave(); return; }
+      if (back.hit) { leave(); return; }
       // Arming Resign, opening the calls or going to look elsewhere isn't done yet.
-      if (focus(fresh ? dx : 0, fresh ? dy : 0, p.hit('A') && root.contains(document.activeElement)) && active() && !resignAt && !talking) leave();
+      if (focus(fresh ? dx : 0, fresh ? dy : 0, press.hit && root.contains(document.activeElement)) && active() && !resignAt && !talking) leave();
       return;
     }
     if (fresh) step(dx, dy);
-    if (p.hit('A')) act();
-    if (p.hit('B')) { cancel(); refresh(); }
-    const by = +p.hit('RB') - +p.hit('LB');
+    if (press.hit) act();
+    if (back.hit) { cancel(); refresh(); }
+    const by = +next.hit - +last.hit;
     if (by && duo) {
       const any = waiting(), held = pocketOf(seat()).flatMap((n, i) => (n > 0 || any ? [G.POCKET[i] as G.PieceKind] : [])), i = sel && 'drop' in sel ? held.indexOf(sel.drop) : by > 0 ? -1 : 0;
-      if (held.length) { const k = held[(i + by + held.length) % held.length]; if (!(sel && 'drop' in sel && sel.drop === k)) pick(k); if (cursor < 0) step(0, 0); }
+      if (held.length) { const k = held[mod(i + by, held.length)]; if (!(sel && 'drop' in sel && sel.drop === k)) pick(k); if (cursor < 0) step(0, 0); }
     }
   }
   /** Moves around the buttons, the way the lobby does. Says whether it pressed one. */
   function focus(dx: number, dy: number, press: boolean): boolean {
-    const spots = [...(talking ? sheet : root).querySelectorAll<HTMLButtonElement>('button')].filter(b => !b.disabled && b.getClientRects().length && !b.classList.contains('cc-slot'));
+    if (!dx && !dy && !press) return false;
+    const spots = [...(talking ? sheet.root : root).querySelectorAll<HTMLButtonElement>('button')].filter(b => !b.disabled && b.getClientRects().length && !b.classList.contains('cc-slot'));
     const at = spots.find(b => b === document.activeElement);
-    if (!at) { if (dx || dy || press) (spots.find(b => b.classList.contains('go')) ?? spots[0])?.focus(); return false; }
+    if (!at) { (spots.find(b => b.classList.contains('go')) ?? spots[0])?.focus(); return false; }
     if (press) { at.click(); return true; }
-    if (!dx && !dy) return false;
     const mid = (e: Element) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, from = mid(at);
     let best: HTMLElement | null = null, far = Infinity;
     for (const e of spots) {
@@ -360,14 +379,14 @@ function open(ctx: GameContext): GameScreen {
 
   // ---- boards ----
   function unit(b: number): Unit {
-    const cv = document.createElement('canvas');
-    cv.className = 'cc-board'; cv.setAttribute('role', 'img');
-    const u: Unit = { board: b, cv, g: cv.getContext('2d')!, top: strip((k, e) => pocketDown(u.top, k, e)), bot: strip((k, e) => pocketDown(u.bot, k, e)), result: el('div', 'cc-result'), ended: -9, place: null, flip: false, shown: '', slides: [], ghosts: [], dirty: true, size: 0, hist: new Map() };
+    const cv = el('canvas', 'cc-board');
+    cv.setAttribute('role', 'img');
+    const side = () => { const st: Strip = strip(play, signal, (k, e) => pocketDown(st, k, e), () => { send({ a: 'sit', seat: st.seat }); look = 'mine'; }); return st; };
+    const u: Unit = { board: b, cv, g: cv.getContext('2d')!, top: side(), bot: side(), result: mount<string[]>(play, signal, ([a, b]) => h('span', null, h('b', null, a), h('small', null, b)), { cls: 'cc-result' }), ended: -9, place: null, flip: false, shown: '', slides: [], ghosts: [], dirty: true, size: 0, hist: new Map() };
     cv.addEventListener('pointerdown', e => boardDown(u, e));
     cv.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
     cv.addEventListener('contextmenu', e => e.preventDefault());
-    for (const st of [u.top, u.bot]) st.take.onclick = () => { st.take.blur(); send({ a: 'sit', seat: st.seat }); look = 'mine'; };
-    play.prepend(cv, u.top.root, u.bot.root, u.result);
+    play.prepend(cv, u.top.root, u.bot.root, u.result.root);
     return u;
   }
   /** Changes what a board shows, sliding whatever moved. `put` is where a dragged piece was just let go. */
@@ -399,7 +418,7 @@ function open(ctx: GameContext): GameScreen {
     const r = u.place?.cv;
     if (!r || !m) return;
     const px = Math.round(r.w * (devicePixelRatio || 1)), { g } = u, b = m.boards[u.board];
-    u.slides = u.slides.filter(s => t - s.at < SLIDE * 1.4); u.ghosts = u.ghosts.filter(s => t - s.at < 0.18);
+    u.slides = u.slides.filter(s => t - s.at < slide() * 1.4); u.ghosts = u.ghosts.filter(s => t - s.at < 0.18);
     const moving = u.slides.length + u.ghosts.length > 0;
     if (!u.dirty && !moving && u.size === px) return;
     u.dirty = moving;
@@ -432,7 +451,7 @@ function open(ctx: GameContext): GameScreen {
     // A drop that is only lined up shows faintly where it will land.
     if (mine && pre && 'drop' in pre.sel) { const [x, y] = center(pre.to); g.globalAlpha = 0.6; paintPiece(g, charOf(pre.sel.drop, mySide()), x, y, s); g.globalAlpha = 1; }
     for (const q of u.slides) {
-      const v = Math.min(1, (t - q.at) / (SLIDE || 0.001)), e = 1 - (1 - v) ** 3, [x, y] = center(q.sq);
+      const v = Math.min(1, (t - q.at) / (slide() || 0.001)), e = 1 - (1 - v) ** 3, [x, y] = center(q.sq);
       if (q.pop) { g.globalAlpha = 0.4 + 0.6 * e; paintPiece(g, q.ch, x, y - (1 - e) * s * 0.25, s * (1.35 - 0.35 * e)); g.globalAlpha = 1; continue; }
       const [ax, ay] = center(q.y * 8 + q.x);
       paintPiece(g, q.ch, ax + (x - ax) * e, ay + (y - ay) * e, s);
@@ -447,7 +466,7 @@ function open(ctx: GameContext): GameScreen {
   /** Whatever is between boards: the piece in hand, and pieces on their way to a partner. */
   let airborne = false;
   function paintAir(t: number) {
-    flies = flies.filter(f => t - f.at < FLY);
+    flies = flies.filter(f => t - f.at < fly());
     const lifted = drag?.moved;
     if (!lifted && !flies.length && !airborne) return;
     airborne = !!lifted || flies.length > 0;
@@ -456,9 +475,9 @@ function open(ctx: GameContext): GameScreen {
     ag.setTransform(d, 0, 0, d, 0, 0); ag.clearRect(0, 0, w, h);
     const u = main();
     for (const f of flies) {
-      const st = units.flatMap(x => [x.top, x.bot]).find(x => x.seat === f.seat), r = st?.slots[f.kind].getBoundingClientRect();
+      const st = units.flatMap(x => [x.top, x.bot]).find(x => x.seat === f.seat), r = st?.root.querySelectorAll('.cc-slot')[f.kind]?.getBoundingClientRect();
       if (!r?.width) continue;
-      const v = (t - f.at) / FLY, e = v < 0.5 ? 2 * v * v : 1 - (2 - 2 * v) ** 2 / 2, x = r.left - rect.left + r.width / 2, y = r.top - rect.top + r.height / 2;
+      const v = (t - f.at) / fly(), e = v < 0.5 ? 2 * v * v : 1 - (2 - 2 * v) ** 2 / 2, x = r.left - rect.left + r.width / 2, y = r.top - rect.top + r.height / 2;
       paintPiece(ag, f.ch, f.from.x + (x - f.from.x) * e, f.from.y + (y - f.from.y) * e - Math.sin(v * Math.PI) * 40, f.size * (1 + Math.sin(v * Math.PI) * 0.35) + (r.height - f.size) * e);
     }
     if (lifted && u?.place) {
@@ -472,9 +491,10 @@ function open(ctx: GameContext): GameScreen {
   /** The other player's pocket and name, which can wait while you do. Never the board, nor a clock. */
   function cover({ top: r, strip: kind }: Place): Rect {
     if (kind === 'col') return { x: r.x, y: r.y + 36, w: r.w, h: r.h - 36 };
-    const left = main()!.top.clock.offsetLeft;
+    const left = main()!.top.root.querySelector<HTMLElement>('.cc-clock')!.offsetLeft;
     return { x: r.x, y: r.y, w: Math.max(120, left - 6), h: r.h };
   }
+  let moved = false;
   function arrange() {
     if (!m || m.phase === 'seat') return;
     rect = root.getBoundingClientRect();
@@ -487,20 +507,22 @@ function open(ctx: GameContext): GameScreen {
     play.dataset.kind = layout.kind; play.classList.toggle('duo', duo);
     for (const u of units) {
       u.place = layout.places.find(p => p.board === u.board) ?? null;
-      for (const e of [u.cv, u.top.root, u.bot.root, u.result]) e.hidden = !u.place;
+      for (const e of [u.cv, u.top.root, u.bot.root]) e.hidden = !u.place;
+      if (!u.place) u.result.show(null);
       if (!u.place) continue;
       const p = u.place, bottom: G.Side = mine && u.board === myBoard() ? mySide() : mine ? ((G.partnerOf(seat()) & 1) as G.Side) : duo ? ((u.board & 1) as G.Side) : 0;
       u.flip = bottom === 1; u.dirty = true;
       u.top.seat = u.board * 2 + (bottom ^ 1); u.bot.seat = u.board * 2 + bottom;
-      box(u.cv, p.cv); box(u.top.root, p.top); box(u.bot.root, p.bot); box(u.result, p.cv);
+      box(u.cv, p.cv); box(u.top.root, p.top); box(u.bot.root, p.bot); box(u.result.root, p.cv);
       for (const [st, at] of [[u.top, 'top'], [u.bot, 'bot']] as const) st.root.className = `cc-strip ${p.strip} ${at}${p.main ? ' main' : ''}${p[at].w < 250 ? ' thin' : ''}${p[at].w < 200 ? ' tight' : ''}${p.strip === 'side' ? '' : layout!.kind === 'grid' && p[at].h > 66 ? ' huge' : p[at].h > 46 ? ' deep' : ''}`;
-      u.cv.classList.toggle('main', p.main); u.result.classList.toggle('lo', p.cv.y + p.cv.h / 2 > rect.height / 2 + 8);
+      u.cv.classList.toggle('main', p.main); u.result.root.classList.toggle('lo', p.cv.y + p.cv.h / 2 > rect.height / 2 + 8);
     }
     box(panel, layout.panel);
-    panel.dataset.calls = layout.calls; box(sheet, layout.sheet); sheet.classList.toggle('deep', layout.sheet.h > layout.sheet.w); panel.classList.toggle('low', layout.panel.h < 190); panel.classList.toggle('thin', layout.panel.w < 300);
+    panel.dataset.calls = layout.calls; box(sheet.root, layout.sheet); sheet.root.classList.toggle('deep', layout.sheet.h > layout.sheet.w); panel.classList.toggle('low', layout.panel.h < 190); panel.classList.toggle('thin', layout.panel.w < 300);
     talking &&= mine;
     const r = main()?.place?.cv;
-    if (r) { box(over, r); box(notice, cover(main()!.place!)); }
+    if (r) box(over.root, r);
+    moved = true;
     if (promo) drawPromo();
   }
 
@@ -509,144 +531,123 @@ function open(ctx: GameContext): GameScreen {
     const running = m!.phase === 'play' && !end && (pending?.board === u.board ? b.turn ^ 1 : b.turn) === side, low = timed && s.left < 20 && m!.phase === 'play' && !end;
     const c = st.root.classList;
     c.toggle('on', running); c.toggle('low', low && running); c.toggle('white', !side); c.toggle('you', n === seat()); c.toggle('pal', seat() >= 0 && duo && n === G.partnerOf(seat()));
-    const stuck = running && n !== seat() && duo && b.check;
-    st.when('who', [s.id, p?.name, p?.connected, side, s.draw, stuck, n === seat()], () => {
-      st.badge.innerHTML = duo ? badgeSvg(G.teamOf(u.board, side)) : pieceSvg(side ? 'k' : 'K'); // our own art
-      st.who.replaceChildren(...(p ? [dot(p.color)] : []), el('b', '', p ? (p.id === myId ? 'You' : p.name) : 'Robot'), el('small', s.draw || (p && !p.connected) || stuck ? '' : 'plain', s.draw ? 'Offers a draw' : p && !p.connected ? 'Away' : stuck ? 'In check' : side ? 'Black' : 'White'));
+    const stuck = running && n !== seat() && duo && b.check, team = G.teamOf(u.board, side), pocket = pocketOf(n), hope = mineToDrop && waiting(), dropping = mineToDrop && sel && 'drop' in sel ? sel.drop : '';
+    c.toggle('many', duo && pocket.filter(x => x > 0).length > 3);
+    st.show({
+      badge: duo ? team : -1, side, dot: p?.color ?? -1, who: !p ? 'Robot' : p.id === myId ? 'You' : p.name, plain: !(s.draw || (p && !p.connected) || stuck), note: s.draw ? 'Offers a draw' : p && !p.connected ? 'Away' : stuck ? 'In check' : side ? 'Black' : 'White',
+      take: ctx.spectating || s.id || seat() >= 0 || end || !['play', 'count'].includes(m!.phase) ? '' : `Take the robot’s seat: ${duo ? `${TEAMS[team].name} team, ` : ''}${side ? 'Black' : 'White'}, ${boardName(u.board)}`,
+      clock: timed || running, timed, mine: mineToDrop, taken: duo ? [] : b.taken[side], ahead: duo ? 0 : [...u.shown].reduce((a, ch) => (ch === '.' ? a : a + WORTH[kindOf(ch)] * (sideOf(ch) === side ? 1 : -1)), 0),
+      pocket: !duo ? null : G.POCKET.map((k, i) => { const n = pocket[i], any = n > 0 || hope; return { n, has: n > 0, hope, live: mineToDrop && any, on: dropping === k, off: !any || !mineToDrop || !inPlay() }; }),
     });
-    st.take.hidden = ctx.spectating || !!s.id || seat() >= 0 || !!end || !['play', 'count'].includes(m!.phase);
-    st.take.ariaLabel = `Take the robot’s seat: ${duo ? `${TEAMS[G.teamOf(u.board, side)].name} team, ` : ''}${side ? 'Black' : 'White'}, ${boardName(u.board)}`;
-    st.clock.hidden = !timed && !running;
-    text(st.clock, timed ? clockText(s.left) : 'To move');
-    st.clock.classList.toggle('text', !timed);
-    st.pocket.hidden = !duo;
-    const pocket = pocketOf(n);
-    const hope = mineToDrop && waiting();
-    if (duo) st.when('pocket', [pocket, side, mineToDrop && inPlay(), hope, mineToDrop && sel && 'drop' in sel && sel.drop], () => {
-      c.toggle('many', pocket.filter(x => x > 0).length > 3);
-      G.POCKET.forEach((k, i) => {
-        const e = st.slots[i], has = pocket[i] > 0;
-        if (e.dataset.side !== String(side)) { e.dataset.side = String(side); e.replaceChildren(drawn('', pieceSvg(charOf(k, side))), el('span', '')); }
-        text(e.lastChild as HTMLElement, pocket[i] > 1 ? String(pocket[i]) : '');
-        e.classList.toggle('has', has || hope); e.classList.toggle('live', mineToDrop && (has || hope)); e.classList.toggle('hope', hope && !has); e.classList.toggle('on', mineToDrop && !!sel && 'drop' in sel && sel.drop === k);
-        e.disabled = !(has || hope) || !mineToDrop || !inPlay();
-        e.tabIndex = mineToDrop ? 0 : -1;
-        e.ariaLabel = `${pocket[i]} ${NAMES[k]}${pocket[i] === 1 ? '' : 's'} to drop`;
-      });
-    });
-    st.taken.hidden = duo;
-    if (!duo) {
-      const sum = [...u.shown].reduce((a, ch) => (ch === '.' ? a : a + WORTH[kindOf(ch)] * (sideOf(ch) === side ? 1 : -1)), 0);
-      st.when('taken', [b.taken[side], sum, side], () => {
-        const pieces = G.POCKET.flatMap((k, i) => {
-          if (!b.taken[side][i]) return [];
-          const set = el('span', 'cc-set', ...Array.from({ length: b.taken[side][i] }, () => drawn('', pieceSvg(charOf(k, (side ^ 1) as G.Side)))));
-          set.style.setProperty('--n', String(b.taken[side][i]));
-          return [set];
-        });
-        st.taken.replaceChildren(...pieces, ...(sum > 0 ? [el('b', '', `+${sum}`)] : []));
-        st.taken.ariaLabel = sum > 0 ? `Ahead by ${sum}` : ''; st.taken.setAttribute('role', 'img');
-      });
-    }
+    text(st.root.querySelector('.cc-clock')!, timed ? clockText(s.left) : 'To move');
   }
   const ending = (t: number, short = false) => endText(m!.ends[t]!, t, duo, seat(), name, short);
+  type Tab = { to: Look; label: string; aria: string; on: boolean; hot: boolean };
+  function drawTabs(list: Tab[]): ComponentChild {
+    return list.map(t => Btn({ key: String(t.to), class: (t.on ? 'on' : '') + (t.hot ? ' hot' : ''), 'aria-label': t.aria, 'aria-pressed': String(t.on), act: () => { look = t.to; cancel(); refresh(); }, children: t.label }));
+  }
+  const callButtons = (side: G.Side) => G.CALLS.map((label, i) => h(Button, { key: i, cls: i < 5 ? 'cc-ask' : 'cc-phrase', title: `${label} (${CALL_KEYS[i]})`, label: `Tell your partner: ${label}`, act: () => call(i) }, i < 5 ? Pic({ svg: pieceSvg(charOf(G.POCKET[i], side)) }) : SHORT[i]));
+  function drawCallButtons({ side, talking }: { side: G.Side; talking: boolean }): ComponentChild {
+    return [...callButtons(side), Btn({ key: 'more', class: 'cc-more', 'aria-label': 'Talk to your partner', 'aria-haspopup': 'true', 'aria-expanded': String(talking), act: () => talk(!talking), children: 'Say…' })];
+  }
+  function drawSheet(side: G.Side): ComponentChild { return [h('b', null, 'Ask your partner for a'), ...callButtons(side), Btn({ key: 'shut', class: 'cc-shut', act: () => talk(false), children: 'Close' })]; }
+  type Acts = { draw: string; drawHot: boolean; offering: boolean; quit: string; armed: boolean; others: string };
+  function drawActs(a: Acts): ComponentChild {
+    return [
+      Btn({ class: a.drawHot ? 'hot' : '', hidden: !a.draw, 'aria-disabled': String(a.offering), act: () => { if (!a.offering) send({ a: 'draw' }); }, children: a.draw }),
+      Btn({ class: a.armed ? 'hot' : '', hidden: !a.quit, act: resign, children: a.quit }),
+      Btn({ hidden: !a.others, act: () => { look = tables() === 2 ? 1 - table(myBoard()) : -1; cancel(); refresh(); }, children: a.others }),
+    ];
+  }
+  /** The moves themselves are kept with the board. */
+  function drawScore({ board, ply: last }: { board: number; ply: number; known: number }): ComponentChild {
+    const { hist } = units[board], rows: ComponentChild[] = [];
+    for (let p = Math.max(1, last - 79 - ((last - 79) & 1 ? 0 : 1)); p <= last; p += 2) {
+      if (!hist.has(p) && !hist.has(p + 1)) continue;
+      rows.push(h('li', { key: p }, h('span', null, `${(p + 1) / 2}.`), [p, p + 1].map(q => h('b', { class: q === last ? 'last' : '' }, hist.get(q) ?? (q <= last ? '…' : '')))));
+    }
+    return h('div', { class: 'cc-sheet' }, h('header', null, h('span', null), h('span', null, 'White'), h('span', null, 'Black')), h('ol', null, rows));
+  }
   function drawPanel() {
-    const v = m!, mine = look === 'mine' && seat() >= 0, live = inPlay();
-    const turn = live && v.boards[myBoard()].turn === mySide();
-    when('tabs', [tables(), look, seat(), v.ends.map(e => !!e), turn && !mine, rect.width < 560], () => {
-      const tab = (label: string, to: typeof look, on: boolean, hot = false, aria = label) => {
-        const key = String(to);
-        let b = tabOf.get(key);
-        if (!b) tabOf.set(key, b = button('', () => { look = to; cancel(); refresh(); }));
-        text(b, label); b.className = (on ? 'on' : '') + (hot ? ' hot' : ''); b.ariaLabel = aria; b.setAttribute('aria-pressed', String(on));
-        return b;
-      };
-      const list: HTMLElement[] = [], narrow = rect.width < 560;
-      if (seat() >= 0) list.push(tab(turn && !mine ? 'Your move!' : 'Your game', 'mine', mine, turn && !mine));
-      if (tables() > 1 && !mine) {
-        list.push(tab('All', -1, look === -1 || look === 'mine'));
-        for (let t = 0; t < tables(); t++) list.push(tab(`${narrow ? '' : 'Table '}${t + 1}${v.ends[t] ? ' ✓' : ''}`, t, look === t, false, `Table ${t + 1}${v.ends[t] ? ', finished' : ''}`));
-      }
-      const at = document.activeElement;
-      if (list.length !== tabs.children.length || list.some((b, i) => tabs.children[i] !== b)) { tabs.replaceChildren(...list); if (at instanceof HTMLElement && list.includes(at)) at.focus(); }
-      tabs.hidden = mine || !list.length;
-    });
-    calls.hidden = !duo || !mine || !live; sheet.hidden = calls.hidden || !talking;
-    when('calls', [seat() & 1], () => {
-      const list = () => G.CALLS.map((label, i) => {
-        const b = button(i < 5 ? 'cc-ask' : 'cc-phrase', () => call(i), ...(i < 5 ? [drawn('', pieceSvg(charOf(G.POCKET[i], mySide())))] : [SHORT[i]]));
-        b.title = `${label} (${CALL_KEYS[i]})`; b.ariaLabel = `Tell your partner: ${label}`;
-        return b;
-      });
-      calls.replaceChildren(...list(), more);
-      sheet.replaceChildren(el('b', '', 'Ask your partner for a'), ...list(), button('cc-shut', () => talk(false), 'Close'));
-    });
-    more.setAttribute('aria-expanded', String(talking));
+    const v = m!, mine = look === 'mine' && seat() >= 0, live = inPlay(), side = mySide();
+    const turn = live && v.boards[myBoard()].turn === side;
+    const tab = (label: string, to: Look, on: boolean, hot = false, aria = label): Tab => ({ to, label, aria, on, hot }), list: Tab[] = [];
+    if (seat() >= 0) list.push(tab(turn && !mine ? 'Your move!' : 'Your game', 'mine', mine, turn && !mine));
+    if (tables() > 1 && !mine) {
+      list.push(tab('All', -1, look === -1 || look === 'mine'));
+      for (let t = 0; t < tables(); t++) list.push(tab(`${rect.width < 560 ? '' : 'Table '}${t + 1}${v.ends[t] ? ' ✓' : ''}`, t, look === t, false, `Table ${t + 1}${v.ends[t] ? ', finished' : ''}`));
+    }
+    tabs.show(mine || !list.length ? null : list);
+    const talks = duo && mine && live;
+    calls.show(talks ? { side, talking } : null); sheet.show(talks && talking ? side : null);
     const armed = resignAt > 0 && now() - resignAt < 4, offered = live && !duo && v.seats[seat() ^ 1].draw, offering = live && !duo && v.seats[seat()].draw, declined = now() - declinedAt < 4;
-    acts.hidden = !mine || (!live && tables() < 2);
-    text(quit, armed ? 'Really resign?' : 'Resign'); quit.classList.toggle('hot', armed); quit.hidden = !live;
-    text(draw, offered ? 'Accept draw' : offering ? 'Draw offered' : declined ? 'Draw declined' : 'Offer draw'); draw.classList.toggle('hot', offered); draw.hidden = duo || !live; draw.ariaDisabled = String(offering);
-    text(others, tables() === 2 ? 'Other table' : 'Other tables'); others.hidden = tables() < 2;
-    const u = mine ? main() : undefined;
-    score.hidden = !u;
-    if (u) when('score', [u.board, u.hist.size, v.boards[u.board].ply], () => {
-      const last = v.boards[u.board].ply, rows: HTMLElement[] = [];
-      for (let p = Math.max(1, last - 79 - ((last - 79) & 1 ? 0 : 1)); p <= last; p += 2) {
-        if (!u.hist.has(p) && !u.hist.has(p + 1)) continue;
-        rows.push(el('li', '', el('span', '', `${(p + 1) / 2}.`), ...[p, p + 1].map(q => el('b', q === last ? 'last' : '', u.hist.get(q) ?? (q <= last ? '…' : '')))));
-      }
-      score.replaceChildren(el('div', 'cc-sheet', el('header', '', el('span', ''), el('span', '', 'White'), el('span', '', 'Black')), el('ol', '', ...rows)));
-      score.scrollTop = score.scrollHeight;
+    acts.show(!mine || (!live && tables() < 2) ? null : {
+      draw: duo || !live ? '' : offered ? 'Accept draw' : offering ? 'Draw offered' : declined ? 'Draw declined' : 'Offer draw', drawHot: offered, offering,
+      quit: !live ? '' : armed ? 'Really resign?' : 'Resign', armed, others: tables() < 2 ? '' : tables() === 2 ? 'Other table' : 'Other tables',
     });
+    const u = mine ? main() : undefined;
+    if (score.show(u ? { board: u.board, ply: v.boards[u.board].ply, known: u.hist.size } : null)) score.root.scrollTop = score.root.scrollHeight;
+  }
+  type Ending = { head: string; why: string; won: boolean; badge: number; others: boolean };
+  function drawEnd({ head, why, badge, others }: Ending): ComponentChild {
+    return h('div', { key: `${head}${why}${others}` }, badge < 0 ? null : Pic({ svg: badgeSvg(badge) }), h('h2', null, head), h('p', null, why), h('div', null,
+      others ? Btn({ class: 'go', act: () => { const { ends } = m!; look = ends.length === 2 ? ends.findIndex(x => !x) : -1; refresh(); }, children: 'Watch the others' }) : null,
+      Btn({ act: () => { hidOver = true; refresh(); }, children: 'See the board' })));
   }
   function drawOver() {
     const v = m!, mine = seat() >= 0 ? table(myBoard()) : -1, e = mine >= 0 ? v.ends[mine] : null;
-    over.hidden = !e || look !== 'mine' || hidOver || now() - main()!.ended < REVEAL || v.phase === 'seat' || document.body.dataset.phase === 'ended';
-    if (!over.hidden) when('over', [ending(mine), v.ends.map(x => !!x)], () => {
-      const [head, why] = ending(mine), won = fate(e!, seat(), duo) === 'won', others = v.ends.some(x => !x);
-      over.className = 'cc-over' + (won ? ' won' : '');
-      over.replaceChildren(el('div', '', ...(duo && e!.winner >= 0 ? [drawn('', badgeSvg(e!.winner))] : []), el('h2', '', head), el('p', '', why), el('div', '',
-        ...(others ? [button('go', () => { look = v.ends.length === 2 ? v.ends.findIndex(x => !x) : -1; refresh(); }, 'Watch the others')] : []), button('', () => { hidOver = true; refresh(); }, 'See the board'))));
-    });
-    for (const u of units) {
-      const end = v.phase === 'seat' ? null : ended(u.board), hide = !end || !u.place || now() - u.ended < REVEAL || (u.place.main && !hidOver && look === 'mine') || (duo && end.board !== u.board && (seat() < 0 ? false : !u.place.main && !hidOver));
-      u.result.hidden = hide;
-      if (!hide) { const [a, b] = ending(table(u.board), true), k = a + b; if (u.result.dataset.k !== k) { u.result.dataset.k = k; u.result.replaceChildren(el('span', '', el('b', '', a), el('small', '', duo && end!.board !== u.board && end!.winner >= 0 ? `${b} next door` : b))); } }
+    if (!e || look !== 'mine' || hidOver || now() - main()!.ended < reveal() || v.phase === 'seat' || document.body.dataset.phase === 'ended') over.show(null);
+    else {
+      const [head, why] = ending(mine), won = fate(e, seat(), duo) === 'won';
+      over.root.classList.toggle('won', won);
+      over.show({ head, why, won, badge: duo ? e.winner : -1, others: v.ends.some(x => !x) });
     }
+    for (const u of units) {
+      const end = v.phase === 'seat' ? null : ended(u.board), hide = !end || !u.place || now() - u.ended < reveal() || (u.place.main && !hidOver && look === 'mine') || (duo && end.board !== u.board && (seat() < 0 ? false : !u.place.main && !hidOver));
+      const [a, b] = hide ? ['', ''] : ending(table(u.board), true);
+      u.result.show(hide ? null : [a, duo && end!.board !== u.board && end!.winner >= 0 ? `${b} next door` : b]);
+    }
+  }
+  type Bubble = { n: number; seat: number; call: number; mine: boolean; small: boolean; at: Record<string, string> };
+  let said: (Bubble & { until: number })[] = [];
+  function drawBubbles(list: Bubble[]): ComponentChild {
+    return list.map(({ n, seat, call, mine, small, at }) => {
+      const ask = call < 5 ? Pic({ svg: pieceSvg(charOf(G.POCKET[call], (seat & 1) as G.Side)) }) : null;
+      return h('div', { key: n, class: 'cc-bubble' + (mine ? ' mine' : small ? ' small' : ''), style: at }, mine ? SHORT[call] || 'Need' : ask, mine ? ask : G.CALLS[call]);
+    });
   }
   function drawCalls() {
     const t = now();
-    for (const b of [...bubbles.children] as HTMLElement[]) if (t > Number(b.dataset.until)) b.remove();
-    if (!own) return;
-    const top = own.calls.reduce((a, c) => Math.max(a, c.n), -1);
-    if (callSeen < 0) { callSeen = Math.max(0, top); return; }
-    for (const c of own.calls) {
-      if (c.n <= callSeen) continue;
-      const mine = c.seat === seat(), label = G.CALLS[c.call];
-      if (!mine) { sound(S.call); text(live, `${name(c.seat)}: ${label}`); }
-      ctx.feed(`${name(c.seat)}: ${label}`);
-      const st = units.flatMap(u => (u.place ? [u.top, u.bot] : [])).find(s => s.seat === c.seat);
-      if (!st) continue;
-      bubbles.querySelector(`[data-seat="${c.seat}"]`)?.remove();
-      const r = { x: parseFloat(st.root.style.left), y: parseFloat(st.root.style.top), w: parseFloat(st.root.style.width), h: parseFloat(st.root.style.height) }, cv = units.find(u => u.top === st || u.bot === st)!.place!.cv;
-      const b = el('div', 'cc-bubble' + (mine ? ' mine' : cv.w < 220 ? ' small' : ''), ...(c.call < 5 ? [drawn('', pieceSvg(charOf(G.POCKET[c.call], (c.seat & 1) as G.Side)))] : []), mine ? SHORT[c.call] || 'Need' : label);
-      if (mine && c.call < 5) b.prepend(b.lastChild!);
-      b.dataset.seat = String(c.seat); b.dataset.until = String(t + G.CALL);
-      // Yours goes over your own name, your partner's over the edge of their board.
-      if (mine) { b.style.left = `${r.x + 3}px`; b.style.top = `${r.y + 2}px`; b.style.height = `${Math.min(r.h - 4, 40)}px`; } else { b.style.left = `${cv.x + cv.w / 2}px`; b.style.maxWidth = `${cv.w}px`; if (layout!.kind === 'squat' && rect.height - r.y - r.h > 36) b.style.top = `${r.y + r.h + 4}px`; else if (r.y < cv.y) b.style.top = `${cv.y + 4}px`; else b.style.bottom = `${rect.height - cv.y - cv.h + 4}px`; }
-      bubbles.append(b);
+    said = said.filter(b => t <= b.until);
+    const top = own?.calls.reduce((a, c) => Math.max(a, c.n), -1) ?? -1;
+    if (own && callSeen < 0) callSeen = Math.max(0, top);
+    else if (own) {
+      for (const c of own.calls) if (c.n > callSeen) heardCall(c, t);
+      callSeen = Math.max(callSeen, top);
     }
-    callSeen = Math.max(callSeen, top);
+    bubbles.show(said.map(({ until: _, ...b }) => b));
+  }
+  function heardCall(c: { n: number; seat: number; call: number }, t: number) {
+    const mine = c.seat === seat(), label = G.CALLS[c.call];
+    if (!mine) { sound(S.call); text(live, `${name(c.seat)}: ${label}`); }
+    ctx.feed(`${name(c.seat)}: ${label}`);
+    const st = units.flatMap(u => (u.place ? [u.top, u.bot] : [])).find(s => s.seat === c.seat);
+    if (!st) return;
+    const { style } = st.root, r = { x: parseFloat(style.left), y: parseFloat(style.top), w: parseFloat(style.width), h: parseFloat(style.height) }, cv = units.find(u => u.top === st || u.bot === st)!.place!.cv;
+    // Yours goes over your own name, your partner's over the edge of their board.
+    const at: Record<string, string> = mine ? { left: `${r.x + 3}px`, top: `${r.y + 2}px`, height: `${Math.min(r.h - 4, 40)}px` }
+      : { left: `${cv.x + cv.w / 2}px`, maxWidth: `${cv.w}px`, ...(layout!.kind === 'squat' && rect.height - r.y - r.h > 36 ? { top: `${r.y + r.h + 4}px` } : r.y < cv.y ? { top: `${cv.y + 4}px` } : { bottom: `${rect.height - cv.y - cv.h + 4}px` }) };
+    said = [...said.filter(b => b.seat !== c.seat), { n: c.n, seat: c.seat, call: c.call, mine, small: cv.w < 220, at, until: t + G.CALL }];
   }
   function hint() {
     if (ctx.spectating || !m) return '';
-    if (m.phase === 'seat') return usingPad() ? 'Stick to move, A to sit or get ready' : '';
+    if (m.phase === 'seat') return forDevice({ keys: '', pad: 'Stick to move, A to sit or get ready' });
     if (m.phase === 'count') return duo ? 'Whichever board finishes first decides it for both partners.' : 'Good luck!';
     if (m.phase !== 'play') return '';
     if (seat() < 0) return m.seats.some((s, n) => !s.id && !ended(n >> 1)) ? 'You’re watching. Take a robot’s seat to join in.' : 'You’re watching.';
     const e = ended(myBoard());
     if (e) return '';
-    const touch = usingTouch(), pad = usingPad();
+    const touch = device() === 'touch', pad = device() === 'pad';
     if (look !== 'mine') return touch ? 'Your game goes on while you look.' : `Your game goes on. ${pad ? 'B' : 'Esc'} brings you back to it.`;
     if (now() - lost.at < 3) return lost.text;
     if (waiting()) return pre ? 'It’s played if that piece arrives.' : sel ? 'Choose where it would block.' : duo && pad ? 'LB or RB lines up a block for when it arrives.' : 'Line up a block for when it arrives.';
@@ -668,7 +669,7 @@ function open(ctx: GameContext): GameScreen {
     root.dataset.phase = v.phase;
     if (seats) { chairs.draw(v, own); ctx.hint(hint()); ctx.banner(''); return; }
     while (units.length < v.boards.length) units.push(unit(units.length));
-    units.forEach((u, i) => { if (i >= v.boards.length) for (const e of [u.cv, u.top.root, u.bot.root, u.result]) e.hidden = true; });
+    units.forEach((u, i) => { if (i >= v.boards.length) { for (const e of [u.cv, u.top.root, u.bot.root]) e.hidden = true; u.result.show(null); } });
     if (typeof look === 'number' && look >= tables()) look = 'mine';
     arrange();
     for (const u of units) if (u.place && v.boards[u.board]) {
@@ -678,6 +679,9 @@ function open(ctx: GameContext): GameScreen {
       const label = `${boardName(u.board)}, ${b.turn ? 'Black' : 'White'} to move${b.check ? ', in check' : ''}${b.last.san ? `, last move ${b.last.san}` : ''}`;
       if (u.cv.ariaLabel !== label) u.cv.ariaLabel = label;
     }
+    // Last, as it goes round the clock, which has to have been drawn.
+    if (moved && main()?.place) box(notice, cover(main()!.place!));
+    moved = false;
     drawPanel(); drawOver();
     const t = inPlay(), b = t ? v.boards[myBoard()] : null, turn = !!b && !pending && b.turn === mySide(), wait = waiting();
     notice.hidden = !wait || !!sel; if (wait) text(notice, 'Waiting for a piece to block');
@@ -773,11 +777,11 @@ function open(ctx: GameContext): GameScreen {
 
   function frame(t: number) {
     if (!m) return;
-    if (document.body.dataset.phase === 'match') pad(t);
+    if (document.body.dataset.phase === 'match') controller(t);
     if (m.phase === 'seat') return;
     if (resignAt && t - resignAt > 4) { resignAt = 0; refresh(); }
     // Time to say how a table ended.
-    const due = units.filter(u => u.ended > 0 && t - u.ended > REVEAL);
+    const due = units.filter(u => u.ended > 0 && t - u.ended > reveal());
     if (due.length) { for (const u of due) u.ended = -9; refresh(); }
     for (const u of units) if (u.place && m.boards[u.board]) paint(u, t);
     paintAir(t);
@@ -785,4 +789,4 @@ function open(ctx: GameContext): GameScreen {
   return { view, frame };
 }
 
-export const chessClub: ClientGame = { info: G.INFO, art, tutorial, open };
+export const chessClub = G.GAME.client({ art, tutorial, open });

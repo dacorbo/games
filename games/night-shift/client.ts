@@ -7,55 +7,68 @@ import { paintBadger, paintBars, paintLoot, paintMuseum, paintRaccoon } from './
 import { tutorial } from './tutorial.ts';
 import art from './art.svg';
 import icon from './icon.svg';
-import { COLORS, TICK } from '../../shared/protocol.ts';
+import { TICK } from '../../shared/protocol.ts';
 import * as A from '../../shared/client/audio.ts';
-import { controls } from '../../shared/client/controls.ts';
-import { fit, pen } from '../../shared/client/draw.ts';
-import type { ClientGame, GameContext, GameScreen } from '../../shared/client/game.ts';
+import { pen } from '../../shared/client/draw.ts';
 import { Timeline } from '../../shared/client/timeline.ts';
+import { Floats } from '../../kit/canvas/fx.ts';
+import { still } from '../../kit/canvas/motion.ts';
+import { mixPoint } from '../../kit/canvas/smooth.ts';
+import { Stage } from '../../kit/canvas/stage.ts';
+import { BODY, labelAt, widthOf, type Ink } from '../../kit/canvas/text.ts';
+import { View, fitWorld } from '../../kit/canvas/view.ts';
+import { mmss } from '../../kit/format.ts';
+import type { Context, Screen } from '../../kit/game.ts';
+import { actions, aim, aimAngle, button, stick } from '../../kit/input/actions.ts';
+import { device, forDevice } from '../../kit/input/device.ts';
+import { pointIn } from '../../kit/input/pointer.ts';
+import { clamp } from '../../kit/math.ts';
+import { ranked } from '../../kit/match/standings.ts';
+import { Predictor } from '../../kit/net/predictor.ts';
+import { Smooth } from '../../kit/net/smooth.ts';
+import { el, show, text } from '../../kit/ui/dom.ts';
+import { mount } from '../../kit/ui/mount.ts';
+import { Icon, Scores, h } from '../../kit/ui/parts.ts';
 
-const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const el = (tag: string, cls: string, ...kids: (Node | string)[]) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; };
-const list = (...items: string[]) => el('ul', '', ...items.map(t => el('li', '', t)));
 type Snap = { time: number; v: G.View; own: G.Own };
+const INK: Ink = { font: BODY, edge: '#0c0d1c', base: 'alphabetic' };
 
-function open(ctx: GameContext): GameScreen {
-  const { myId, signal } = ctx, settings = ctx.settings as G.Settings;
-  const cv = document.createElement('canvas'), g = cv.getContext('2d')!;
-  cv.setAttribute('aria-label', 'Museum floor');
-  const intro = el('div', 'ns-card'), report = el('div', 'ns-card ns-report');
-  intro.hidden = report.hidden = true;
-  ctx.stage.append(cv, intro, report);
-  const { box, disc, ring } = pen(g);
-  const timeline = new Timeline<Snap>(), read = controls(signal);
+function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, G.Own> {
+  const { myId, signal, settings } = ctx;
+  const room = el('div', 'ns-room'), stage = new Stage(room, 'Museum floor'), { g } = stage;
+  ctx.stage.append(room);
+  const { box, ring } = pen(g);
+  const timeline = new Timeline<Snap>(), keys = new Predictor<{ dx: number; dy: number }>(120), off = new Smooth<'x' | 'y'>({ axes: ['x', 'y'], jump: 1.2, rate: 14 });
 
   let snap: Snap | null = null, role = '';
-  let seq = 0, pending: { seq: number; dx: number; dy: number }[] = [], body: Vec | null = null, err = { x: 0, y: 0 };
+  let body: Vec | null = null;
   let heading = Math.PI / 2, lastSeen = new Set<number>(), beat = 0, rattled = 0, said = '', saidUntil = 0, started = 0;
-  let puffs: { x: number; y: number; at: number; text: string; color: string }[] = [];
-  let layers: { k: number; map: number; lit: HTMLCanvasElement; dark: HTMLCanvasElement } | null = null;
-  const eye = { k: 1, x: 0, y: 0 };
+  const puffs = new Floats({ secs: 1.4, rise: 0.7, size: 0.46 });
+  let eye = new View(1, 0, 0);
   // Walking animation and which way each raccoon faces. Emptied of anyone who can't be seen, so it never outlives them.
   const gaits = new Map<number, { x: number; y: number; walk: number; flip: boolean }>();
 
   // ---- input ----
-  let cursor: Vec | null = null;
-  const held = new Set<string>(), tapped = new Set<string>();
-  const press = (k: string) => { held.add(k); tapped.add(k); };
-  addEventListener('pointermove', e => { if (e.pointerType !== 'touch') cursor = { x: e.clientX, y: e.clientY }; }, { signal });
-  addEventListener('keydown', e => {
-    if (!['KeyE', 'KeyQ'].includes(e.code) || e.repeat || e.ctrlKey || e.metaKey || e.altKey || (e.target instanceof Element && e.target.closest('button,input,select'))) return;
-    e.preventDefault(); press(e.code === 'KeyE' ? 'b' : 'c');
-  }, { signal });
-  addEventListener('keyup', e => { if (e.code === 'KeyE') held.delete('b'); if (e.code === 'KeyQ') held.delete('c'); }, { signal });
-  cv.addEventListener('contextmenu', e => e.preventDefault(), { signal });
-  cv.addEventListener('mousedown', e => { if (e.button === 0) press('a'); else if (e.button === 2) press('b'); }, { signal });
-  addEventListener('mouseup', e => { if (e.button === 0) held.delete('a'); else if (e.button === 2) held.delete('b'); }, { signal });
-  addEventListener('blur', () => held.clear(), { signal });
-  function aimFrom(b: Vec): number | null {
-    if (!cursor) return null;
-    const r = cv.getBoundingClientRect(), dpr = cv.width / r.width || 1;
-    return Math.atan2(((cursor.y - r.top) * dpr - eye.y) / eye.k - b.y, ((cursor.x - r.left) * dpr - eye.x) / eye.k - b.x);
+  const act = (label: string, text: string) => ({ label, text, cls: 'ns-act', in: 'ns-acts' });
+  const input = actions(ctx, {
+    move: stick({ touch: { label: 'Move', cls: 'ns-thumb ns-move' } }),
+    aim: aim({ touch: { label: 'Aim the flashlight', cls: 'ns-thumb ns-aim' } }),
+    c: button({ keys: ['KeyQ'], pad: ['Y'], touch: act('Hop down and leave a decoy', 'Decoy') }),
+    b: button({ keys: ['KeyE'], pad: ['X', 'LT'], mouse: 2, touch: act('Pose, or room lights', 'Pose') }),
+    a: button({ keys: ['Space'], pad: ['A', 'RT'], mouse: 0, touch: act('Grab, steal or rescue', 'Steal') }),
+  }, { surface: stage.cv });
+  let aiming: Parameters<typeof aimAngle>[0] = { cursor: null, way: null, released: false };
+  const aimFrom = (b: Vec) => aimAngle(aiming, b, p => eye.world(pointIn(stage.cv, { clientX: p.x, clientY: p.y })));
+  let armed = '';
+  /** Only the touch controls there is a use for, under the names that use has. */
+  function arm(v: G.View, own: G.Own) {
+    const guard = role === 'guard', on = v.phase === 'play' && role !== 'spectator', steal = own.me?.status === 'jailed' ? 'Rattle' : 'Steal', key = `${on},${role},${steal}`;
+    if (key === armed || ctx.spectating) return;
+    armed = key;
+    input.show(on);
+    if (!on) return;
+    show(input.zone('aim')!, guard); show(input.zone('b')!, !guard || !!settings.lights); show(input.zone('c')!, !guard && !!settings.decoys);
+    text(input.zone('a')!, guard ? 'Grab' : steal); text(input.zone('b')!, guard ? 'Lights' : 'Pose');
   }
 
   // ---- views ----
@@ -82,13 +95,11 @@ function open(ctx: GameContext): GameScreen {
     role === 'guard' ? (v.guard.bot ? null : v.guard) : role === 'thief' ? own.seen.find(t => t.id === myId) ?? null : null;
   function reconcile(v: G.View, own: G.Own) {
     const me = mine(v, own), before = body;
-    if (!me) { body = null; pending = []; err = { x: 0, y: 0 }; return; }
-    body = { x: me.x, y: me.y };
-    pending = pending.filter(i => i.seq > own.ack);
-    if (v.phase === 'play') for (const i of pending) move(body, i.dx, i.dy); else pending = [];
-    if (!before) return;
-    err.x += before.x - body.x; err.y += before.y - body.y;
-    if (Math.hypot(err.x, err.y) > 1.2) err = { x: 0, y: 0 };
+    if (!me) { body = null; keys.clear(); off.clear(); return; }
+    const b = body = { x: me.x, y: me.y };
+    keys.snap(own.ack, v.phase === 'play' ? i => move(b, i.dx, i.dy) : null);
+    if (v.phase !== 'play') keys.clear();
+    if (before) off.shift(myId, before, b);
   }
   function move(b: Vec, dx: number, dy: number) {
     const { v, own } = snap!;
@@ -96,23 +107,19 @@ function open(ctx: GameContext): GameScreen {
     maps[v.map].walk(b, dx, dy, (role === 'guard' ? G.GUARD_SPEED : own.me && own.me.carry >= 0 ? G.carrySpeed(v.thieves.length) : G.THIEF_SPEED) * TICK);
   }
   function tick() {
-    const { dx, dy, a } = read();
-    const on = (k: string) => held.has(k) || tapped.has(k), keys = { a: a || on('a'), b: on('b'), c: on('c') };
-    tapped.clear();
+    const { move: { dx, dy }, a, b, c, aim } = input.read();
+    aiming = aim;
     if (!snap || snap.v.phase !== 'play' || role === 'spectator') return;
-    const aim = role === 'guard' && body ? aimFrom(body) : null;
-    if (role === 'guard' && snap.v.guard.stun === 0) heading = aim ?? (dx || dy ? Math.atan2(dy, dx) : heading);
-    ctx.send({ seq: ++seq, dx, dy, ...keys, aim: role === 'guard' ? heading : null } satisfies G.Input);
+    if (role === 'guard' && snap.v.guard.stun === 0) heading = (body && aimFrom(body)) ?? (dx || dy ? Math.atan2(dy, dx) : heading);
+    ctx.send({ ...keys.send({ dx, dy }, !!body), a: a.on, b: b.on, c: c.on, aim: role === 'guard' ? heading : null });
     if (!body) return;
-    pending.push({ seq, dx, dy });
-    if (pending.length > 120) pending.shift();
     move(body, dx, dy);
   }
 
   function onEvent(e: G.GameEvent, v: G.View, own: G.Own, now: number) {
     const m = maps[v.map], pan = (p: Vec) => (p.x / m.W) * 2 - 1;
     const say = (text: string) => { said = text; saidUntil = now + 2.2; };
-    const puff = (p: Vec, text: string, color = '#fff') => puffs.push({ x: p.x, y: p.y, at: now, text, color });
+    const puff = (p: Vec, text: string, color = '#fff') => puffs.add(text, p.x, p.y, { z: 0.9, color });
     if (e.e === 'grab') A.effect(S.grab, v.clock, pan(e));
     else if (e.e === 'caught') {
       A.effect(S.caught, v.clock, pan(m.cell));
@@ -140,47 +147,51 @@ function open(ctx: GameContext): GameScreen {
 
   // ---- words ----
   function hud(v: G.View, own: G.Own, now: number, first: boolean) {
-    const s = Math.ceil(v.left), m = maps[v.map];
-    ctx.clock(v.phase === 'play' ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} · ${own.delivered} of ${v.target} stolen` : '');
+    const m = maps[v.map];
+    ctx.clock(v.phase === 'play' ? `${mmss(v.left)} · ${own.delivered} of ${v.target} stolen` : '');
     const note = (id: number) => (id === v.guard.id ? 'guard' : { free: '', jailed: 'caught' }[v.thieves.find(t => t.id === id)?.status ?? 'free']);
     ctx.marks(new Map(ctx.players().map(p => [p.id, { note: note(p.id) || (v.guard.id === p.id || v.thieves.some(t => t.id === p.id) ? '' : 'watching'), out: v.thieves.find(t => t.id === p.id)?.status === 'jailed' }])));
-    intro.hidden = v.phase !== 'intro';
-    if (v.phase === 'intro' && !intro.childElementCount) {
-      const pic = el('div', ''); pic.innerHTML = icon; // our own file, bundled at build time
-      intro.append(...pic.childNodes, ...(role === 'guard' ? [el('b', '', 'You are the guard'), el('small', '', `${m.name}. Keep the raccoons from stealing ${v.target} treasures before dawn.`),
-        list('Only your light shows what is there. Aim it with the mouse, walk with WASD.', 'Click or Space grabs whatever is in front of you.', 'Raccoons pose on empty plinths. Remember which were empty: grabbing real art stuns you.', ...(settings.lights ? ['E or right click turns on the lights in your gallery.'] : []))]
-        : role === 'thief' ? [el('b', '', 'You are a raccoon'), el('small', '', `${m.name}. Steal ${v.target} treasures between you.`),
-          list('Hold Space beside a case to steal, then carry it to a green exit. A used exit jams for a while.', 'E beside an empty plinth turns you into a statue. E again to hop down.', ...(settings.decoys ? ['Q while posing hops down and leaves a decoy behind.'] : []), settings.rescue ? (v.thieves.length > 1 ? 'Hold Space at the cell door to free everyone in it.' : 'You can pick the cell’s lock once.') : 'Getting caught is for good.')]
-          : [el('b', '', m.name), el('small', '', ctx.spectating ? 'You see what the guard sees. The rest stays in the dark until it is over.' : 'You are watching tonight. You will play in the next match.')]));
-    }
-    if (v.report && !report.childElementCount) {
-      const r = v.report, t = el('table', '');
-      for (const row of r.rows) {
-        const i = el('i', ''), p = ctx.players().find(q => q.id === row.id);
-        i.style.background = COLORS[p?.color ?? 6];
-        t.append(el('tr', '', el('td', '', i, row.id ? nameOf(row.id) : 'Night manager'), el('td', '', row.text)));
-      }
-      report.append(el('b', '', r.title), t, ...r.awards.map(a => el('p', '', a)), el('p', '', r.tally), ...(r.next ? [el('p', 'next', `Next on guard: ${nameOf(r.next)}`)] : []));
-    }
-    report.hidden = !v.report;
+    arm(v, own);
+    intro.show(v.phase === 'intro' ? { role, map: m.name, target: v.target, many: v.thieves.length > 1, with: device() } : null);
+    report.show(v.report && { ...v.report, rows: v.report.rows.map(r => ({ ...r, who: r.id ? nameOf(r.id) : 'Night manager', color: ctx.players().find(p => p.id === r.id)?.color ?? 6 })), next: v.report.next ? nameOf(v.report.next) : '' });
     ctx.banner(v.phase !== 'play' ? '' : now < saidUntil ? said : started && now - started < 1.2 ? 'Lights out!' : '');
     ctx.hint(v.phase !== 'play' ? '' : hint(v, own));
     if (first && !ctx.spectating && role === 'spectator' && v.phase === 'play') ctx.feed('You will play in the next match');
   }
+  const intro = mount<{ role: string; map: string; target: number; many: boolean; with: string }>(room, signal, ({ role, map, target, many }) => {
+    const [a, b, c] = [input.name('a'), input.name('b'), input.name('c')];
+    const list = (title: string, words: string, ...items: string[]) => [h('b', null, title), h('small', null, words), items.length ? h('ul', null, items.map(t => h('li', null, t))) : null];
+    return [Icon({ svg: icon, cls: 'ns-icon' }), ...(role === 'guard' ? list('You are the guard', `${map}. Keep the raccoons from stealing ${target} treasures before dawn.`,
+      'Only your light shows what is there. ' + forDevice({ keys: 'Aim it with the mouse, walk with WASD.', pad: 'Aim it with the right stick, walk with the left.', touch: 'Aim it with your right thumb, walk with your left.' }),
+      `${forDevice({ keys: 'Click or Space', pad: a, touch: 'Grab' })} grabs whatever is in front of you.`, 'Raccoons pose on empty plinths. Remember which were empty: grabbing real art stuns you.',
+      ...(settings.lights ? [`${forDevice({ keys: 'E or right click', pad: b, touch: 'Lights' })} turns on the lights in your gallery.`] : []))
+      : role === 'thief' ? list('You are a raccoon', `${map}. Steal ${target} treasures between you.`,
+        `Hold ${a} beside a case to steal, then carry it to a green exit. A used exit jams for a while.`, `${b} beside an empty plinth turns you into a statue. ${b} again to hop down.`,
+        ...(settings.decoys ? [`${c} while posing hops down and leaves a decoy behind.`] : []), !settings.rescue ? 'Getting caught is for good.' : many ? `Hold ${a} at the cell door to free everyone in it.` : 'You can pick the cell’s lock once.')
+      : list(map, ctx.spectating ? 'You see what the guard sees. The rest stays in the dark until it is over.' : 'You are watching tonight. You will play in the next match.'))];
+  }, { cls: 'ns-card' });
+  type Row = G.Report['rows'][number] & { who: string; color: number };
+  const report = mount<Omit<G.Report, 'rows' | 'next'> & { rows: Row[]; next: string }>(room, signal, r => [
+    h('b', null, r.title),
+    Scores({ rows: r.rows, id: p => p.id, color: p => p.color, columns: [{ name: true, cell: p => p.who }, { cell: p => p.text }] }),
+    r.awards.map(a => h('p', null, a)), h('p', null, r.tally), r.next ? h('p', { class: 'next' }, `Next on guard: ${r.next}`) : null,
+  ], { cls: 'ns-card ns-report' });
+  intro.show(null); report.show(null);
   function hint(v: G.View, own: G.Own) {
     const m = maps[v.map], alarm = own.alarm >= 0 ? `Alarm in the ${m.galleries[own.alarm][0].replace(/^The /, '')}! ` : '';
+    const [a, b, c] = [own.me?.status === 'jailed' ? forDevice({ keys: 'Space', pad: 'A', touch: 'Rattle' }) : input.name('a'), input.name('b'), input.name('c')];
     if (role === 'spectator') return alarm + 'You see what the guard sees.' + (ctx.spectating ? '' : ' You will play in the next match.');
-    if (role === 'guard') return v.guard.stun > 0 ? 'Embarrassing. You grabbed real art.' : `${alarm}Click or Space to grab.${!settings.lights ? '' : v.guard.lightsIn > 0 ? ` Room lights in ${Math.ceil(v.guard.lightsIn)}.` : ' E for room lights.'}`;
+    if (role === 'guard') return v.guard.stun > 0 ? 'Embarrassing. You grabbed real art.' : `${alarm}${forDevice({ keys: 'Click or Space to grab.', pad: `${a} to grab.`, touch: 'Light them up, then Grab.' })}${!settings.lights ? '' : v.guard.lightsIn > 0 ? ` Room lights in ${Math.ceil(v.guard.lightsIn)}.` : forDevice({ keys: ' E for room lights.', pad: ` ${b} for room lights.`, touch: ' Room lights are ready.' })}`;
     const me = own.me!;
-    if (me.status === 'jailed') return settings.rescue ? 'You are in the cell until someone frees you. Space rattles the bars.' : 'You are in the cell for the night. Space rattles the bars.';
-    if (me.posed) return `You are art. Hold still. E to hop down${me.decoys ? `, Q to leave a decoy (${me.decoys} left)` : ''}.`;
+    if (me.status === 'jailed') return `You are in the cell ${settings.rescue ? 'until someone frees you' : 'for the night'}. ${a} rattles the bars.`;
+    if (me.posed) return `You are art. Hold still. ${b} to hop down${me.decoys ? `, ${c} to leave a decoy (${me.decoys} left)` : ''}.`;
     if (!body) return '';
     if (me.goal) return me.goal === 'steal' ? 'Keep holding…' : 'Picking the lock…';
     const job = jobHere(v, own);
-    if (job === 'rescue') return 'Hold Space to free everyone in the cell.';
-    if (job) return `Hold Space to steal the ${lootName(v, job.case)}.`;
-    const pose = plinthHere(v, own) >= 0 ? ' E to pose here.' : '';
-    return (me.carry >= 0 ? `Carry the ${lootName(v, me.carry)} to an exit that isn’t jammed.` : 'WASD or arrows to sneak. Find a treasure.') + pose;
+    if (job === 'rescue') return `Hold ${a} to free everyone in the cell.`;
+    if (job) return `Hold ${a} to steal the ${lootName(v, job.case)}.`;
+    const pose = plinthHere(v, own) >= 0 ? ` ${b} to pose here.` : '';
+    return (me.carry >= 0 ? `Carry the ${lootName(v, me.carry)} to an exit that isn’t jammed.` : `${forDevice({ keys: 'WASD or arrows', pad: 'Left stick', touch: 'Left thumb' })} to sneak. Find a treasure.`) + pose;
   }
   const near = (p: Vec, reach: number) => !!body && Math.hypot(p.x - body.x, p.y - body.y) <= reach;
   function jobHere(v: G.View, own: G.Own) {
@@ -188,25 +199,25 @@ function open(ctx: GameContext): GameScreen {
     if (!body) return null;
     if (settings.rescue && v.thieves.some(t => t.status === 'jailed') && near(m.door, G.RESCUE_REACH)) return 'rescue' as const;
     if (own.me!.carry >= 0) return null;
-    const i = own.cases.filter(([i, full]) => full && near(m.cases[i], G.STEAL_REACH) && m.clear(body!, m.cases[i])).sort(([a], [b]) => away(m.cases[a]) - away(m.cases[b]))[0];
+    const i = ranked(own.cases.filter(([i, full]) => full && near(m.cases[i], G.STEAL_REACH) && m.clear(body!, m.cases[i])), ([i]) => -away(m.cases[i]))[0];
     return i ? { case: i[0] } : null;
   }
   const away = (p: Vec) => Math.hypot(p.x - body!.x, p.y - body!.y);
   function plinthHere(v: G.View, own: G.Own) {
     const m = maps[v.map], taken = new Set(own.statues.map(s => s[0]));
-    return !body ? -1 : m.plinths.map((_, i) => i).filter(i => !taken.has(i) && near(m.plinths[i], G.POSE_REACH) && m.clear(body!, m.plinths[i])).sort((a, b) => away(m.plinths[a]) - away(m.plinths[b]))[0] ?? -1;
+    return !body ? -1 : ranked([...m.plinths.keys()].filter(i => !taken.has(i) && near(m.plinths[i], G.POSE_REACH) && m.clear(body!, m.plinths[i])), i => -away(m.plinths[i]))[0] ?? -1;
   }
 
   // ---- drawing ----
-  function build(map: number, k: number) {
-    if (layers?.map === map && layers.k === k) return layers;
-    const m = maps[map], make = () => { const c = document.createElement('canvas'); c.width = Math.ceil(m.W * k); c.height = Math.ceil(m.H * k); return c; };
-    const lit = make(), dark = make(), a = lit.getContext('2d')!, b = dark.getContext('2d')!;
-    a.scale(k, k); paintMuseum(a, m);
-    b.drawImage(lit, 0, 0);
-    b.globalCompositeOperation = 'saturation'; b.fillStyle = '#777'; b.globalAlpha = 0.65; b.fillRect(0, 0, dark.width, dark.height);
-    b.globalCompositeOperation = 'multiply'; b.globalAlpha = 1; b.fillStyle = '#7d86d6'; b.fillRect(0, 0, dark.width, dark.height);
-    return (layers = { k, map, lit, dark });
+  /** The museum as it is in the light, or in the dark. */
+  function museum(v: G.View, dark: boolean) {
+    const m = maps[v.map];
+    stage.still(String(v.map), eye, b => {
+      paintMuseum(b, m);
+      if (!dark) return;
+      b.globalCompositeOperation = 'saturation'; b.fillStyle = '#777'; b.globalAlpha = 0.65; b.fillRect(0, 0, m.W, m.H);
+      b.globalCompositeOperation = 'multiply'; b.globalAlpha = 1; b.fillStyle = '#7d86d6'; b.fillRect(0, 0, m.W, m.H);
+    }, dark ? 'dark' : 'lit');
   }
   /** Traces everything the guard's light touches. */
   function trace(v: G.View, at: Vec, aim: number) {
@@ -226,31 +237,28 @@ function open(ctx: GameContext): GameScreen {
   /** Light spills a little way up whatever wall it hits, so the wall shows. */
   const reach = (d: number, max: number) => Math.min(max, d + (d < max ? 0.55 : 0));
 
-  function label(p: Vec, text: string, color: string, size = 0.42) {
-    const px = g.getTransform().a;
-    g.save(); g.translate(p.x, p.y); g.scale(1 / px, 1 / px);
-    g.font = `700 ${Math.max(12, px * size)}px "Bricolage Grotesque",sans-serif`; g.textAlign = 'center'; g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = '#0c0d1c'; g.fillStyle = color;
-    g.strokeText(text, 0, 0); g.fillText(text, 0, 0); g.restore();
+  /** Names by the doors would run off the edge of a small screen. */
+  function label(p: Vec, s: string, color: string, size = 0.42) {
+    const half = widthOf(g, s, Math.max(12, size * eye.k), INK) / 2 + 3, x = stage.w > half * 2 ? clamp(eye.at(p.x, p.y).x, half, stage.w - half) : stage.w / 2;
+    labelAt(g, s, eye.world({ x, y: 0 }).x, p.y, size, { ...INK, color, min: 12 });
   }
 
   function draw(now: number, dt: number) {
-    const { w, h } = fit(g);
-    if (!snap) return;
-    const { v, own } = snap, m = maps[v.map], k = Math.min(w / (m.W + 0.4), h / (m.H + 0.4));
-    eye.k = k; eye.x = (w - m.W * k) / 2; eye.y = (h - m.H * k) / 2;
-    const { lit, dark } = build(v.map, k), { a: before, b: after, f } = timeline.at(now);
+    if (!stage.begin() || !snap) return;
+    const { v, own } = snap, m = maps[v.map], { a: before, b: after, f } = timeline.at(now), reduced = still();
+    eye = fitWorld(stage, { x: 0, y: 0, w: m.W, h: m.H }, { room: 0.2 });
     const all = role === 'thief' || v.phase === 'over';
-    err.x *= Math.exp(-dt * 14); err.y *= Math.exp(-dt * 14);
-    const me = body && { x: body.x + err.x, y: body.y + err.y };
-    const mix = (a: Vec, b: Vec): Vec => (Math.hypot(a.x - b.x, a.y - b.y) > 1.5 ? b : { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f });
+    off.fade(dt);
+    const o = off.get(myId), me = body && { x: body.x + o.x, y: body.y + o.y };
+    const mix = (a: Vec, b: Vec): Vec => mixPoint(a, b, f, 1.5);
     const iGuard = role === 'guard' && !v.guard.bot, gp = iGuard && me ? me : mix(before.v.guard, after.v.guard);
     const aim = iGuard && v.phase === 'play' && v.guard.stun === 0 ? (me && aimFrom(me)) ?? heading : before.v.guard.aim + G.turn(before.v.guard.aim, after.v.guard.aim) * f;
 
-    g.setTransform(k, 0, 0, k, eye.x, eye.y);
-    g.globalAlpha = all ? 0.95 : 0.2; g.drawImage(dark, 0, 0, m.W, m.H); g.globalAlpha = 1;
+    eye.apply(g);
+    g.globalAlpha = all ? 0.95 : 0.2; museum(v, true); g.globalAlpha = 1;
     // The light itself.
     g.save(); trace(v, gp, aim); g.clip();
-    g.drawImage(lit, 0, 0, m.W, m.H);
+    museum(v, false);
     const glow = g.createRadialGradient(gp.x, gp.y, 0.5, gp.x, gp.y, G.RANGE);
     glow.addColorStop(0, '#ffe9a855'); glow.addColorStop(0.6, '#ffd97822'); glow.addColorStop(1, v.guard.lit >= 0 ? '#ffd97811' : '#060714aa');
     g.fillStyle = glow; g.fillRect(0, 0, m.W, m.H);
@@ -312,19 +320,18 @@ function open(ctx: GameContext): GameScreen {
       if (!iGuard) label({ x: gp.x, y: gp.y - 0.98 }, guardName(v), '#ffe9a8', 0.36);
     } });
     for (const t of things.sort((a, b) => a.y - b.y)) t.paint();
-    puffs = puffs.filter(p => now - p.at < 1.4);
-    for (const p of puffs) { const u = (now - p.at) / 1.4; g.globalAlpha = 1 - u * u; label({ x: p.x, y: p.y - 0.9 - u * 0.7 }, p.text, p.color, 0.46); g.globalAlpha = 1; }
+    puffs.draw(g, eye.at, now, { ...INK, min: 12 });
 
     // A thief hears their own heart when the light is on them, or close.
     const self = own.posed?.find(p => p.id === myId), spot = self ? m.plinths[self.plinth] : me;
     if (role === 'thief' && spot && v.phase === 'play' && own.me?.status === 'free') {
       const lit = G.inLight(m, v.guard, spot, settings.beam), d = Math.hypot(spot.x - v.guard.x, spot.y - v.guard.y), gap = lit ? 0.55 : d < 5 ? 0.95 : 0;
       if (gap && now > beat + gap) { beat = now; A.effect(S.heartbeat, v.clock); }
-      if (lit) { g.setTransform(1, 0, 0, 1, 0, 0); g.strokeStyle = '#ffd97866'; g.lineWidth = k * 0.35; g.strokeRect(0, 0, w, h); }
+      if (lit) { stage.pixels(); g.strokeStyle = '#ffd97866'; g.lineWidth = eye.k * 0.35; g.strokeRect(0, 0, stage.w, stage.h); }
     }
   }
 
   return { view, tick, frame: draw };
 }
 
-export const nightShift: ClientGame = { info: G.INFO, art, tutorial, open };
+export const nightShift = G.GAME.client({ art, tutorial, open });

@@ -5,7 +5,7 @@ import * as K from './protocol.ts';
 import * as P from './physics.ts';
 import * as S from './sounds.ts';
 import { bake, type Baked } from './bake.ts';
-import { Hud, el } from './hud.ts';
+import { Hud } from './hud.ts';
 import { FOV, Input, SENS } from './input.ts';
 import { colorOf, paintColor } from './look.ts';
 import { OUT_FOR, POSE, cloth, fighter, hands, type Hold, type Pose } from './models.ts';
@@ -15,7 +15,10 @@ import { worldOf } from './maps/index.ts';
 import { cast, groundAt, sees, wadeDepth, type World } from './world.ts';
 import { TICK } from '../../shared/protocol.ts';
 import { Timeline } from '../../shared/client/timeline.ts';
-import type { GameContext, GameScreen } from '../../shared/client/game.ts';
+import type { Context, Screen } from '../../kit/game.ts';
+import { onKey } from '../../kit/input/guard.ts';
+import { el } from '../../kit/ui/dom.ts';
+import type { Input as Sent } from './wire.ts';
 import type { Kit } from '../../shared/client/audio.ts';
 import type { Tools } from './client.ts';
 
@@ -33,8 +36,8 @@ type Body = { x: number; y: number; z: number; yaw: number; pitch: number; vx: n
 type Drop = { x: number; y: number; z: number; vx: number; vy: number; vz: number; s: number; at: number; life: number; c: string };
 
 /** Throws if there is no WebGL. `say` shows a message in place of the game, or null to show the game. */
-export function arena(ctx: GameContext, tools: Tools, say: (text: string | null, bad?: boolean) => void): GameScreen {
-  const { myId, signal, spectating } = ctx, settings = ctx.settings as G.Settings;
+export function arena(ctx: Context<G.Settings, Sent>, tools: Tools, say: (text: string | null, bad?: boolean) => void): Screen<K.View, K.Own> {
+  const { myId, signal, spectating } = ctx, { settings } = ctx;
   const canvas = document.createElement('canvas');
   canvas.tabIndex = -1; canvas.setAttribute('aria-label', 'The field');
   const field = new Field(canvas);
@@ -43,11 +46,11 @@ export function arena(ctx: GameContext, tools: Tools, say: (text: string | null,
   const hud = new Hud(ctx.players, myId), box = el('div', 'sf-box', canvas);
   // ---- the menu over the game ----
   const sens = Object.assign(document.createElement('input'), { type: 'range', min: String(SENS[0]), max: String(SENS[1]), step: '0.05' }), fov = Object.assign(document.createElement('input'), { type: 'range', min: String(FOV[0]), max: String(FOV[1]), step: '1' }), invert = Object.assign(document.createElement('input'), { type: 'checkbox' });
-  const sensOut = el('output', ''), fovOut = el('output', ''), play = el('button', 'go', 'Click to play') as HTMLButtonElement, keys = el('dl', '');
+  const sensOut = el('output', ''), fovOut = el('output', ''), play = el('button', 'go', 'Click to play'), keys = el('dl', '');
   const practice = el('p', 'sf-practice');
   const menu = el('div', 'sf-menu', el('h2', '', 'Saturday Field'), practice, play, el('label', '', 'Look speed', sens, sensOut), el('label', '', 'Field of view', fov, fovOut), el('label', 'tick', invert, 'Turn up and down over'), keys);
   menu.hidden = true;
-  const gear = el('button', 'sf-gear') as HTMLButtonElement;
+  const gear = el('button', 'sf-gear');
   gear.ariaLabel = 'Settings'; gear.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M3 5h18v3H3zm0 6h18v3H3zm0 6h18v3H3z"/></svg>';
   ctx.stage.append(box, hud.root, ...(spectating ? [] : [zones.look, zones.move, zones.fire, zones.jump, zones.duck, zones.reload, gear, menu]));
   const playing = () => !spectating && document.body.dataset.phase === 'match' && !!world;
@@ -507,11 +510,8 @@ export function arena(ctx: GameContext, tools: Tools, say: (text: string | null,
   }
   // On touch there is no Tab, so the scores at the top open the rest.
   hud.root.querySelector('.sf-top')!.addEventListener('click', () => { boardOn = !boardOn; }, { signal });
-  if (spectating) addEventListener('keydown', e => {
-    if (e.target instanceof Element && e.target.closest('button,input,select')) return;
-    const d = e.code === 'ArrowRight' || e.code === 'KeyD' ? 1 : e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 0;
-    if (d && snap) { e.preventDefault(); if (!e.repeat) cycle(d); } else if (e.code === 'Space') { e.preventDefault(); auto = true; watching = 0; hopAt = 0; } else if (e.code === 'KeyB' && !e.repeat) boardOn = !boardOn;
-  }, { signal });
+  const turnTo = (d: number) => () => { if (snap) cycle(d); };
+  if (spectating) onKey(signal, { ArrowRight: turnTo(1), KeyD: turnTo(1), ArrowLeft: turnTo(-1), KeyA: turnTo(-1), Space() { auto = true; watching = 0; hopAt = 0; }, KeyB() { boardOn = !boardOn; } });
   signal.addEventListener('abort', () => field.dispose());
   if (signal.aborted) field.dispose();
   return { view, tick, frame };

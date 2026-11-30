@@ -3,12 +3,14 @@ import assert from 'node:assert/strict';
 import * as P from './physics.ts';
 import * as T from './track.ts';
 import { Bot } from './bot.ts';
-import { Inbox, Predictor, type Ran } from './predict.ts';
+import { Predictor, type Ran } from './predict.ts';
+import { Inbox } from '../../kit/net/inbox.ts';
 import { tracks } from './tracks/index.ts';
 import { random } from '../../shared/music.ts';
+import { angle } from '../../kit/math.ts';
 
 /** A huge, nearly straight loop with nothing on it. */
-const loop = (more: Partial<T.TrackDef> = {}) => T.build(T.defineTrack({ name: 't', tip: '', theme: 'county', wreck: { name: '', color: '#fff' }, half: 8, path: Array.from({ length: 24 }, (_, i): [number, number, number] => [Math.cos(-i / 24 * Math.PI * 2) * 400, Math.sin(-i / 24 * Math.PI * 2) * 400, 0]), ...more }));
+const loop = (more: Partial<T.TrackDef> = {}) => new T.Track(T.defineTrack({ name: 't', tip: '', theme: 'county', wreck: { name: '', color: '#fff' }, half: 8, path: Array.from({ length: 24 }, (_, i): [number, number, number] => [Math.cos(-i / 24 * Math.PI * 2) * 400, Math.sin(-i / 24 * Math.PI * 2) * 400, 0]), ...more }));
 const c = loop(), dt = 1 / 60, rules: P.Rules = { haul: 0.94, swing: 1.1, grip: 4, keep: 'quarters', catchUp: false };
 const gas: P.Control = { ...P.IDLE, dy: -1 };
 type Plan = (b: P.Truck, i: number, w: P.World) => P.Control;
@@ -24,7 +26,7 @@ function run(t: T.Track, w: P.World, s: number, plan: Plan = () => gas, r = rule
   return hits;
 }
 /** Holds a lane with the gas down. */
-const lane = (t: T.Track, off = 0, more: Partial<P.Control> = {}): Plan => b => { const g = T.spot(t, b.s + 9, off), want = P.angle(Math.atan2(g.y - b.y, g.x - b.x) - b.a); return { ...gas, dx: Math.max(-1, Math.min(1, -want * 3)), ...more }; };
+const lane = (t: T.Track, off = 0, more: Partial<P.Control> = {}): Plan => b => { const g = t.spot(b.s + 9, off), want = angle(Math.atan2(g.y - b.y, g.x - b.x) - b.a); return { ...gas, dx: Math.max(-1, Math.min(1, -want * 3)), ...more }; };
 const kinds = (h: P.Hit[]) => h.map(x => x.e);
 const fireAt = (on: number): Plan => (b, i, w) => ({ ...lane(c)(b, i, w), f: b.id === on && i < 4 });
 
@@ -37,12 +39,12 @@ test('gas, coasting, braking and reversing', () => {
 });
 test('steering answers at once, turns right when asked, and not at all when parked', () => {
   const w = world(c, [[0, 0, 18]]), b = w.trucks[0], a = b.a;
-  run(c, w, 0.2, () => ({ ...gas, dx: 1 })); assert.ok(P.angle(b.a - a) < -0.1);
+  run(c, w, 0.2, () => ({ ...gas, dx: 1 })); assert.ok(angle(b.a - a) < -0.1);
   const still = world(c, [[0, 0]]), a2 = still.trucks[0].a; run(c, still, 1, () => ({ ...P.IDLE, dx: 1 }));
-  assert.ok(Math.abs(P.angle(still.trucks[0].a - a2)) < 0.01);
+  assert.ok(Math.abs(angle(still.trucks[0].a - a2)) < 0.01);
 });
 test('a drift turns tighter than steering, builds gas, and burns it when let go', () => {
-  const turn = (j: boolean) => { const w = world(c, [[0, -6, 20]]), b = w.trucks[0], way = Math.atan2(b.vy, b.vx), hits = run(c, w, 0.9, () => ({ ...gas, dx: 1, j })); return { b, w, hits, by: -P.angle(Math.atan2(b.vy, b.vx) - way) }; };
+  const turn = (j: boolean) => { const w = world(c, [[0, -6, 20]]), b = w.trucks[0], way = Math.atan2(b.vy, b.vx), hits = run(c, w, 0.9, () => ({ ...gas, dx: 1, j })); return { b, w, hits, by: -angle(Math.atan2(b.vy, b.vx) - way) }; };
   const plain = turn(false), slide = turn(true);
   assert.ok(slide.by > plain.by * 1.05, `${slide.by} ${plain.by}`); assert.ok(slide.b.gas > 0.3 && plain.b.gas === 0);
   const hits = run(c, slide.w, 0.1); assert.ok(kinds(hits).includes('burn')); assert.ok(slide.b.burn > 0.3 && slide.b.gas === 0);
@@ -50,10 +52,10 @@ test('a drift turns tighter than steering, builds gas, and burns it when let go'
   const slow = world(c, [[0, 0, 8]]); run(c, slow, 0.2, () => ({ ...P.IDLE, dx: 1, j: true })); assert.equal(slow.trucks[0].drift, 0);
 });
 test('rough ground, mud and oil do what they say', () => {
-  const far = (t: T.Track, off: number) => { const w = world(t, [[0, off, 20]]), s = w.trucks[0].s; run(t, w, 2.5, lane(t, off)); return T.gap(t, s, w.trucks[0].s); };
+  const far = (t: T.Track, off: number) => { const w = world(t, [[0, off, 20]]), s = w.trucks[0].s; run(t, w, 2.5, lane(t, off)); return t.gap(w.trucks[0].s, s); };
   const road = far(c, 0);
   assert.ok(far(c, 10) < road * 0.9); assert.ok(far(loop({ mud: [[0.01, 0, 6]] }), 0) < road * 0.95);
-  const slide = (t: T.Track) => { const w = world(t, [[10, 0, 20]]), b = w.trucks[0], way = Math.atan2(b.vy, b.vx); run(t, w, 0.35, () => ({ ...gas, dx: 1 })); return Math.abs(P.angle(Math.atan2(b.vy, b.vx) - way)); };
+  const slide = (t: T.Track) => { const w = world(t, [[10, 0, 20]]), b = w.trucks[0], way = Math.atan2(b.vy, b.vx); run(t, w, 0.35, () => ({ ...gas, dx: 1 })); return Math.abs(angle(Math.atan2(b.vy, b.vx) - way)); };
   assert.ok(slide(loop({ oil: [[0.006, 0, 9]] })) < slide(c) * 0.6);
 });
 test('drafting a truck is faster', () => {
@@ -62,14 +64,14 @@ test('drafting a truck is faster', () => {
 });
 test('the rail keeps everyone in, whatever they do, and nothing goes strange', () => {
   for (const def of tracks) {
-    const t = T.build(def), r = random(7), w = world(t, Array.from({ length: 8 }, (_, i): [number, number] => [i * 9, (i % 3 - 1) * 3]), [60, 0]);
+    const t = new T.Track(def), r = random(7), w = world(t, Array.from({ length: 8 }, (_, i): [number, number] => [i * 9, (i % 3 - 1) * 3]), [60, 0]);
     let k = w.trucks.map(() => gas);
     for (let i = 0; i < 60 * 25; i++) {
       if (i % 20 === 0) k = k.map(() => ({ dx: Math.round(r() * 2) - 1, dy: r() < 0.8 ? -1 : 1, f: r() < 0.4, j: r() < 0.5 }));
       P.step(t, w, id => k[id - 1], dt, rules);
       for (const o of [...w.trucks, w.wreck]) {
         assert.ok([o.x, o.y, o.z, o.vx, o.vy, o.vz, o.a].every(Number.isFinite));
-        assert.ok(Math.abs(o.off) < t.half + T.SHOULDER + 1.2, `${def.name} ${o.off}`); assert.ok(Math.hypot(o.vx, o.vy) < 60); assert.ok(o.z < T.height(t, o.s) + 9 && o.z > T.height(t, o.s) - 1);
+        assert.ok(Math.abs(o.off) < t.half + T.SHOULDER + 1.2, `${def.name} ${o.off}`); assert.ok(Math.hypot(o.vx, o.vy) < 60); assert.ok(o.z < t.height(o.s) + 9 && o.z > t.height(o.s) - 1);
       }
     }
   }
@@ -123,16 +125,16 @@ test('of two lines on it, the first to hold wins and the other comes off', () =>
 test('the wreck comes along, stays on its rope, slows its tower, and a faster chaser catches up', () => {
   const w = world(c, [[100, 0, 18], [60, 3, 18]], [94, 0, 1]);
   for (let i = 0; i < 600; i++) { run(c, w, dt, lane(c)); const b = w.trucks[0], o = w.wreck; assert.ok(Math.hypot(o.x - b.x + Math.cos(b.a) * P.HITCH, o.y - b.y + Math.sin(b.a) * P.HITCH) < P.ROPE + 0.7); }
-  assert.ok(T.gap(c, w.wreck.s, w.trucks[0].s) > 4); assert.ok(P.speed(w.trucks[0]) < P.TOP * 0.96); assert.ok(T.gap(c, w.trucks[1].s, w.trucks[0].s) < 33);
+  assert.ok(c.gap(w.trucks[0].s, w.wreck.s) > 4); assert.ok(P.speed(w.trucks[0]) < P.TOP * 0.96); assert.ok(c.gap(w.trucks[0].s, w.trucks[1].s) < 33);
 });
 test('it swings wide: in a corner the wreck runs outside its tower', () => {
-  const t = T.build(tracks[0]), at = 0.43 * t.length, w = world(t, [[at - 30, 0, 19]], [at - 36, 0, 1]);
+  const t = new T.Track(tracks[0]), at = 0.43 * t.length, w = world(t, [[at - 30, 0, 19]], [at - 36, 0, 1]);
   let wide = 0;
-  for (let i = 0; i < 150; i++) { run(t, w, dt, lane(t)); wide = Math.max(wide, (w.trucks[0].off - w.wreck.off) * Math.sign(T.bend(t, w.trucks[0].s) || 1)); }
+  for (let i = 0; i < 150; i++) { run(t, w, dt, lane(t)); wide = Math.max(wide, (w.trucks[0].off - w.wreck.off) * Math.sign(t.curve(w.trucks[0].s) || 1)); }
   assert.ok(wide > 0.8, `${wide}`);
 });
 test('a swing flattens a chaser; a chaser running into it from behind is only bumped', () => {
-  const w = world(c, [[100, 1, 17], [93.5, -2.6, 17]], [94, 1.4, 1]), { tx, ty } = T.along(c, 94);
+  const w = world(c, [[100, 1, 17], [93.5, -2.6, 17]], [94, 1.4, 1]), { tx, ty } = c.way(94);
   w.wreck.vx -= ty * 14; w.wreck.vy += tx * 14;
   const hits = run(c, w, 0.6, b => lane(c, b.id === 1 ? 1 : -2.6)(b, 0, w));
   assert.ok(hits.some(h => h.e === 'wham' && h.id === 2 && h.by === 1));
@@ -140,10 +142,10 @@ test('a swing flattens a chaser; a chaser running into it from behind is only bu
   assert.ok(!kinds(run(c, rear, 1, lane(c))).includes('wham')); assert.equal(rear.wreck.by, 1);
 });
 test('a lap is won by towing it that far, from wherever it was hooked, and never by going back and forth', () => {
-  const t = T.build({ ...tracks[0], posts: [], magnets: [], oil: [] }), w = world(t, [[200, 0, 10]], [194, 0, 1]), start = w.trucks[0].s;
+  const t = new T.Track({ ...tracks[0], posts: [], magnets: [], oil: [] }), w = world(t, [[200, 0, 10]], [194, 0, 1]), start = w.trucks[0].s;
   let hits: P.Hit[] = [], n = 0;
   while (!hits.some(h => h.e === 'lap') && n++ < 60 * 60) hits = run(t, w, dt, lane(t));
-  assert.equal(w.trucks[0].laps, 1); assert.ok(Math.abs(T.gap(t, start, w.trucks[0].s)) < t.length * 0.07); assert.ok(n / 60 < 40, `${n / 60}`);
+  assert.equal(w.trucks[0].laps, 1); assert.ok(Math.abs(t.gap(w.trucks[0].s, start)) < t.length * 0.07); assert.ok(n / 60 < 40, `${n / 60}`);
   const back = world(c, [[100, 0, 10]], [94, 0, 1]); back.trucks[0].tow = c.length * 0.3;
   for (let i = 0; i < 3; i++) { run(c, back, 2, () => ({ ...P.IDLE, dy: 1 })); run(c, back, 1.2); }
   assert.ok(back.trucks[0].tow < c.length * 0.32 && back.trucks[0].tow >= c.length * 0.25);
@@ -157,12 +159,12 @@ test('a magnet takes it off you, and so does slamming it into a post', () => {
 });
 test('someone stuck is put back in the middle', () => {
   const w = world(c, [[100, 0]]), b = w.trucks[0];
-  P.putTruck(c, b, 100, 10.5); b.a = P.angle(b.a - Math.PI / 2); b.stuck = P.RESCUE;
+  P.putTruck(c, b, 100, 10.5); b.a = angle(b.a - Math.PI / 2); b.stuck = P.RESCUE;
   assert.ok(kinds(run(c, w, 0.1)).includes('rescue')); assert.ok(Math.abs(b.off) < 1);
 });
 test('ghosts and trucks that are out touch nobody', () => {
   const w = world(c, [[100, 0, 20], [104, 0, 0]]); w.trucks[0].ghost = 5;
-  run(c, w, 0.5, b => (b.id === 1 ? gas : P.IDLE)); assert.ok(T.gap(c, 100, w.trucks[0].s) > 7); assert.ok(P.speed(w.trucks[1]) < 0.1);
+  run(c, w, 0.5, b => (b.id === 1 ? gas : P.IDLE)); assert.ok(c.gap(w.trucks[0].s, 100) > 7); assert.ok(P.speed(w.trucks[1]) < 0.1);
   const out = world(c, [[100, 0, 20], [104, 0, 0]]); out.trucks[1].on = false;
   assert.deepEqual(kinds(run(c, out, 0.5)), []);
 });
@@ -174,26 +176,26 @@ test('the order trucks are listed in does not decide a race to the wreck', () =>
 test('a drop spot is ahead of everyone and not under a magnet or on a post', () => {
   const r = random(3);
   for (const def of tracks) for (let n = 1; n <= 8; n++) {
-    const t = T.build(def), w = world(t, Array.from({ length: n }, (): [number, number] => [r() * t.length, 0])), s = P.dropSpot(t, w.trucks);
-    assert.ok(t.magnets.every(m => Math.abs(T.gap(t, m.s, s)) >= 12) && t.posts.every(m => Math.abs(T.gap(t, m.s, s)) >= 6));
+    const t = new T.Track(def), w = world(t, Array.from({ length: n }, (): [number, number] => [r() * t.length, 0])), s = P.dropSpot(t, w.trucks);
+    assert.ok(t.magnets.every(m => Math.abs(t.gap(s, m.s)) >= 12) && t.posts.every(m => Math.abs(t.gap(s, m.s)) >= 6));
   }
 });
 
 /** Two browsers playing through a connection, against the real server code. */
 function online(rtt: number, jitter: number) {
-  const t = T.build(tracks[0]), r = random(11), server = world(t, [[-6, -2], [-6, 2]], [50, 0]), inbox = [new Inbox(), new Inbox()], mine = [new Predictor(1), new Predictor(2)], bots = [new Bot(2, 1, r), new Bot(1, 2, r)];
+  const t = new T.Track(tracks[0]), r = random(11), server = world(t, [[-6, -2], [-6, 2]], [50, 0]), inbox = [new Inbox(P.IDLE), new Inbox(P.IDLE)], mine = [new Predictor(1, () => t, rules), new Predictor(2, () => t, rules)], bots = [new Bot(2, 1, r), new Bot(1, 2, r)];
   const up: any[] = [], down: any[] = [], last = { up: [0, 0], down: [0, 0] }, own: number[] = [], going = [false, false];
   let held: P.Control[] = [P.IDLE, P.IDLE], steals = 0;
   const post = (line: 'up' | 'down', i: number, now: number) => (last[line][i] = Math.max(last[line][i], now + rtt / 2000 + r() * jitter / 1000));
   for (let n = 0; n < 60 * 45; n++) {
     const now = n / 60;
-    while (up[0]?.at <= now) { const q = up.shift(); inbox[q.i].push(q.p.seq, q.p); }
+    while (up[0]?.at <= now) { const q = up.shift(); const { seq, ...k } = q.p; inbox[q.i].push(seq, k); }
     if (n > 30) { held = inbox.map(b => b.next()); for (const h of P.step(t, server, id => held[id - 1], dt, rules)) if (h.e === 'steal') steals++; }
     if (n % 2 === 0) for (const i of [0, 1]) down.push({ at: post('down', i, now), i, t: server.t, ack: inbox[i].ack, going: n > 30, wreck: { ...server.wreck }, trucks: server.trucks.map((b, j): Ran => ({ ...b, ...held[j] })) });
     down.sort((a, b) => a.at - b.at);
     while (down[0]?.at <= now) {
       const q = down.shift(), p = mine[q.i], was = p.trucks.find(b => b.id === q.i + 1), before = was && { x: was.x, y: was.y };
-      p.snap(t, q.trucks, q.wreck, q.t, q.ack, rules, q.going); going[q.i] = q.going;
+      p.see(q.trucks, q.wreck, q.t, q.ack, q.going); going[q.i] = q.going;
       const b = p.trucks.find(b => b.id === q.i + 1)!;
       if (before && q.t > 1) own.push(Math.hypot(b.x - before.x, b.y - before.y));
     }
@@ -202,7 +204,7 @@ function online(rtt: number, jitter: number) {
       if (!me) return;
       const s = p.send(going[i] ? bots[i].next(t, { t: p.t, trucks: p.trucks, wreck: p.wreck }, me, dt) : P.IDLE);
       up.push({ at: post('up', i, now), i, p: s }); up.sort((a, b) => a.at - b.at);
-      if (going[i]) p.tick(t, s, rules);
+      if (going[i]) p.run(s);
     });
   }
   own.sort((a, b) => a - b);

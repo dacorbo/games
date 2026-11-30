@@ -22,10 +22,10 @@ for (const n of sizes) {
       const trip = m.trip, missedWas = m.miners.reduce((s, o) => s + o.missed, 0);
       m.tick(); ticks++;
       missTrip[Math.min(3, trip - 1)] += m.miners.reduce((s, o) => s + o.missed, 0) - missedWas;
-      for (const e of m.events.splice(0)) if (e.e === 'bank') gain[e.trip - 1] += e.lines.reduce((s, l) => s + l.ore, 0);
-      if (!first && m.phase === 'play' && m.ticks % 6 === 0)
-        for (const a of m.miners) for (const b of m.miners) if (a.id < b.id && a.body.y > SKY + 2 && b.body.y > SKY + 2 && sees(m.mine, a.body, b.body)) first ||= m.settings.time - m.left + (m.trip - 1) * 60;
-      if (m.phase === 'play') m.miners.forEach((o, i) => {
+      for (const e of m.events.take()) if (e.e === 'bank') gain[e.trip - 1] += e.lines.reduce((s, l) => s + l.ore, 0);
+      if (!first && m.phase.is('play') && m.ticks % 6 === 0)
+        for (const a of m.miners) for (const b of m.miners) if (a.id < b.id && a.body.y > SKY + 2 && b.body.y > SKY + 2 && sees(m.mine, a.body, b.body)) first ||= m.settings.time - m.phase.left + (m.trip - 1) * 60;
+      if (m.phase.is('play')) m.miners.forEach((o, i) => {
         const p = at[i], b = o.body;
         if (o.brain!.goal === 'wait' || b.ride || o.aboard || b.stun || b.dig.length || Math.hypot(b.x - p.x, b.y - p.y) > 1) { p.x = b.x; p.y = b.y; p.t = 0; }
         else if ((p.t += 1 / 60) > 3) { still += 1 / 60; longest = Math.max(longest, p.t); }

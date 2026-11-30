@@ -91,7 +91,6 @@ const PROFILES: Record<string, Omit<K.Profile, 'game'>> = {
 };
 /** Known to be broken. Un-todo each when it is mended. */
 const TODO: Record<string, string[]> = {
-  robotIds: ['repo-derby'], // numbered from 1000
 };
 /** Garbage that gets through today. */
 const KNOWN: Record<string, RegExp> = {

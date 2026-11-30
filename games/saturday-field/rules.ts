@@ -1,3 +1,6 @@
+import { defineGame } from '../../kit/game.ts';
+import type { Own, View } from './protocol.ts';
+import type { Input } from './wire.ts';
 import { TICK, defaultsOf, type GameInfo, type Setting } from '../../shared/protocol.ts';
 
 /** In the order of MAPS in maps/index.ts. */
@@ -55,3 +58,4 @@ export const HOPPER = 20, FIRE_TICKS = 10, RELOAD_TICKS = ticks(1.3);
 export const BALL_SPEED = 45, BALL_GRAVITY = 6, BALL_TICKS = ticks(2), BALL_R = 0.07, SPREAD = 0.008;
 /** How many old paint marks the server remembers for newcomers. Browsers may keep more. */
 export const PAINT_KEPT = 300, FEED_KEPT = 5;
+export const GAME = defineGame<Settings, View, Own, Input>(INFO);

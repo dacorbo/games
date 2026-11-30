@@ -1,6 +1,7 @@
 // How chickens run. The server runs this for everyone, and each browser runs it ahead of the server to hide lag,
 // so it depends on nothing but what it is given.
 import * as C from './course.ts';
+import { toward } from '../../kit/math.ts';
 
 export type Control = { dx: number; dy: number; f: boolean };
 export const IDLE: Control = { dx: 0, dy: 0, f: false };
@@ -25,8 +26,6 @@ export const RESCUE = 3.5;
 
 export const newBird = (id: number, x: number, y: number): Bird =>
   ({ id, x, y, z: 0, vx: 0, vy: 0, vz: 0, life: 'run', ghost: false, held: false, glide: 0, stun: 0, safe: 0, peckSafe: 0, best: y, stuck: 0 });
-
-const toward = (v: number, to: number, by: number) => (v < to ? Math.min(to, v + by) : Math.max(to, v - by));
 
 export function step(c: C.Course, birds: Bird[], control: (id: number) => Control, t: number, dt: number, rules: Rules): Hit[] {
   const hits: Hit[] = [], running = birds.filter(b => b.life === 'run');

@@ -6,6 +6,7 @@ import * as P from './physics.ts';
 import { CageMatch, lastCageUp, type Miner } from './match.ts';
 import { Inbox, Predictor } from './predict.ts';
 import { heard, loudness } from './sight.ts';
+import { deliver } from '../../kit/game.ts';
 import { COLORS, SPECTATOR, TICK } from '../../shared/protocol.ts';
 import { Music } from '../../shared/server/music.ts';
 import { Room, type Player } from '../../shared/server/room.ts';
@@ -14,7 +15,7 @@ function setup(n: number, change: Partial<G.Settings> = {}, seed = 7) {
   const people = COLORS.slice(0, n).map((_, i) => ({ id: i + 1, name: 'p' + i, color: i, connected: true }));
   const m = new CageMatch({ players: () => people, settings: { ...G.defaults(), fill: 0, ...change }, music: new Music(() => 0) }, seed);
   let seq = 0;
-  while (m.phase === 'intro') m.tick();
+  while (m.phase.is('intro')) m.tick();
   // Everyone's browser says something every tick, if only that they're holding nothing.
   const step = (...not: number[]) => { for (const p of people) if (p.connected && !not.includes(p.id)) m.input(p.id, { ...P.IDLE, dyn: false, seq: ++seq }); m.tick(); };
   const run = (s: number) => { for (let i = 0; i < Math.round(s / TICK); i++) step(); };
@@ -22,7 +23,7 @@ function setup(n: number, change: Partial<G.Settings> = {}, seed = 7) {
   const put = (o: Miner, x: number, y: number) => Object.assign(o.body, { x, y, vx: 0, vy: 0, fall: 0 });
   /** In the cage at the current stop. */
   const board = (o: Miner, cart: number[] = [], dx = 0) => { put(o, m.mine.cx + 0.5 + dx, m.stop - P.HH); o.body.cart = [...cart]; };
-  const to = (state: G.CageState, limit = 200) => { for (let t = 0; t < limit / TICK && m.cage.state !== state && m.phase === 'play'; t++) step(); assert.equal(m.cage.state, state); };
+  const to = (state: G.CageState, limit = 200) => { for (let t = 0; t < limit / TICK && m.cage.state !== state && m.phase.is('play'); t++) step(); assert.equal(m.cage.state, state); };
   const carve = (x0: number, y0: number, x1: number, y1: number) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) m.mine.cells[y * m.mine.W + x] = M.AIR; m.version++; };
   const fill = (x0: number, y0: number, x1: number, y1: number, v = M.DIRT) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) m.mine.cells[y * m.mine.W + x] = v; m.version++; };
   return { m, people, step, a: m.miners[0], b: m.miners[1], c: m.miners[2], run, go, put, board, to, carve, fill };
@@ -33,7 +34,7 @@ const value = (m: CageMatch) => m.items.reduce((s, i) => s + G.VALUE[i.kind], 0)
 // ---- the cage ----
 test('the cage waits at the surface, comes down for the last ten seconds, and everyone sees where it is', () => {
   const { m, run } = setup(2);
-  assert.deepEqual([m.cage.state, m.cage.floor, m.left > 49], ['parked', M.SKY, true]);
+  assert.deepEqual([m.cage.state, m.cage.floor, m.phase.left > 49], ['parked', M.SKY, true]);
   run(35.5); assert.equal(m.cage.state, 'moving'); assert.ok(m.cage.floor > M.SKY && m.cage.floor < m.stop);
   run(5); assert.equal(m.cage.state, 'boarding'); assert.equal(m.view().cage.floor, m.stop);
 });
@@ -47,7 +48,7 @@ test('only ore aboard is banked; whoever misses it keeps their load below', () =
   assert.deepEqual([a.banked, b.banked, m.trip, b.missed], [6, 0, 2, 1]);
   assert.deepEqual([a.body.cart, b.body.cart, a.body.ride], [[], [1], false]);
   assert.ok(Math.abs(a.body.y - (M.SKY - P.HH)) < 0.01);
-  to('parked'); assert.ok(m.left > 40);
+  to('parked'); assert.ok(m.phase.left > 40);
 });
 test('riders are locked in from the bell: no leaving, dumping or ramming on the way up', () => {
   const { m, a, go, to, board } = setup(2);
@@ -369,12 +370,12 @@ test('nobody outruns the clock by sending more, and silence lets go', () => {
 // ---- robustness ----
 test('garbage input does nothing', () => {
   const { m, a } = setup(2), at = JSON.stringify(a.body);
-  for (const junk of [null, undefined, 1, 'x', [], {}, { seq: NaN, dx: 1 }, { seq: 1.5 }, { seq: -3 }, { seq: '1' }, { seq: 1, dx: Infinity, dy: 'up', ram: 1, dump: {}, dyn: [] }, { seq: 2, dx: 5, dy: '1', ram: 'yes' }, JSON.parse('{"seq":3,"__proto__":{"ram":true},"constructor":1}')]) m.input(1, junk);
-  m.input(42, { seq: 1, dx: 1 });
+  for (const junk of [null, undefined, 1, 'x', [], {}, { seq: NaN, dx: 1 }, { seq: 1.5 }, { seq: -3 }, { seq: '1' }, { seq: 1, dx: Infinity, dy: 'up', ram: 1, dump: {}, dyn: [] }, { seq: 2, dx: 5, dy: '1', ram: 'yes' }, JSON.parse('{"seq":3,"__proto__":{"ram":true},"constructor":1}')]) deliver(lastCageUp, m, 1, junk);
+  deliver(lastCageUp, m, 42, { seq: 1, dx: 1 });
   for (let i = 0; i < 30; i++) m.tick();
   assert.equal(a.inbox.ack, 3); // the last of them that was an input at all
   const now = JSON.parse(at); assert.ok(Math.abs(a.body.x - now.x) < 1e-9 && a.body.ram === 0);
-  m.input(1, { seq: Number.MAX_SAFE_INTEGER, dx: 1 }); m.input(1, { seq: 5, dx: 1 }); m.tick();
+  deliver(lastCageUp, m, 1, { seq: Number.MAX_SAFE_INTEGER, dx: 1 }); deliver(lastCageUp, m, 1, { seq: 5, dx: 1 }); m.tick();
   assert.equal(a.inbox.ack, Number.MAX_SAFE_INTEGER);
   for (let i = 0; i < 60; i++) m.tick();
   assert.equal(a.inbox.ack, Number.MAX_SAFE_INTEGER);
@@ -412,7 +413,7 @@ test('a rider removed on the way up leaves their ore at the stop, not in the sha
 });
 test('leaving during the results changes nothing in them', () => {
   const { m, a, b, people, to, board } = setup(2, { trips: 3 });
-  to('boarding'); board(a, [3]); while (m.phase === 'play') m.tick();
+  to('boarding'); board(a, [3]); while (m.phase.is('play')) m.tick();
   a.banked = 99; people.splice(0, 1); m.remove(1);
   while (!m.result) m.tick();
   assert.equal(m.result, 'p0 wins!');
@@ -458,7 +459,7 @@ test('uncovering the motherlode loses no ore', () => {
 test('a real match owes nothing to Math.random or to anything public', () => {
   const was = Math.random; Math.random = () => 0.5;
   try {
-    const make = () => { const music = new Music(() => 0), m = new CageMatch({ players: () => [], settings: { ...G.defaults(), fill: 4 }, music }); while (m.phase === 'intro') m.tick(); return { cells: m.mine.cells, song: music.cues.at(-1)!.seed }; };
+    const make = () => { const music = new Music(() => 0), m = new CageMatch({ players: () => [], settings: { ...G.defaults(), fill: 4 }, music }); while (m.phase.is('intro')) m.tick(); return { cells: m.mine.cells, song: music.cues.at(-1)!.seed }; };
     const a = make(), b = make();
     assert.notDeepEqual(a.cells, b.cells); assert.notEqual(a.song, b.song);
   } finally { Math.random = was; }
@@ -472,7 +473,7 @@ test('dynamite at the cage stuns once, and nobody can be kept out with it', () =
   for (let k = 0; k < 500; k++) {
     for (const o of [a, b]) m.input(o.id, { ...P.IDLE, dyn: k % 40 < 2 && (k % 80 < 40) === (o === a), seq: 1e6 + k });
     if (k === 96) { put(c, m.mine.cx + 9, m.stop - P.HH); at = m.time; }
-    m.input(3, { ...P.IDLE, dx: k > 96 ? Math.sign(m.mine.cx + 0.5 - c.body.x) * +(Math.abs(c.body.x - m.mine.cx - 0.5) > 1) : 0, seq: 1e6 + k }); m.tick();
+    m.input(3, { ...P.IDLE, dyn: false, dx: k > 96 ? Math.sign(m.mine.cx + 0.5 - c.body.x) * +(Math.abs(c.body.x - m.mine.cx - 0.5) > 1) : 0, seq: 1e6 + k }); m.tick();
     stunned += c.body.stun > 0 ? TICK : 0; if (c.aboard && inside < 0) inside = m.time - at;
   }
   assert.ok(stunned > 0.5 && stunned < 1.2, `stunned ${stunned}`); assert.ok(c.aboard && inside < 3, `in after ${inside}`);

@@ -44,7 +44,7 @@ const poly = (g: CanvasRenderingContext2D, pts: Pt[], c: string, edge = 0) => {
   if (edge) { g.strokeStyle = INK; g.lineWidth = edge; g.lineJoin = 'round'; g.stroke(); }
 };
 /** A point beside the road. */
-const beside = (s: Scene, at: number, off: number, up = 0) => { const p = T.spot(s.track, at, off); return s.eye.at(p.x, p.y, T.height(s.track, at) + up); };
+const beside = (s: Scene, at: number, off: number, up = 0) => { const p = s.track.spot(at, off); return s.eye.at(p.x, p.y, s.track.height(at) + up); };
 /** A patch lying on the road. */
 const decal = (s: Scene, at: number, off: number, pts: [number, number][], c: string, edge = 0, up = 0.02) => poly(s.g, pts.map(([r, f]) => beside(s, at + f, off + r, up)), c, edge);
 
@@ -72,9 +72,9 @@ export function paintGround(s: Scene) {
   // Where the road is raised, banks run down to the land.
   for (const [a, b] of runs) for (const side of [-1, 1]) {
     for (let i = a; i < b; i++) {
-      const q = [i, i + 1].map(j => { const at = j * STEP * c.step, h = T.height(c, at) - L.low, p = T.spot(c, at, side * (edge + 0.7)), f = T.spot(c, at, side * (edge + 0.7 + (L.water ? 0.1 : h * 0.8))); return { h, top: eye.at(p.x, p.y, h + L.low), foot: eye.at(f.x, f.y, L.low) }; });
+      const q = [i, i + 1].map(j => { const at = j * STEP * c.step, h = c.height(at) - L.low, p = c.spot(at, side * (edge + 0.7)), f = c.spot(at, side * (edge + 0.7 + (L.water ? 0.1 : h * 0.8))); return { h, top: eye.at(p.x, p.y, h + L.low), foot: eye.at(f.x, f.y, L.low) }; });
       if (Math.max(q[0].h, q[1].h) < 0.15) continue;
-      const at = i * STEP * c.step, { tx, ty } = T.along(c, at), lit = ((ty * side) * 0.8 + (-tx * side) * -0.5) * 0.2;
+      const at = i * STEP * c.step, { tx, ty } = c.way(at), lit = ((ty * side) * 0.8 + (-tx * side) * -0.5) * 0.2;
       const fill = shade(L.skirt, lit - 0.08); poly(g, [q[0].top, q[1].top, q[1].foot, q[0].foot], fill); g.strokeStyle = fill; g.lineWidth = 1.5; g.stroke();
     }
   }
@@ -85,15 +85,15 @@ export function paintGround(s: Scene) {
     for (let i = r[0]; i < r[1]; i++) if (((i % 2) + 2) % 2) for (const side of [-1, 1]) decal(s, i * STEP * c.step, side * (half + 0.35), [[-0.35, 0], [0.35, 0], [0.35, STEP], [-0.35, STEP]], L.kerb[1]);
     band(r, -half, half, L.road);
     for (let i = r[0]; i < r[1]; i++) {
-      const at = i * STEP * c.step, slope = T.slope(c, at + 1), { ty } = T.along(c, at);
+      const at = i * STEP * c.step, slope = c.slope(at + 1), { ty } = c.way(at);
       const lit = slope * 1.5 + slope * ty * 0.6;
       if (Math.abs(lit) > 0.015) decal(s, at, 0, [[-half, 0], [half, 0], [half, STEP * 1.04], [-half, STEP * 1.04]], shade(L.road, Math.max(-0.4, Math.min(0.3, lit))));
       if (((i % 5) + 5) % 5 < 2) decal(s, at, 0, [[-0.14, 0], [0.14, 0], [0.14, STEP], [-0.14, STEP]], L.line);
     }
   }
-  const here = (at: number, pad = 12) => { const p = T.spot(c, at, 0); return eye.sees(p.x, p.y, pad); };
+  const here = (at: number, pad = 12) => { const p = c.spot(at, 0); return eye.sees(p.x, p.y, pad); };
   // Arrows up the steep bits, a chequered start, and whatever lies on the road.
-  for (let at = 6; at < c.length; at += 12) { const up = T.slope(c, at); if (Math.abs(up) > 0.06 && here(at)) { const f = Math.sign(up); for (const d of [0, 1.6]) decal(s, at + d * f, half * 0.5, [[-1.1, 0], [0, f * 1.2], [1.1, 0], [1.1, f * 0.6], [0, f * 1.8], [-1.1, f * 0.6]], '#ffffff30'); } }
+  for (let at = 6; at < c.length; at += 12) { const up = c.slope(at); if (Math.abs(up) > 0.06 && here(at)) { const f = Math.sign(up); for (const d of [0, 1.6]) decal(s, at + d * f, half * 0.5, [[-1.1, 0], [0, f * 1.2], [1.1, 0], [1.1, f * 0.6], [0, f * 1.8], [-1.1, f * 0.6]], '#ffffff30'); } }
   if (here(0)) for (let r = 0; r < 2; r++) for (let i = 0; i < 14; i++) { const w = (half * 2) / 14; decal(s, r * 0.9 - 0.9, -half + w * (i + 0.5), [[-w / 2, 0], [w / 2, 0], [w / 2, 0.9], [-w / 2, 0.9]], (i + r) % 2 ? '#fff6e0' : INK); }
   for (const p of c.mud) if (here(p.s)) blot(s, p, ['#5f3f2c', '#7b523b']);
   for (const p of c.oil) if (here(p.s)) c.def.theme === 'snow' ? blot(s, p, ['#8cc6e6', '#d8f1fb']) : blot(s, p, ['#221a2b', '#4a3a66']);
@@ -238,7 +238,7 @@ const MIX: Record<T.Theme, string[]> = {
   docks: ['boat', 'barge', 'buoy', 'barge', 'buoy', 'boat'],
   snow: ['pine', 'pine', 'pine', 'pine', 'rock', 'snowman', 'cabin', 'pine'],
 };
-const props = new Map<T.Track, Prop[]>();
+const props = new WeakMap<T.Track, Prop[]>();
 function propsOf(c: T.Track): Prop[] {
   let list = props.get(c);
   if (list) return list;
@@ -286,22 +286,22 @@ export function standing(s: Scene): Thing[] {
   for (const p of propsOf(c)) if (eye.sees(p.x, p.y, 6)) out.push({ depth: eye.depth(p.x, p.y), draw: () => prop(s, p) });
   const N = Math.floor(c.length / 4), gapLen = c.length / N;
   for (let i = 0; i < N; i++) for (const side of [-1, 1]) {
-    const p = T.spot(c, i * gapLen, side * edge);
+    const p = c.spot(i * gapLen, side * edge);
     if (!eye.sees(p.x, p.y, 4)) continue;
-    const q = T.spot(c, (i + 1) * gapLen, side * edge);
+    const q = c.spot((i + 1) * gapLen, side * edge);
     out.push({ depth: Math.max(eye.depth(p.x, p.y), eye.depth(q.x, q.y)), draw: () => {
-      const h1 = T.height(c, i * gapLen), h2 = T.height(c, (i + 1) * gapLen), a = eye.at(p.x, p.y, h1 + 0.25), b = eye.at(q.x, q.y, h2 + 0.25), a2 = eye.at(p.x, p.y, h1 + 0.7), b2 = eye.at(q.x, q.y, h2 + 0.7), foot = eye.at(p.x, p.y, h1);
+      const h1 = c.height(i * gapLen), h2 = c.height((i + 1) * gapLen), a = eye.at(p.x, p.y, h1 + 0.25), b = eye.at(q.x, q.y, h2 + 0.25), a2 = eye.at(p.x, p.y, h1 + 0.7), b2 = eye.at(q.x, q.y, h2 + 0.7), foot = eye.at(p.x, p.y, h1);
       rope(g, foot, a2, shade(L.rail, -0.35), 0.12);
       poly(g, [a, b, b2, a2], i % 8 === 0 ? L.kerb[1] : L.rail, Math.max(1, a.k * 0.045));
     } });
   }
-  for (const p of c.posts) if (eye.sees(p.x, p.y, 2)) out.push({ depth: eye.depth(p.x, p.y), draw: () => { const z = T.height(c, p.s); shadow(s, { x: p.x, y: p.y, z, a: 0 }, z + 0.01, 0.8, 0.8); const b = body(s, { x: p.x, y: p.y, z, a: T.heading(c, p.s) }); for (let i = 0; i < 4; i++) b.box(i, 0, 0, i * 0.42, 1.15, 1.15, 0.42, i % 2 ? '#f5f1e6' : '#e2402b'); b.draw(); } });
-  for (const r of c.ramps) { const m = T.spot(c, r.s + 3, r.off); if (eye.sees(m.x, m.y, 6)) out.push({ depth: eye.depth(m.x, m.y) + 4, draw: () => wedge(s, r) }); }
+  for (const p of c.posts) if (eye.sees(p.x, p.y, 2)) out.push({ depth: eye.depth(p.x, p.y), draw: () => { const z = c.height(p.s); shadow(s, { x: p.x, y: p.y, z, a: 0 }, z + 0.01, 0.8, 0.8); const b = body(s, { x: p.x, y: p.y, z, a: c.angle(p.s) }); for (let i = 0; i < 4; i++) b.box(i, 0, 0, i * 0.42, 1.15, 1.15, 0.42, i % 2 ? '#f5f1e6' : '#e2402b'); b.draw(); } });
+  for (const r of c.ramps) { const m = c.spot(r.s + 3, r.off); if (eye.sees(m.x, m.y, 6)) out.push({ depth: eye.depth(m.x, m.y) + 4, draw: () => wedge(s, r) }); }
   for (const m of c.magnets) {
-    const p = T.spot(c, m.s, 0);
+    const p = c.spot(m.s, 0);
     if (!eye.sees(p.x, p.y, 16)) continue;
-    const z = T.height(c, m.s), feet = [-1, 1].map(i => T.spot(c, m.s, i * (c.half + T.SHOULDER + 1.4))), x = T.magnetAt(m, s.t), q = T.spot(c, m.s, x), TOPZ = 6.5;
-    for (const f of feet) out.push({ depth: eye.depth(f.x, f.y), draw: () => { const b = body(s, { ...f, z: Math.min(z, L.low), a: T.heading(c, m.s) }); b.box(0, 0, 0, 0, 1.6, 1.6, 0.7, '#8d8793'); b.box(1, 0, 0, 0.7, 0.7, 0.7, z - Math.min(z, L.low) + TOPZ - 0.7, '#f2b632'); b.draw(); } });
+    const z = c.height(m.s), feet = [-1, 1].map(i => c.spot(m.s, i * (c.half + T.SHOULDER + 1.4))), x = T.magnetAt(m, s.t), q = c.spot(m.s, x), TOPZ = 6.5;
+    for (const f of feet) out.push({ depth: eye.depth(f.x, f.y), draw: () => { const b = body(s, { ...f, z: Math.min(z, L.low), a: c.angle(m.s) }); b.box(0, 0, 0, 0, 1.6, 1.6, 0.7, '#8d8793'); b.box(1, 0, 0, 0.7, 0.7, 0.7, z - Math.min(z, L.low) + TOPZ - 0.7, '#f2b632'); b.draw(); } });
     out.push({ depth: eye.depth(q.x, q.y), draw: () => {
       shadow(s, { ...q, z, a: 0 }, z + 0.02, T.MAGNET, T.MAGNET);
       const top = eye.at(q.x, q.y, z + TOPZ), low = eye.at(q.x, q.y, z + 1.5); rope(g, top, low, '#4a3a44', 0.12);
@@ -313,7 +313,7 @@ export function standing(s: Scene): Thing[] {
   return out;
 }
 function wedge(s: Scene, r: T.Ramp) {
-  const { g, eye, track: c } = s, at = (d: number, off: number, up: number) => { const p = T.spot(c, r.s + d, r.off + off); return eye.at(p.x, p.y, T.height(c, r.s + d) + up); }, w = r.wide / 2, l = T.RAMP.long, h = T.RAMP.high, e = eye.k * 0.07;
+  const { g, eye, track: c } = s, at = (d: number, off: number, up: number) => { const p = c.spot(r.s + d, r.off + off); return eye.at(p.x, p.y, c.height(r.s + d) + up); }, w = r.wide / 2, l = T.RAMP.long, h = T.RAMP.high, e = eye.k * 0.07;
   const face = (p: Pt[], color: string) => { let area = 0; p.forEach((m, i) => { const q = p[(i + 1) % p.length]; area += m.x * q.y - q.x * m.y; }); if (area > 0) poly(g, p, color, e); };
   face([at(l, w, 0), at(l, -w, 0), at(l, -w, h), at(l, w, h)], '#9c3f2c');
   face([at(0, w, 0), at(l, w, 0), at(l, w, h)], '#8a3626'); face([at(l, -w, 0), at(0, -w, 0), at(l, -w, h)], '#b04a35');

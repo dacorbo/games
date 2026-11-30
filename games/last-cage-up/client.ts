@@ -3,29 +3,39 @@ import * as G from './rules.ts';
 import * as M from './mine.ts';
 import * as P from './physics.ts';
 import * as S from './sounds.ts';
-import { FONT, Fx, words } from './fx.ts';
+import { Fx, words } from './fx.ts';
 import { INK, ORE_COLOR, glint, oreSprite, paintCart, paintMiner, paintOperator } from './folk.ts';
-import { Hud, el, type Doom } from './hud.ts';
+import { Hud, type Doom } from './hud.ts';
 import { Predictor } from './predict.ts';
 import { Dark, World, bandAt, glowSprite, paintCageBack, paintCageFront, paintPithead, paintShed, paintSky, paintWater, type Eye, type Lamp } from './scene.ts';
 import { tutorial } from './tutorial.ts';
 import art from './art.svg';
 import { COLORS, TICK } from '../../shared/protocol.ts';
 import * as A from '../../shared/client/audio.ts';
-import { controls } from '../../shared/client/controls.ts';
-import { fit } from '../../shared/client/draw.ts';
-import { padReader, steps, usingPad } from '../../shared/client/pad.ts';
 import { Timeline } from '../../shared/client/timeline.ts';
-import { touchButton, touchStick, usingTouch } from '../../shared/client/touch.ts';
-import type { ClientGame, GameContext, GameScreen } from '../../shared/client/game.ts';
+import { Shake } from '../../kit/canvas/fx.ts';
+import { still } from '../../kit/canvas/motion.ts';
+import { ease } from '../../kit/canvas/smooth.ts';
+import { Stage } from '../../kit/canvas/stage.ts';
+import { widthOf } from '../../kit/canvas/text.ts';
+import { Camera } from '../../kit/canvas/view.ts';
+import type { Context, Screen } from '../../kit/game.ts';
+import { actions, button, stick } from '../../kit/input/actions.ts';
+import { device, forDevice } from '../../kit/input/device.ts';
+import { clamp } from '../../kit/math.ts';
+import { el } from '../../kit/ui/dom.ts';
 
-const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const BEHIND = 0.085;
 type Snap = { time: number; v: G.View; own: G.Own; loot: Map<number, G.Loot> };
 /** Someone as drawn. The cart trails after them on its rope. */
 type Actor = { id: number; x: number; y: number; vx: number; vy: number; a: number; here: boolean; walk: number; face: number; load: number; dig: boolean; dx: number; dy: number; climb: boolean; ram: boolean; stun: boolean; safe: boolean; ride: boolean; kinds: number[]; cart: { x: number; y: number; vy: number; roll: number; tilt: number; set: boolean } };
 const newActor = (id: number): Actor => ({ id, x: 0, y: 0, vx: 0, vy: 0, a: 0, here: false, walk: 0, face: 1, load: 0, dig: false, dx: 0, dy: 0, climb: false, ram: false, stun: false, safe: false, ride: false, kinds: [], cart: { x: 0, y: 0, vy: 0, roll: 0, tilt: 0, set: false } });
 
+const HINT = {
+  keys: 'WASD moves, digs and climbs. Space rams. E throws out your cheapest ore. Q drops dynamite.',
+  pad: 'Left stick moves and digs, A rams, B throws out your cheapest ore, Y drops dynamite.',
+  touch: 'Drag on the left to move, dig and climb.',
+};
 // What the operator has to say.
 const SAY = {
   down: ['Coming down. Try not to look so greedy.', 'Down again. My knees, your fortune.', 'Cage is on its way. Wipe your boots.'],
@@ -41,22 +51,24 @@ const SAY = {
   mother: ['Feel that? Something big’s come loose. Five of something.'],
 };
 
-function open(ctx: GameContext): GameScreen {
+function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, G.Own> {
   const { myId, signal, spectating } = ctx;
-  const cv = document.createElement('canvas'), g = cv.getContext('2d')!, hud = new Hud(spectating);
-  const edge = el('div', 'lc-red');
+  const stage = new Stage(ctx.stage, 'The mine'), { cv, g } = stage, edge = el('div', 'lc-red');
   let reddened = 0;
-  cv.ariaLabel = 'The mine';
-  const part = (cls: string, label: string, text = '') => { const e = el('div', 'lc-touch ' + cls, text); e.ariaLabel = label; return e; };
-  const zMove = part('move', 'Move and dig'), zRam = part('ram', 'Ram', 'RAM'), zDump = part('dump', 'Dump ore', 'DUMP'), zDyn = part('dyn', 'Dynamite', 'TNT');
-  ctx.stage.append(cv, el('div', 'lc-dim'), edge, hud.root, ...(spectating ? [] : [zMove, zRam, zDump, zDyn]));
-  const read = controls(signal), readPad = padReader(), stick = touchStick(zMove, signal), tRam = touchButton(zRam, signal), tDump = touchButton(zDump, signal), tDyn = touchButton(zDyn, signal);
-  const me = new Predictor(), world = new World(), dark = new Dark(), fx = new Fx(still), timeline = new Timeline<Snap>();
+  ctx.stage.append(el('div', 'lc-dim'), edge);
+  const hud = new Hud(ctx.stage, signal, spectating), zone = (cls: string, label: string, text?: string) => ({ label, text, cls: 'lc-touch ' + cls });
+  const input = actions(ctx, {
+    way: stick({ touch: zone('move', 'Move and dig') }),
+    ram: button({ keys: ['Space'], pad: ['A', 'RB', 'RT'], touch: zone('ram', 'Ram', 'RAM') }),
+    dump: button({ keys: ['KeyE'], pad: ['B', 'X'], touch: zone('dump', 'Dump ore', 'DUMP') }),
+    dyn: button({ keys: ['KeyQ'], pad: ['Y', 'LT'], touch: zone('dyn', 'Dynamite', 'TNT') }),
+  });
+  const me = new Predictor(), world = new World(), dark = new Dark(), fx = new Fx(), timeline = new Timeline<Snap>(), cam = new Camera(), shake = new Shake(1.4);
   if (spectating) world.dark = 96;
   let snap: Snap | null = null, arrived = 0, role: 'miner' | 'spectator' = spectating ? 'spectator' : 'miner';
   const actors = new Map<number, Actor>(), mine = newActor(myId);
   let acc = 0, prev = { x: 0, y: 0 }, ctl = { dx: 0, dy: 0 };
-  let cam = { x: 0, y: 0, k: 0, set: false }, shake = 0, floor = M.SKY, water = 1e9, wheel = 0, sway = 0, flash = 0, hurt = 0;
+  let floor = M.SKY, water = 1e9, wheel = 0, sway = 0, flash = 0, hurt = 0;
   let beeped = 99, chipped = 0, stepped = 0, dumped = 0, dug = 0, got = 0, missedBy = false, wasHeavy = 0, creaked = 0, hudAt = 0, mapAt = 0, rammed = false, lastCall = 99;
   const ownDug = new Map<number, number>(), ownTook = new Map<number, number>();
   let later: { at: number; run: () => void }[] = [];
@@ -69,7 +81,7 @@ function open(ctx: GameContext): GameScreen {
   const name = (id: number) => player(id)?.name || ctx.players().find(p => p.id === id)?.name || 'Someone';
   const color = (id: number) => COLORS[player(id)?.color ?? 0];
   const clock = () => (snap ? snap.v.clock + now0() - arrived : 0);
-  const play = (s: Parameters<typeof A.effect>[0], x = cam.x) => A.effect(s, clock(), Math.max(-1, Math.min(1, (x - cam.x) / 14)));
+  const play = (s: Parameters<typeof A.effect>[0], x = cam.x) => A.effect(s, clock(), clamp((x - cam.x) / 14, -1, 1));
   let said = 0, saidAt = -9;
   const op = (what: keyof typeof SAY, fill: Record<string, string | number> = {}, always = true) => {
     const now = now0();
@@ -92,7 +104,7 @@ function open(ctx: GameContext): GameScreen {
     sheds = v.players.filter(p => p.claim >= 0).map(p => ({ x: p.claim + 0.5, id: p.id }));
     for (const e of v.events) publicly(e, v, now);
     for (const e of own.events) event(e, v, now);
-    for (const n of own.noise) { noises.push({ ...n, at: now }); if (noises.length > 24) noises.shift(); const x = cam.x + Math.cos(n.dir * Math.PI / 4) * 14; play(S.far(n.k, n.loud), x); if (n.k === 'blast' && !still) shake = Math.max(shake, 0.08 * n.loud); }
+    for (const n of own.noise) { noises.push({ ...n, at: now }); if (noises.length > 24) noises.shift(); const x = cam.x + Math.cos(n.dir * Math.PI / 4) * 14; play(S.far(n.k, n.loud), x); if (n.k === 'blast') shake.hit(0.08 * n.loud); }
     if (was?.phase === 'intro' && v.phase === 'play') { play(S.go); hud.call('DIG!', '#ffcf3a', now, 'Ore in your cart, and your cart in the cage'); }
     if (v.phase === 'intro' && Math.ceil(v.left) < beeped && v.left <= 3) { beeped = Math.ceil(v.left); play(S.tick(11 - beeped, false)); }
     const c = v.cage, secs = Math.ceil(v.left);
@@ -100,20 +112,21 @@ function open(ctx: GameContext): GameScreen {
     if (c.state !== 'boarding' && v.phase === 'play') beeped = 99;
     if (was?.cage.state === 'parked' && c.state === 'moving') op('down', {}, false);
     if (c.state === 'boarding') { const h = c.weight > c.limit ? 2 : c.weight > c.limit * 0.88 ? 1 : 0; if (h > wasHeavy) op(h === 2 ? 'heavy' : 'near', {}, h === 2); if (h === 2 && wasHeavy < 2) play(S.creak); wasHeavy = h; } else wasHeavy = 0;
-    if (was && was.cage.state !== 'overload' && c.state === 'overload') { play(S.overload); op('over'); hud.hush(); if (!still) shake = 0.35; lastCall = 99; }
+    if (was && was.cage.state !== 'overload' && c.state === 'overload') { play(S.overload); op('over'); hud.hush(); shake.hit(0.35); lastCall = 99; }
     if (c.state === 'overload') { if (now > creaked) { creaked = now + 0.8; play(S.creak); } const n = Math.ceil(c.left); if (n < lastCall) { lastCall = n; play(S.tick(Math.max(1, n + 1), true)); } } else lastCall = 99;
     if (was?.cage.state === 'overload' && c.state === 'rising' && !c.cut.length) op('saved');
     if (v.phase === 'over') hud.finish(v, myId);
+    input.show(v.phase !== 'over');
     if (was && was.phase !== 'over' && v.phase === 'over') play(S.award);
-    if (first) { cam.set = false; floor = c.floor; water = v.water; }
+    if (first) { cam.cut(); floor = c.floor; water = v.water; }
     paintHud(now);
-    ctx.hint(spectating ? '' : role === 'spectator' ? 'You’re in from the next match.' : v.phase === 'over' ? '' : usingTouch() && !usingPad() ? 'Drag on the left to move, dig and climb.' : usingPad() ? 'Left stick moves and digs, A rams, B throws out your cheapest ore, Y drops dynamite.' : 'WASD moves, digs and climbs. Space rams. E throws out your cheapest ore. Q drops dynamite.');
+    ctx.hint(spectating ? '' : role === 'spectator' ? 'You’re in from the next match.' : v.phase === 'over' ? '' : forDevice(HINT));
   }
   function publicly(e: G.GameEvent, v: G.View, now: number) {
     const c = v.cage;
     // Payday has the screen to itself first.
-    if (e.e === 'trip' && e.n > 1) { later.push({ at: now + 1.5, run: () => hud.call(e.n === v.trips ? 'LAST TRIP' : `TRIP ${e.n}`, '#ffcf3a', now0(), e.n === v.trips ? 'The mine is flooding. What you leave below is lost.' : `The cage only lifts ${c.limit} now`, 2.4) }); if (e.n === v.trips) { play(S.mother); op('mother'); if (!still) shake = 0.5; } else play(S.go); }
-    else if (e.e === 'arrive') { play(S.arrive); op('arrive', { limit: c.limit }); if (!still) fx.dust(v.mine.cx + 0.5, v.mine.stops[v.trip - 1], 16, '#c9a98a', 6); }
+    if (e.e === 'trip' && e.n > 1) { later.push({ at: now + 1.5, run: () => hud.call(e.n === v.trips ? 'LAST TRIP' : `TRIP ${e.n}`, '#ffcf3a', now0(), e.n === v.trips ? 'The mine is flooding. What you leave below is lost.' : `The cage only lifts ${c.limit} now`, 2.4) }); if (e.n === v.trips) { play(S.mother); op('mother'); shake.hit(0.5); } else play(S.go); }
+    else if (e.e === 'arrive') { play(S.arrive); op('arrive', { limit: c.limit }); if (!still()) fx.dust(v.mine.cx + 0.5, v.mine.stops[v.trip - 1], 16, '#c9a98a', 6); }
     else if (e.e === 'board') { play(S.board); if (e.id === myId) fx.say(mine.x, mine.y - 2.4, 'Aboard', '#8ef06a', now, 1.4); }
     else if (e.e === 'off') play(S.off);
     else if (e.e === 'bell') { play(S.bell); missedBy = role === 'miner' && !c.aboard.includes(myId); if (missedBy) { hud.call('MISSED IT!', '#ff6a4a', now, v.trip === v.trips ? 'That was the last cage up' : 'You keep your cart. Another cage comes next trip.', 2.6); play(S.missed); } }
@@ -132,7 +145,7 @@ function open(ctx: GameContext): GameScreen {
     play(S.cut); const who = name(id);
     hud.call(own ? 'SNIP! YOURS.' : 'SNIP!', color(id), now, own ? `${value} of ore, gone. You still ride up.` : `${who}’s cart is gone. ${value} of ore with it.`, 2.4);
     op('cut', { name: who });
-    if (!still) shake = 0.7;
+    shake.hit(0.7);
     flash = own ? 0.8 : 0.35;
     const x = a?.cart.x ?? v.mine.cx + 0.5, y = v.cage.floor;
     falling.push({ x, y: y - 0.1, vy: 1, a: 0, va: (Math.random() - 0.5) * 9, color: color(id), kinds: a?.kinds.length ? [...a.kinds] : [0, 0, 0] });
@@ -144,50 +157,40 @@ function open(ctx: GameContext): GameScreen {
     else if (e.e === 'hit') {
       play(S.hit, e.x); fx.ring(e.x, e.y, '#fff0c8', now); fx.chips(e.x, e.y, 14, [color(e.id), '#ffcf3a', '#fff0c8'], 9);
       const own = e.id === myId, by = e.by === myId;
-      if (own) { hurt = 1; if (!still) shake = 0.45; if (!v.cage.aboard.includes(myId)) hud.call('RAMMED!', '#ff6a4a', now, e.n ? `${name(e.by)} knocked ${e.value} out of your cart` : `by ${name(e.by)}`, 1.4); }
-      else if (by) { if (!still) shake = 0.25; rammed = true; }
+      if (own) { hurt = 1; shake.hit(0.45); if (!v.cage.aboard.includes(myId)) hud.call('RAMMED!', '#ff6a4a', now, e.n ? `${name(e.by)} knocked ${e.value} out of your cart` : `by ${name(e.by)}`, 1.4); }
+      else if (by) { shake.hit(0.25); rammed = true; }
       fx.say(e.x, v.cage.aboard.includes(e.id) ? e.y + 2.6 : e.y - 1.5, e.n ? `−${e.value}` : 'BONK', own ? '#ff6a4a' : by ? '#ffcf3a' : '#fff0c8', now, by || own ? 1.5 : 1.1);
     } else if (e.e === 'spill') {
       if (e.id === myId && e.n === 1 && now - dumped < 0.5) return;
       play(S.spill, e.x); if (e.n > 1) fx.say(e.x, e.y - 1.4, `spilled ${e.n}`, e.id === myId ? '#ff9a6a' : '#e9d6a8', now, 0.9);
     } else if (e.e === 'fuse') play(S.fuse, e.x);
-    else if (e.e === 'blast') { play(S.blast, e.x); if (!still) { const d = Math.hypot(e.x - cam.x, e.y - cam.y); shake = Math.max(shake, Math.min(1, 9 / (d + 4))); flash = Math.max(flash, Math.min(0.75, 7 / (d + 4))); } fx.boom(e.x, e.y, now); }
+    else if (e.e === 'blast') { play(S.blast, e.x); if (!still()) { const d = Math.hypot(e.x - cam.x, e.y - cam.y); shake.hit(Math.min(1, 9 / (d + 4))); flash = Math.max(flash, Math.min(0.75, 7 / (d + 4))); } fx.boom(e.x, e.y, now); }
     else if (e.e === 'take') { const early = now - (ownTook.get(e.id) ?? -9) < 1.5; if (early && !e.from) return; if (!early) got++; if (!early || e.from) play(e.from ? S.steal : S.ore(e.kind)); fx.say(mine.x, v.cage.aboard.includes(myId) ? mine.y + 2 : mine.y - 1.2, e.from ? `+${G.VALUE[e.kind]} stolen from ${name(e.from)}` : `+${G.VALUE[e.kind]}`, e.from ? '#8ef06a' : ORE_COLOR[e.kind], now, e.from ? 1.15 : 1, e.kind); }
     else if (e.e === 'full') { play(S.full); fx.say(mine.x, mine.y - 1.9, 'Cart full', '#ff9a6a', now, 1.1); }
   }
   const crumble = (x: number, y: number, m: number, k: number) => { const b = bandAt(x, y); fx.chips(x, y, m === M.DIRT || m === M.RUBBLE ? 7 : 10, [m === M.HARD ? b.hard : m === M.ROCK ? b.stone : b.fill, b.lit], 5); fx.dust(x, y, 2, b.lit, 1.6); if (k && k <= 5) fx.chips(x, y, 5, [ORE_COLOR[k]], 6); };
 
   // ---- playing ----
-  const keys = new Set<string>(), tapped = new Set<string>();
-  addEventListener('keydown', e => {
-    if (!['KeyE', 'KeyQ'].includes(e.code) || e.repeat || e.ctrlKey || e.metaKey || e.altKey || (e.target instanceof Element && e.target.closest('button,input,select'))) return;
-    e.preventDefault(); keys.add(e.code); tapped.add(e.code);
-  }, { signal });
-  addEventListener('keyup', e => keys.delete(e.code), { signal });
-  addEventListener('blur', () => keys.clear(), { signal });
   function tick() {
     acc -= TICK;
-    const k = read(), pad = readPad(), s = stick(), on = (c: string) => keys.has(c) || tapped.has(c);
-    const c = { dx: k.dx, dy: k.dy, ram: k.a, dump: on('KeyE'), dyn: on('KeyQ') };
-    tapped.clear();
-    if (pad) { const d = steps(pad); if (d.dx || d.dy) Object.assign(c, d); c.ram ||= pad.held('A', 'RB', 'RT'); c.dump ||= pad.held('B', 'X'); c.dyn ||= pad.held('Y', 'LT'); }
-    const r = tRam(), d = tDump(), y = tDyn();
-    if (usingTouch() && !usingPad()) { const n = Math.hypot(s.x, s.y); if (n) { c.dx = Math.abs(s.x / n) > 0.42 ? Math.sign(s.x) : 0; c.dy = Math.abs(s.y / n) > 0.42 ? Math.sign(s.y) : 0; } c.ram ||= r; c.dump ||= d; c.dyn ||= y; }
+    const { way, ram, dump, dyn } = input.read(), c = { dx: way.dx, dy: way.dy, ram: ram.on, dump: dump.on, dyn: dyn.on };
+    // A thumb slants sooner, for digging at an angle.
+    if (way.from === 'touch') { const n = Math.hypot(way.x, way.y), step = (v: number) => (Math.abs(v / n) > 0.42 ? Math.sign(v) : 0); c.dx = step(way.x); c.dy = step(way.y); }
     if (!snap || role !== 'miner' || spectating) return;
     ctl.dx = c.dx; ctl.dy = c.dy;
     const b = me.body;
     if (b) { prev.x = b.x; prev.y = b.y; }
-    const { input, hits } = me.tick(c);
-    if (input) ctx.send(input);
+    const { input: sent, hits } = me.tick(c);
+    if (sent) ctx.send(sent);
     const now = now0();
     for (const h of hits) {
       if (h.e === 'dug') {
         const x = h.i % me.ground.W + 0.5, y2 = Math.floor(h.i / me.ground.W) + 0.5, m = M.matOf(h.v), o = M.oreOf(h.v);
         if (now - (ownDug.get(h.i) ?? -9) < 0.6) continue; // dug again after a correction
         ownDug.set(h.i, now); if (ownDug.size > 200) ownDug.delete(ownDug.keys().next().value!);
-        if (me.known[h.i]) { crumble(x, y2, m, o); dug++; play(S.crumble(m)); if (m === M.HARD && !still) shake = Math.max(shake, 0.1); }
+        if (me.known[h.i]) { crumble(x, y2, m, o); dug++; play(S.crumble(m)); if (m === M.HARD) shake.hit(0.1); }
         if (o && h.kept) { got++; play(S.ore(o)); fx.say(x, y2 - 0.6, `+${G.VALUE[o]}`, ORE_COLOR[o], now, o === 1 ? 0.85 : 1.1, o); }
-      } else if (h.e === 'land') { if (h.drop > 3) { play(S.land(h.drop)); if (b) fx.dust(b.x, b.y + 0.7, Math.min(10, h.drop), '#c9a98a', 3); if (h.drop > 10 && !still) shake = Math.max(shake, 0.15); } }
+      } else if (h.e === 'land') { if (h.drop > 3) { play(S.land(h.drop)); if (b) fx.dust(b.x, b.y + 0.7, Math.min(10, h.drop), '#c9a98a', 3); if (h.drop > 10) shake.hit(0.15); } }
       else if (h.e === 'ram') { play(S.ram); if (b) fx.dust(b.x - b.rx * 0.6, b.y + 0.4, 6, '#e9d6a8', 3); }
       else if (h.e === 'take') { if (now - (ownTook.get(h.id) ?? -9) > 1.5) { got++; play(S.ore(h.kind)); fx.say(mine.x, mine.y + (snap.v.cage.aboard.includes(myId) ? 2 : -1.2), `+${G.VALUE[h.kind]}`, ORE_COLOR[h.kind], now, 1, h.kind); } ownTook.set(h.id, now); if (ownTook.size > 80) ownTook.delete(ownTook.keys().next().value!); }
       else { dumped = now; play(S.dump); fx.say(mine.x, mine.y - 1.2, `−${G.VALUE[h.kind]}`, '#e9d6a8', now, 0.9, h.kind); }
@@ -210,10 +213,10 @@ function open(ctx: GameContext): GameScreen {
     const d = list.sort((a, b) => b.load - a.load || b.i - a.i)[0];
     return d.load ? { id: d.id, name: name(d.id), color: player(d.id)?.color ?? 0, load: d.load, mine: d.id === myId } : null;
   }
-  const touching = () => usingTouch() && !usingPad();
+  const touching = () => device() === 'touch';
   function coach(v: G.View) {
     if (role !== 'miner' || !me.body) return '';
-    const c = v.cage, aboard = c.aboard.includes(myId), t = touching(), pad = usingPad(), down = t ? 'the stick' : pad ? 'the left stick' : '[S]', ram = t ? 'RAM' : pad ? '[A]' : '[Space]', near = snap!.own.seen.find(s => Math.hypot(s.x - mine.x, s.y - mine.y) < 6 && !s.ride);
+    const c = v.cage, aboard = c.aboard.includes(myId), t = touching(), pad = device() === 'pad', down = t ? 'the stick' : pad ? 'the left stick' : '[S]', ram = t ? 'RAM' : pad ? '[A]' : '[Space]', near = snap!.own.seen.find(s => Math.hypot(s.x - mine.x, s.y - mine.y) < 6 && !s.ride);
     if (v.trip === v.trips && !v.left && !aboard && c.state !== 'boarding') return 'That was the last cage. What’s in your cart is the mountain’s now.';
     if (c.state === 'overload') return '';
     if (v.trip > 2 && !(c.state === 'boarding' && c.weight > c.limit && aboard)) return '';
@@ -237,7 +240,7 @@ function open(ctx: GameContext): GameScreen {
     const b = me.body;
     hud.setDepth(b ? (b.y < M.SKY ? 'Surface' : `${Math.round((b.y - M.SKY) * 2)} ft down`) : `Cage ${v.cage.floor <= M.SKY ? 'up top' : `${Math.round((v.cage.floor - M.SKY) * 2)} ft down`}`);
     const line = coach(v);
-    hud.update({ v, myId, name, watching: spectating || role === 'spectator', cart: b ? b.cart : null, load: b ? P.load(b) : 0, sticks: own.sticks, aboard: v.cage.aboard.includes(myId), cool: b?.cool ?? 0, doom: v.cage.state === 'overload' || v.cage.state === 'boarding' ? doom() : null, coach: line, touch: touching(), pad: usingPad() }, now);
+    hud.update({ v, myId, name, watching: spectating || role === 'spectator', cart: b ? b.cart : null, load: b ? P.load(b) : 0, sticks: own.sticks, aboard: v.cage.aboard.includes(myId), cool: b?.cool ?? 0, doom: v.cage.state === 'overload' || v.cage.state === 'boarding' ? doom() : null, coach: line, touch: touching(), pad: device() === 'pad' }, now);
     if (now > mapAt) { mapAt = now + 0.12; minimap(v); }
   }
   function minimap(v: G.View) {
@@ -251,7 +254,7 @@ function open(ctx: GameContext): GameScreen {
     c.fillStyle = v.cage.state === 'overload' ? '#ff4a30' : '#ffcf3a'; c.strokeStyle = INK; c.lineWidth = 2; c.beginPath(); c.roundRect(X(cx + 0.5) - d * 0.8, Y(v.cage.floor) - d * 1.5, d * 1.6, d * 1.5, 2); c.fill(); c.stroke();
     if (v.water < H) { c.fillStyle = '#3fa7b8aa'; c.fillRect(0, Y(v.water), mw, mh); }
     for (const a of actors.values()) if (a.here) { c.fillStyle = color(a.id); c.beginPath(); c.arc(X(a.x), Y(a.y), d * 0.6, 0, 7); c.fill(); c.stroke(); }
-    if (me.body) { const pulse = still ? 0 : Math.sin(now0() * 6) * 0.5 + 0.5; c.strokeStyle = '#fff8ea'; c.lineWidth = 2; c.beginPath(); c.arc(X(mine.x), Y(mine.y), d * (1 + pulse * 0.5), 0, 7); c.stroke(); c.fillStyle = color(myId); c.beginPath(); c.arc(X(mine.x), Y(mine.y), d * 0.8, 0, 7); c.fill(); }
+    if (me.body) { const pulse = still() ? 0 : Math.sin(now0() * 6) * 0.5 + 0.5; c.strokeStyle = '#fff8ea'; c.lineWidth = 2; c.beginPath(); c.arc(X(mine.x), Y(mine.y), d * (1 + pulse * 0.5), 0, 7); c.stroke(); c.fillStyle = color(myId); c.beginPath(); c.arc(X(mine.x), Y(mine.y), d * 0.8, 0, 7); c.fill(); }
   }
 
   // ---- drawing ----
@@ -282,28 +285,28 @@ function open(ctx: GameContext): GameScreen {
       g.strokeStyle = INK; g.lineWidth = k * 0.08; g.lineCap = 'round'; g.beginPath(); g.moveTo(X(a.x - a.face * 0.1), Y(a.y + 0.25)); g.quadraticCurveTo(X((a.x + c.x) / 2), Y((a.y + c.y) / 2 + 0.25), X(c.x), Y(c.y - 0.5)); g.stroke(); g.strokeStyle = '#c9a06a'; g.lineWidth = k * 0.035; g.stroke();
       g.save(); g.translate(X(c.x), Y(c.y + 0.1)); g.scale(k, k); if (c.tilt) g.rotate(c.tilt); paintCart(g, a.kinds, col, c.roll); g.restore();
     }
-    if (a.ram && !still) for (let i = 1; i < 4; i++) { g.globalAlpha = a.a * 0.16 * (4 - i); g.save(); g.translate(X(a.x - a.vx * 0.02 * i), Y(a.y - a.vy * 0.02 * i)); g.scale(k, k); paintMiner(g, { ...pose(a, who, now) }); g.restore(); }
+    if (a.ram && !still()) for (let i = 1; i < 4; i++) { g.globalAlpha = a.a * 0.16 * (4 - i); g.save(); g.translate(X(a.x - a.vx * 0.02 * i), Y(a.y - a.vy * 0.02 * i)); g.scale(k, k); paintMiner(g, { ...pose(a, who, now) }); g.restore(); }
     g.globalAlpha = a.a;
     g.save(); g.translate(X(a.x), Y(a.y)); g.scale(k, k);
-    if (a.safe && !a.ride && snap!.v.phase === 'play') { g.strokeStyle = '#fff3c4'; g.globalAlpha = a.a * (0.4 + (still ? 0 : Math.sin(now * 12) * 0.2)); g.lineWidth = 0.08; g.setLineDash([0.3, 0.2]); g.beginPath(); g.ellipse(0, -0.1, 0.92, 1.12, 0, 0, 7); g.stroke(); g.setLineDash([]); g.globalAlpha = a.a; }
+    if (a.safe && !a.ride && snap!.v.phase === 'play') { g.strokeStyle = '#fff3c4'; g.globalAlpha = a.a * (0.4 + (still() ? 0 : Math.sin(now * 12) * 0.2)); g.lineWidth = 0.08; g.setLineDash([0.3, 0.2]); g.beginPath(); g.ellipse(0, -0.1, 0.92, 1.12, 0, 0, 7); g.stroke(); g.setLineDash([]); g.globalAlpha = a.a; }
     paintMiner(g, pose(a, who, now));
     g.restore(); g.globalAlpha = 1;
   }
-  const posed = { color: '', who: 0, face: 1, walk: 0, speed: 0, vy: 0, dig: false, dx: 0, dy: 0, climb: false, ram: false, stun: false, now: 0, still };
-  function pose(a: Actor, who: number, now: number) { posed.color = color(who); posed.who = who; posed.face = a.face; posed.walk = a.walk; posed.speed = Math.abs(a.vx); posed.vy = a.vy; posed.dig = a.dig; posed.dx = a.dx; posed.dy = a.dy; posed.climb = a.climb; posed.ram = a.ram; posed.stun = a.stun; posed.now = now; return posed; }
+  const posed = { color: '', who: 0, face: 1, walk: 0, speed: 0, vy: 0, dig: false, dx: 0, dy: 0, climb: false, ram: false, stun: false, now: 0, still: false };
+  function pose(a: Actor, who: number, now: number) { posed.color = color(who); posed.who = who; posed.face = a.face; posed.walk = a.walk; posed.speed = Math.abs(a.vx); posed.vy = a.vy; posed.dig = a.dig; posed.dx = a.dx; posed.dy = a.dy; posed.climb = a.climb; posed.ram = a.ram; posed.stun = a.stun; posed.now = now; posed.still = still(); return posed; }
   /** What is in a cart nobody has looked into: lumps, by weight. */
   const lumps = (load: number, have: number[]) => { const n = Math.ceil(load / 1.6); while (have.length < n) have.push(0); if (have.length > n) have.length = n; return have; };
 
   function frame(now: number, dt: number) {
-    const { w, h } = fit(g);
-    if (!snap || !w || !h) return;
-    const { v } = snap, dpr = w / cv.clientWidth || 1, { W, H, cx, stops } = v.mine;
+    if (!stage.begin() || !snap) return;
+    const { w, h, dpr } = stage;
+    const { v } = snap, { W, H, cx, stops } = v.mine;
     if (later.length) { const due = later.filter(l => l.at <= now); later = later.filter(l => l.at > now); for (const l of due) l.run(); }
     acc = Math.min(TICK, acc + dt); me.fade(dt);
     const { a: s0, b: s1, f } = timeline.at(now, BEHIND);
     const lerp = (a: number, b: number) => a + (b - a) * f, jump = Math.abs(s1.v.cage.floor - s0.v.cage.floor) > 6, wasFloor = floor;
     floor = jump ? s1.v.cage.floor : lerp(s0.v.cage.floor, s1.v.cage.floor);
-    wheel += (floor - wasFloor) * 0.9; sway = Math.max(-0.35, Math.min(0.35, sway)); sway += ((still ? 0 : Math.sin(now * 1.7) * 0.1 + (floor - wasFloor) * 0.4) - sway) * Math.min(1, dt * 4);
+    wheel += (floor - wasFloor) * 0.9; sway = Math.max(-0.35, Math.min(0.35, sway)); sway += ((still() ? 0 : Math.sin(now * 1.7) * 0.1 + (floor - wasFloor) * 0.4) - sway) * Math.min(1, dt * 4);
     water = lerp(s0.v.water, s1.v.water);
     if (me.changed?.size) { world.touch(me.changed); me.changed.clear(); }
     else if (!me.changed) { world.set({ ...me.ground, cx, stops }, me.known); me.changed = new Set(); }
@@ -337,10 +340,11 @@ function open(ctx: GameContext): GameScreen {
     const wide = w / tk, high = h / tk;
     if (wide < W) tx = Math.max(wide / 2 - 1.5, Math.min(W + 1.5 - wide / 2, tx)); else tx = W / 2;
     ty = Math.max(high / 2 - 4, Math.min(H + 2 - high / 2, ty));
-    if (!cam.set || Math.hypot(tx - cam.x, ty - cam.y) > 45) cam = { x: tx, y: ty, k: tk, set: true };
-    const ease = 1 - Math.exp(-dt * (b ? 7 : 2.4)); cam.x += (tx - cam.x) * ease; cam.y += (ty - cam.y) * ((riding || !b) && v.cage.state === 'rising' ? 1 - Math.exp(-dt * 14) : ease); cam.k += (tk - cam.k) * (1 - Math.exp(-dt * 5)); if (Math.abs(cam.k - tk) < 0.05) cam.k = tk;
-    shake = Math.max(0, shake - dt * 1.4); flash = Math.max(0, flash - dt * 2.2); hurt = Math.max(0, hurt - dt * 2);
-    const e: Eye = { x: cam.x + (Math.random() - 0.5) * shake * 0.7, y: cam.y + (Math.random() - 0.5) * shake * 0.7, k: cam.k, w, h };
+    const rate = b ? 7 : 2.4;
+    cam.follow({ x: tx, y: ty, k: tk }, dt, { rate: { x: rate, y: (riding || !b) && v.cage.state === 'rising' ? 14 : rate }, jump: 45 });
+    if (Math.abs(cam.k - tk) < 0.05) cam.k = tk;
+    flash = Math.max(0, flash - dt * 2.2); hurt = Math.max(0, hurt - dt * 2);
+    const jolt = shake.step(dt, 0.7), e: Eye = { x: cam.x + jolt.x, y: cam.y + jolt.y, k: cam.k, w, h };
     const k = e.k, X = (x: number) => (x - e.x) * k + w / 2, Y = (y: number) => (y - e.y) * k + h / 2, units = () => g.setTransform(k, 0, 0, k, w / 2 - e.x * k, h / 2 - e.y * k), pixels = () => g.setTransform(1, 0, 0, 1, 0, 0);
     const left = e.x - w / 2 / k, right = e.x + w / 2 / k, top = e.y - h / 2 / k, bottom = e.y + h / 2 / k;
 
@@ -354,7 +358,7 @@ function open(ctx: GameContext): GameScreen {
     }
     world.draw(g, e, base);
     // Ore winks, each bit in its own time.
-    if (!still) for (let y = Math.max(M.SKY, Math.floor(top)); y <= bottom; y++) for (let x = Math.max(0, Math.floor(left)); x <= right; x++) {
+    if (!still()) for (let y = Math.max(M.SKY, Math.floor(top)); y <= bottom; y++) for (let x = Math.max(0, Math.floor(left)); x <= right; x++) {
       const i = y * W + x;
       if (y >= H || x >= W || !me.known[i] || !M.oreOf(me.ground.cells[i])) continue;
       const s = Math.sin(now * 1.7 + x * 2.3 + y * 1.1);
@@ -363,7 +367,7 @@ function open(ctx: GameContext): GameScreen {
     if (b) cracks(b, X, Y, k);
     // The next stop calls attention to itself.
     const trip = v.cage.state === 'rising' ? Math.min(v.trips, v.trip + 1) : v.trip, stop = stops[trip - 1];
-    const overCage = v.cage.state === 'overload' || v.cage.weight > v.cage.limit, pulse = overCage && !still ? (Math.sin(now * 14) + 1) / 2 : +overCage;
+    const overCage = v.cage.state === 'overload' || v.cage.weight > v.cage.limit, pulse = overCage && !still() ? (Math.sin(now * 14) + 1) / 2 : +overCage;
     units();
     if (right > cx - 6 && left < cx + 7) { paintCageBack(g, cx, floor, pulse, sway); g.save(); g.translate(cx - 1.5, floor - 0.8); paintOperator(g, now - saidAt < 2, now); g.restore(); }
     pixels();
@@ -371,7 +375,7 @@ function open(ctx: GameContext): GameScreen {
     // Loose ore.
     for (const l of s1.own.loot) {
       if (now - (ownTook.get(l[0]) ?? -9) < 0.35) continue; // in the cart already, as far as we know
-      const q = s0.loot.get(l[0]) ?? l, x = lerp(q[2], l[2]), y = lerp(q[3], l[3]), r = l[1] === 5 ? 1 : l[1] === 3 ? 0.66 : 0.56, bob = still ? 0 : Math.sin(now * 3 + l[0] % 7) * 0.04;
+      const q = s0.loot.get(l[0]) ?? l, x = lerp(q[2], l[2]), y = lerp(q[3], l[3]), r = l[1] === 5 ? 1 : l[1] === 3 ? 0.66 : 0.56, bob = still() ? 0 : Math.sin(now * 3 + l[0] % 7) * 0.04;
       if (x < left - 1 || x > right + 1 || y < top - 1 || y > bottom + 1) continue;
       if (l[1] === 5) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.7; g.drawImage(glowSprite('#ffd060'), X(x - 2), Y(y - 2), k * 4, k * 4); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
       g.globalAlpha = l[4] > 0.4 ? 0.45 : 1; // not ours to pick up yet
@@ -380,17 +384,17 @@ function open(ctx: GameContext): GameScreen {
     for (const a of actors.values()) drawActor(e, a, now, a.id);
     if (b) drawActor(e, mine, now, myId);
     falling = falling.filter(q => q.y < bottom + 4);
-    for (const q of falling) { q.vy += 30 * dt; q.y += q.vy * dt; q.a += q.va * dt; g.save(); g.translate(X(q.x), Y(q.y)); g.scale(k, k); g.rotate(q.a); paintCart(g, q.kinds, q.color, q.a); g.restore(); if (!still) fx.chips(q.x, q.y, 1, ['#ffcf3a', '#e4eef2'], 3); }
+    for (const q of falling) { q.vy += 30 * dt; q.y += q.vy * dt; q.a += q.va * dt; g.save(); g.translate(X(q.x), Y(q.y)); g.scale(k, k); g.rotate(q.a); paintCart(g, q.kinds, q.color, q.a); g.restore(); if (!still()) fx.chips(q.x, q.y, 1, ['#ffcf3a', '#e4eef2'], 3); }
     for (const s of snap.own.lit) stickOf(s, X, Y, k, now);
     units();
     if (right > cx - 6 && left < cx + 7) paintCageFront(g, cx, floor, v.cage.state === 'overload' || v.cage.state === 'rising', v.cage.weight, v.cage.limit, pulse, sway);
     pixels();
     fx.draw(g, e, dt, now);
-    if (water < H) { paintWater(g, e, water, now, still); if (b && mine.y + 0.8 > water) { mine.a = 0.6; drawActor(e, mine, now, myId); mine.a = 1; } }
+    if (water < H) { paintWater(g, e, water, now, still()); if (b && mine.y + 0.8 > water) { mine.a = 0.6; drawActor(e, mine, now, myId); mine.a = 1; } }
 
     // Light.
     lamps.length = 0;
-    const flick = still ? 0 : Math.sin(now * 9) * 0.12 + Math.sin(now * 23) * 0.06;
+    const flick = still() ? 0 : Math.sin(now * 9) * 0.12 + Math.sin(now * 23) * 0.06;
     if (b) lamp(mine.x, mine.y - 0.3, G.LAMP + 1.6 + flick, 1, 0.09, true);
     for (const a of actors.values()) lamp(a.x, a.y - 0.3, 6 + flick, a.a, v.cage.aboard.includes(a.id) ? 0 : 0.07 * a.a);
     lamp(cx + 0.5 + sway, floor - M.TALL + 0.9, 8 + flick, 1, overCage ? 0.2 : 0.12);
@@ -404,7 +408,7 @@ function open(ctx: GameContext): GameScreen {
     fx.words(g, e, now, dpr);
     // Over everything: the edges of the screen.
     const boarding = v.phase === 'play' && v.cage.state === 'boarding', rush = boarding && v.left < 6 && role === 'miner', out = rush && !v.cage.aboard.includes(myId);
-    const beat = still ? 0.5 : 0.5 + 0.5 * Math.sin(now * (v.left < 4 ? 18 : 10));
+    const beat = still() ? 0.5 : 0.5 + 0.5 * Math.sin(now * (v.left < 4 ? 18 : 10));
     const alarm = v.cage.state === 'overload' && v.phase === 'play' && (v.cage.aboard.includes(myId) || spectating);
     const red = Math.round(50 * Math.max(out ? (0.3 + 0.6 * (1 - v.left / 6)) * (0.5 + beat * 0.5) : 0, alarm ? 0.45 + beat * 0.3 : 0, hurt * 0.9)) / 50;
     if (red !== reddened) edge.style.opacity = String(reddened = red);
@@ -426,11 +430,11 @@ function open(ctx: GameContext): GameScreen {
     }
   }
   function stickOf([x, y, t]: [number, number, number], X: (x: number) => number, Y: (y: number) => number, k: number, now: number) {
-    g.save(); g.translate(X(x), Y(y)); g.scale(k, k); g.rotate(-0.4); const grow = 1 + (still ? 0 : Math.sin(now * (30 - t * 12)) * 0.12); g.scale(grow, grow);
+    g.save(); g.translate(X(x), Y(y)); g.scale(k, k); g.rotate(-0.4); const grow = 1 + (still() ? 0 : Math.sin(now * (30 - t * 12)) * 0.12); g.scale(grow, grow);
     for (const o of [-0.16, 0, 0.16]) { g.fillStyle = '#d8402b'; g.strokeStyle = INK; g.lineWidth = 0.06; g.beginPath(); g.roundRect(o - 0.08, -0.32, 0.16, 0.64, 0.04); g.fill(); g.stroke(); }
     g.fillStyle = INK; g.fillRect(-0.28, -0.06, 0.56, 0.12); g.strokeStyle = '#e9d6a8'; g.lineWidth = 0.05; g.beginPath(); g.moveTo(0, -0.32); g.quadraticCurveTo(0.3, -0.5, 0.2 * t, -0.7); g.stroke();
-    glint(g, 0.2 * t, -0.7, 0.24 + (still ? 0 : Math.random() * 0.14)); g.restore();
-    if (!still) fx.spark(x + 0.2, y - 0.6);
+    glint(g, 0.2 * t, -0.7, 0.24 + (still() ? 0 : Math.random() * 0.14)); g.restore();
+    if (!still()) fx.spark(x + 0.2, y - 0.6);
     words(g, t.toFixed(1), X(x), Y(y - 1.3), k * 0.55, '#ffcf3a');
   }
   function labels(e: Eye, X: (x: number) => number, Y: (y: number) => number, now: number, dpr: number) {
@@ -447,17 +451,16 @@ function open(ctx: GameContext): GameScreen {
       const who = a === mine ? myId : a.id, x = X(a.x), y = Y(a.y - 1.45), seat = crew.indexOf(a);
       g.globalAlpha = a.a;
       if (seat >= 0) {
-        const hot = d?.id === who, beat = hot && !still ? 1 + Math.sin(now * 12) * 0.1 : 1, sx = X(spots[seat]), up = y - (seat % 2 && gap < 1.5 ? e.k * 0.95 : 0) - e.k * 0.2;
+        const hot = d?.id === who, beat = hot && !still() ? 1 + Math.sin(now * 12) * 0.1 : 1, sx = X(spots[seat]), up = y - (seat % 2 && gap < 1.5 ? e.k * 0.95 : 0) - e.k * 0.2;
         words(g, String(a.load), sx, up, e.k * (hot ? 0.9 : 0.6) * beat, hot ? '#ff5a3a' : '#ffe2a6');
         words(g, who === myId ? 'You' : name(who), sx, up - e.k * (hot ? 0.68 : 0.52), tag * 0.86, who === myId ? '#ffcf3a' : '#fff6e0');
-        if (hot) { g.strokeStyle = '#ff3a1c'; g.lineWidth = e.k * 0.12; g.setLineDash([e.k * 0.3, e.k * 0.16]); g.lineDashOffset = still ? 0 : now * e.k; g.beginPath(); g.ellipse(X((a.x + a.cart.x) / 2), Y(a.y + 0.05), e.k * 1.35, e.k * 1.2, 0, 0, 7); g.stroke(); g.setLineDash([]); if (v.cage.state === 'overload') shears(X(a.cart.x), Y(a.cart.y - 0.9), e.k * 0.8, now); }
+        if (hot) { g.strokeStyle = '#ff3a1c'; g.lineWidth = e.k * 0.12; g.setLineDash([e.k * 0.3, e.k * 0.16]); g.lineDashOffset = still() ? 0 : now * e.k; g.beginPath(); g.ellipse(X((a.x + a.cart.x) / 2), Y(a.y + 0.05), e.k * 1.35, e.k * 1.2, 0, 0, 7); g.stroke(); g.setLineDash([]); if (v.cage.state === 'overload') shears(X(a.cart.x), Y(a.cart.y - 0.9), e.k * 0.8, now); }
         g.globalAlpha = 1;
         continue;
       }
-      if (who === myId) { const bob = still ? 0 : Math.sin(now * 4) * 0.06 * e.k; g.fillStyle = color(who); g.strokeStyle = INK; g.lineWidth = e.k * 0.08; g.beginPath(); g.moveTo(x - e.k * 0.26, y - e.k * 0.22 + bob); g.lineTo(x + e.k * 0.26, y - e.k * 0.22 + bob); g.lineTo(x, y + e.k * 0.08 + bob); g.closePath(); g.stroke(); g.fill(); }
+      if (who === myId) { const bob = still() ? 0 : Math.sin(now * 4) * 0.06 * e.k; g.fillStyle = color(who); g.strokeStyle = INK; g.lineWidth = e.k * 0.08; g.beginPath(); g.moveTo(x - e.k * 0.26, y - e.k * 0.22 + bob); g.lineTo(x + e.k * 0.26, y - e.k * 0.22 + bob); g.lineTo(x, y + e.k * 0.08 + bob); g.closePath(); g.stroke(); g.fill(); }
       else { // names stack up rather than pile up
-        g.font = `${Math.round(tag)}px ${FONT}`;
-        const wide = g.measureText(name(who)).width + tag * 0.5;
+        const wide = widthOf(g, name(who), Math.round(tag)) + tag * 0.5;
         let ny = y;
         for (let n = 0; n < 8 && tags.some(([tx, ty, tw]) => Math.abs(tx - x) < (tw + wide) / 2 && Math.abs(ty - ny) < tag * 1.15); n++) ny -= tag * 1.2;
         tags.push([x, ny, wide]); words(g, name(who), x, ny, tag, '#fff6e0');
@@ -468,7 +471,7 @@ function open(ctx: GameContext): GameScreen {
     }
   }
   function shears(x: number, y: number, s: number, now: number) {
-    const a = still ? 0.4 : 0.15 + Math.abs(Math.sin(now * 6)) * 0.45;
+    const a = still() ? 0.4 : 0.15 + Math.abs(Math.sin(now * 6)) * 0.45;
     g.save(); g.translate(x, y); g.scale(s, s); g.lineCap = 'round'; g.lineJoin = 'round';
     for (const m of [-1, 1]) { g.save(); g.rotate(m * a); g.fillStyle = '#dfe6ee'; g.strokeStyle = INK; g.lineWidth = 0.12; g.beginPath(); g.moveTo(0, 0); g.lineTo(m * 0.16, 0.2); g.lineTo(0, 1.1); g.lineTo(m * -0.06, 0.1); g.closePath(); g.stroke(); g.fill(); g.strokeStyle = INK; g.lineWidth = 0.24; g.beginPath(); g.ellipse(m * -0.22, -0.36, 0.18, 0.26, m * 0.5, 0, 7); g.stroke(); g.strokeStyle = '#d8402b'; g.lineWidth = 0.12; g.stroke(); g.restore(); }
     g.restore();
@@ -482,9 +485,9 @@ function open(ctx: GameContext): GameScreen {
       const t = now - n.at, a = n.dir * Math.PI / 4, c = Math.cos(a), s = Math.sin(a), q = 1 / Math.max(Math.abs(c) / rx, Math.abs(s) / ry), x = w / 2 + c * q, y = h / 2 + s * q, r0 = (n.k === 'blast' ? 60 : 30) * dpr;
       g.lineCap = 'round';
       for (let i = 0; i < n.loud; i++) {
-        const u = still ? 0.4 : t * 1.3 - i * 0.14;
+        const u = still() ? 0.4 : t * 1.3 - i * 0.14;
         if (u < 0 || u > 1) continue;
-        g.globalAlpha = (1 - (still ? t : u)) * (0.45 + n.loud * 0.18);
+        g.globalAlpha = (1 - (still() ? t : u)) * (0.45 + n.loud * 0.18);
         const r = r0 * (0.35 + u * 1.25) + i * 9 * dpr;
         for (const [col, lw] of [[INK, 8], [HUES[n.k], 4.5]] as const) { g.strokeStyle = col; g.lineWidth = lw * dpr * (0.7 + n.loud * 0.2); g.beginPath(); g.arc(x, y, r, a + Math.PI - 0.95, a + Math.PI + 0.95); g.stroke(); }
       }
@@ -502,7 +505,7 @@ function open(ctx: GameContext): GameScreen {
     const { w, h, k } = e, x = (tx - e.x) * k + w / 2, y = (ty - e.y) * k + h / 2, small = cv.clientWidth < 600 || cv.clientHeight < 480, tall = h > w, t = touching(), far = Math.round(Math.hypot(tx - mine.x, ty - mine.y));
     // Clear of the sign, the cart and the thumbs.
     const r = (t ? tall ? 58 : 205 : 62) * dpr, topPad = (t ? tall ? 190 : 112 : small ? 92 : 190) * dpr, lowPad = (t ? tall ? 275 : 70 : small ? 80 : 170) * dpr;
-    const inside = x > 40 * dpr && x < w - 40 * dpr && y > 40 * dpr && y < h - 40 * dpr, bob = still ? 0 : Math.sin(now * (urgent ? 12 : 5)) * (urgent ? 8 : 4) * dpr, size = (urgent ? 1.35 : 1) * (small || t ? 20 : 26) * dpr;
+    const inside = x > 40 * dpr && x < w - 40 * dpr && y > 40 * dpr && y < h - 40 * dpr, bob = still() ? 0 : Math.sin(now * (urgent ? 12 : 5)) * (urgent ? 8 : 4) * dpr, size = (urgent ? 1.35 : 1) * (small || t ? 20 : 26) * dpr;
     const col = urgent ? '#ff5a3a' : boarding ? '#8ef06a' : '#ffcf3a';
     const tip = (px: number, py: number, a: number, s: number) => { g.save(); g.translate(px, py); g.rotate(a); g.lineJoin = 'round'; g.beginPath(); g.moveTo(s, 0); g.lineTo(-s * 0.35, -s * 0.85); g.lineTo(-s * 0.1, -s * 0.3); g.lineTo(-s, -s * 0.3); g.lineTo(-s, s * 0.3); g.lineTo(-s * 0.1, s * 0.3); g.lineTo(-s * 0.35, s * 0.85); g.closePath(); g.lineWidth = s * 0.32; g.strokeStyle = INK; g.stroke(); g.fillStyle = col; g.fill(); g.restore(); };
     if (inside) { if (Math.abs(mine.x - tx) > 3.4 || Math.abs(mine.y - ty) > 3) tip(x, Math.max(topPad * 0.85, y - k * 4.6) + bob, Math.PI / 2, size * 0.8); return; }
@@ -514,4 +517,4 @@ function open(ctx: GameContext): GameScreen {
   return { view, tick, frame };
 }
 
-export const lastCageUp: ClientGame = { info: G.INFO, art, tutorial, open };
+export const lastCageUp = G.GAME.client({ art, tutorial, open });

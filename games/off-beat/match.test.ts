@@ -2,21 +2,25 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as G from './rules.ts';
 import { BeatMatch, offBeat } from './match.ts';
-import { random } from '../../shared/music.ts';
+import { deliver } from '../../kit/game.ts';
+import { seeded } from '../../kit/math.ts';
+import { isRobot } from '../../kit/robots.ts';
 import { COLORS, TICK } from '../../shared/protocol.ts';
 import { Music } from '../../shared/server/music.ts';
 import { Room, type Player } from '../../shared/server/room.ts';
 
-/** A match on a clock the test moves. Bots are off unless asked for. */
+/** A match on a clock the test moves, by less than a tick where it matters, which kit/testing can't do. Bots are off unless asked for. */
 function setup(n: number, change: Partial<G.Settings> = {}, seed = 1) {
   let t = 100;
   const people = COLORS.slice(0, n).map((_, i) => ({ id: i + 1, name: 'p' + (i + 1), color: i, connected: true }));
   const music = new Music(() => t);
-  const m = new BeatMatch({ players: () => people, settings: { ...G.defaults(), song: 1, ...change }, music }, random(seed));
+  const m = new BeatMatch({ players: () => people, settings: { ...G.defaults(), song: 1, ...change }, music }, seeded(seed));
   const T = m.timing, when = (b: number) => G.beatTime(T, b);
+  /** As it arrives from a browser. */
+  const send = (id: number, data: unknown) => deliver(offBeat, m, id, data);
   let quiet = false; // whether silent players stay silent; otherwise they are heard from all along
   const until = (at: number) => { while (t < at) { t = Math.min(at, t + TICK); if (!quiet) for (const f of m.fighters) f.heard = t; m.tick(); } };
-  const press = (id: number, a: 'step' | 'strike' | 'block', d: number, at = t) => m.input(id, { a, d, t: at });
+  const press = (id: number, a: 'step' | 'strike' | 'block', d: number, at = t) => send(id, { a, d, t: at });
   /** Everyone acts exactly on the next live beat, then it settles. */
   const beat = (...acts: [id: number, a: 'step' | 'strike' | 'block', d: number][]) => {
     const b = G.nextLive(T, m.next);
@@ -29,7 +33,7 @@ function setup(n: number, change: Partial<G.Settings> = {}, seed = 1) {
   const section = (s: number) => until(when(s * G.BEATS - 1) + 0.4);
   const put = (id: number, x: number, y: number, more = {}) => Object.assign(m.find(id)!, { x, y, shield: -1, life: 'in' }, more);
   const f = (id: number) => m.find(id)!;
-  return { m, T, people, music, when, until, press, beat, section, put, f, now: () => t, set: (v: number) => { t = v; }, hush: () => { quiet = true; } };
+  return { m, send, T, people, music, when, until, press, beat, section, put, f, now: () => t, set: (v: number) => { t = v; }, hush: () => { quiet = true; } };
 }
 const UP = 0, RIGHT = 1, DOWN = 2, LEFT = 3;
 
@@ -75,7 +79,7 @@ test('resting is safe, and only your first press on a beat counts', () => {
 type Net = { up: number; down: number; jitter: number; skew?: number; shift?: number };
 /** A player who presses with a human error, over a slow connection, with the browser's own clock estimate. */
 function online(nets: Net[], beats = 60, change: Partial<G.Settings> = {}) {
-  const s = setup(nets.length, { bots: 0, ...change }), r = random(99), sends: { at: number; id: number; data: unknown }[] = [], expect: { id: number; beat: number; ok: boolean; off: number }[] = [];
+  const s = setup(nets.length, { bots: 0, ...change }), r = seeded(99), sends: { at: number; id: number; data: unknown }[] = [], expect: { id: number; beat: number; ok: boolean; off: number }[] = [];
   nets.forEach((net, i) => {
     let last = 0;
     const id = i + 1, post = (at: number, data: unknown) => { last = Math.max(last, at + net.up + r() * net.jitter); sends.push({ at: last, id, data }); };
@@ -97,7 +101,7 @@ function online(nets: Net[], beats = 60, change: Partial<G.Settings> = {}) {
     while (sends[0]?.at <= to) {
       const m = sends.shift()!; s.set(Math.max(s.now(), m.at));
       const n = s.f(m.id).verdict?.n ?? 0;
-      s.m.input(m.id, m.data);
+      s.send(m.id, m.data);
       const v = s.f(m.id).verdict;
       if (v && v.n !== n && v.beat >= 0) seen.push({ id: m.id, beat: v.beat, ok: v.ok });
     }
@@ -141,7 +145,7 @@ test('someone just back from a knockout over a slow connection is waited for', (
   Object.assign(s.f(2), { life: 'out', back: s.m.next + 4 });
   s.hush();
   const b = s.m.next + 5;
-  while (s.now() < s.when(b) + 0.14) { for (const id of [1, 2]) s.m.input(id, null); if (s.m.next === b) s.m.input(1, { a: 'pass', b }); s.until(s.now() + TICK); }
+  while (s.now() < s.when(b) + 0.14) { for (const id of [1, 2]) s.send(id, null); if (s.m.next === b) s.send(1, { a: 'pass', b }); s.until(s.now() + TICK); }
   assert.equal(s.m.next, b);
   s.press(2, 'strike', UP, s.when(b));
   assert.equal(s.f(2).moves.get(b)?.act, 'strike');
@@ -152,7 +156,7 @@ test('a press is believed only near when it arrived, and never for a settled bea
   const s = setup(2);
   s.until(s.when(22) + 0.02);
   const before = s.m.next;
-  for (const t of [s.when(21), s.when(24), s.when(19), NaN, Infinity, -1, '5', null]) s.m.input(1, { a: 'strike', d: 0, t });
+  for (const t of [s.when(21), s.when(24), s.when(19), NaN, Infinity, -1, '5', null]) s.send(1, { a: 'strike', d: 0, t });
   assert.equal(s.f(1).moves.size, 0);
   // Off the beat, but claiming to be on it: believed, since it can't be told from lag, but only until it settles.
   s.until(G.deadline(s.T, before) - 0.02);
@@ -167,7 +171,7 @@ test('nobody can choose beats ahead of time or hold one open', () => {
   s.until(s.when(20) + 0.05);
   s.press(1, 'strike', 0, s.when(21) - 0.05);
   assert.equal(s.f(1).moves.size, 0);
-  s.m.input(1, { a: 'pass', b: 23 });
+  s.send(1, { a: 'pass', b: 23 });
   assert.equal(s.f(1).moves.size, 0);
   s.until(G.deadline(s.T, 20) + TICK); // player 1 never answers for beat 20
   assert.equal(s.m.next, 21);
@@ -187,8 +191,8 @@ test('choices stay secret until everyone has made theirs', () => {
 test('rubbish input is ignored', () => {
   const s = setup(2);
   s.until(s.when(20));
-  for (const d of [null, 5, 'x', [], {}, { a: 'step' }, { a: 'step', d: 4, t: s.now() }, { a: 'step', d: '1', t: s.now() }, { a: 'step', d: 'length', t: s.now() }, { a: 'trip', d: 0, t: s.now() }, { a: 'pass', b: 'x' }]) s.m.input(1, d);
-  s.m.input(99, { a: 'step', d: 0, t: s.now() });
+  for (const d of [null, 5, 'x', [], {}, { a: 'step' }, { a: 'step', d: 4, t: s.now() }, { a: 'step', d: '1', t: s.now() }, { a: 'step', d: 'length', t: s.now() }, { a: 'trip', d: 0, t: s.now() }, { a: 'pass', b: 'x' }]) s.send(1, d);
+  s.send(99, { a: 'step', d: 0, t: s.now() });
   assert.equal(s.f(1).moves.size, 0);
 });
 
@@ -397,13 +401,13 @@ test('the match ends when everyone else has left for good', () => {
   assert.deepEqual([s.m.phase, s.m.winners], ['over', [1]]);
 });
 test('alone you get a bot to spar with, and eight fighters is the most there are', () => {
-  assert.equal(setup(1).m.fighters.filter(f => f.bot).length, 1);
+  assert.equal(setup(1).m.fighters.filter(f => isRobot(f.id)).length, 1);
   const s = setup(6, { bots: 3 });
   assert.equal(s.m.fighters.length, 8);
   assert.equal(new Set(s.m.fighters.map(f => f.color)).size, 8);
 });
 test('a newcomer never shares a color with a bot', () => {
-  const s = setup(1, { bots: 3 }), taken = s.m.fighters.find(f => f.bot)!.color;
+  const s = setup(1, { bots: 3 }), taken = s.m.fighters.find(f => isRobot(f.id))!.color;
   s.people.push({ id: 9, name: 'new', color: taken, connected: true }); s.m.join(9, taken);
   assert.equal(new Set(s.m.fighters.map(f => f.color)).size, 5);
 });

@@ -2,6 +2,7 @@
 import * as E from './engine.ts';
 import type { Bed } from '../../shared/client/audio.ts';
 import { random } from '../../shared/music.ts';
+import { clamp } from '../../kit/math.ts';
 
 export type Heard = {
   id: number; color: number; x: number; y: number; vx: number; vy: number; v: number; side: number;
@@ -9,7 +10,6 @@ export type Heard = {
 };
 /** Distance at which another truck is half as loud, and beyond which it can't be heard. */
 const NEAR = 11, FAR = 75;
-const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const recorded = new WeakMap<BaseAudioContext, AudioBuffer[]>();
 function record(c: BaseAudioContext) {
   let b = recorded.get(c);

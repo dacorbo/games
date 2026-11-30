@@ -7,8 +7,11 @@ import { MEMORY, pickSpawn, type Past } from './spawns.ts';
 import { MAPS, worldOf } from './maps/index.ts';
 import { inZone, type World } from './world.ts';
 import { COLORS, SPECTATOR, TICK } from '../../shared/protocol.ts';
-import { LEAD, SONGS } from '../../shared/music.ts';
-import type { Match, MatchContext, ServerGame } from '../../shared/server/match.ts';
+import { LEAD } from '../../shared/music.ts';
+import { read, type Input } from './wire.ts';
+import type { GameMatch, ServerContext } from '../../kit/game.ts';
+import { endMusic, generated } from '../../kit/match/music.ts';
+import { outcome } from '../../kit/match/standings.ts';
 
 /** Ticks that others are drawn behind, so balls are tested against where everyone was then. */
 export const REWIND = 6;
@@ -32,7 +35,7 @@ export type Player = {
 type Flying = P.Ball & { view: K.BallView; team: number; c: number };
 type Fresh<T> = T extends { id: number } ? Omit<T, 'id'> : never;
 
-export class FieldMatch implements Match {
+export class FieldMatch implements GameMatch<K.View, K.Own, Input> {
   players: Player[] = [];
   readonly settings: G.Settings;
   readonly map: number;
@@ -58,12 +61,12 @@ export class FieldMatch implements Match {
   private newPaint = 0; private newFeed = 0; private seen = 0;
   private full = true; private hurried = false;
   private outs: (Past & { tick: number })[] = []; private used: (Past & { tick: number })[] = [];
-  private ctx: MatchContext;
+  private ctx: ServerContext<G.Settings>;
   private rnd: () => number;
 
-  constructor(ctx: MatchContext, world?: World, rnd: () => number = Math.random) {
+  constructor(ctx: ServerContext<G.Settings>, world?: World, rnd: () => number = Math.random) {
     this.ctx = ctx; this.rnd = rnd;
-    this.settings = ctx.settings as G.Settings;
+    this.settings = ctx.settings;
     this.map = this.settings.map >= 0 ? this.settings.map : Math.floor(rnd() * MAPS.length);
     this.world = world ?? worldOf(this.map);
     this.teams = G.isTeams(this.settings.mode);
@@ -84,7 +87,7 @@ export class FieldMatch implements Match {
     if (robots) this.crew = new Crew(this, rnd);
     for (const p of this.players) if (p.bot) order.push(this.players.indexOf(p));
     for (const i of order) this.spawn(this.players[i]);
-    const seed = Math.floor(Math.random() * 1e6) * SONGS + SONGS - 1; // always a generated song
+    const seed = generated();
     const c = ctx.music.cue('countdown', ctx.music.now() + LEAD, seed);
     ctx.music.cue('battle', c.start + G.COUNTDOWN, seed);
   }
@@ -148,9 +151,9 @@ export class FieldMatch implements Match {
   }
   watch() { this.full = true; }
 
-  input(id: number, data: unknown) {
-    const p = this.find(id), i = data as Partial<Record<string, unknown>> | null;
-    if (p && !p.away && i && typeof i === 'object' && i.a === 'run') p.inbox.push(i.k);
+  input(id: number, i: Input) {
+    const p = this.find(id);
+    if (p && !p.away) p.inbox.push(i.k);
   }
 
   private spawn(p: Player) {
@@ -273,9 +276,8 @@ export class FieldMatch implements Match {
     for (const b of this.balls) this.say({ e: 'gone', b: b.view.b });
     this.balls = [];
     const won = this.won = this.winners();
-    this.headline = won.length === 1 ? `${won[0]} owns Saturday!` : won.length === 2 ? `${won[0]} and ${won[1]} share Saturday!` : won.length ? `${won.length}-way tie!` : 'Nobody is left.';
-    const c = this.ctx.music.cue(won.length === 1 ? 'champ' : 'draw');
-    this.ctx.music.cue('lobby', c.start + 4);
+    this.headline = outcome(won, { win: a => `${a} owns Saturday!`, pair: (a, b) => `${a} and ${b} share Saturday!`, none: 'Nobody is left.' });
+    endMusic(this.ctx, won.length === 1 ? 'champ' : 'draw');
   }
   /** By score, unless only one side is still here. */
   private winners(): string[] {
@@ -314,4 +316,4 @@ export class FieldMatch implements Match {
   }
 }
 
-export const saturdayField: ServerGame = { info: G.INFO, start: ctx => new FieldMatch(ctx) };
+export const saturdayField = G.GAME.server({ input: read, start: ctx => new FieldMatch(ctx) });

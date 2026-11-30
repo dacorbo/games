@@ -1,4 +1,7 @@
 import { TICK, defaultsOf, type GameInfo, type Setting } from '../../shared/protocol.ts';
+import { defineGame } from '../../kit/game.ts';
+import { clamp } from '../../kit/math.ts';
+import type { Input } from './input.ts';
 
 // Rules used by both sides: the server runs them, the client predicts with them.
 export const FLOOR = 0, BOX = 1, FIXED = 2;
@@ -84,17 +87,20 @@ export type GameEvent =
   | { e: 'lob'; cell: number }
   | { e: 'crumble'; cells: number[] }
   | { e: 'gas' }; // it starts moving
-/** What everyone sees. Each player's own `ack` is added on the way out. */
+/** What everyone sees. */
 export type View = {
   time: number; clock: number; phase: Phase; left: number; winner: number; solo: boolean;
   players: PlayerView[]; bombs: BombView[]; lobs: LobView[]; shots: ShotView[]; gas: Gas | null; events: GameEvent[];
   map?: { w: number; h: number; cells: number[] };
 };
-export type Snapshot = View & { ack: number };
-export type Input = { seq: number; dx: number; dy: number; a: boolean; f: boolean; aim: number | null }; // no aim points the turret straight ahead
+/** `ack`: the last of their inputs that was used. */
+export type Own = { ack: number };
+/** What is held. No aim points the turret straight ahead. */
+export type Control = Omit<Input, 'seq'>;
+export type { Input };
+export const GAME = defineGame<Settings, View, Own, Input>(INFO);
 
 export type Body = Vec & { angle: number; go: number }; // go is the share of full speed it has built up
-const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 /** Everything that depends on the size of the map. Matches on one server can differ, so each has its own. */
 export type Grid = ReturnType<typeof makeGrid>;

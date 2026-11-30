@@ -2,6 +2,8 @@
 import { BAR, SECTION, random, stepLen } from '../../shared/music.ts';
 import { BRAWLS } from './music.ts';
 import { defaultsOf, type GameInfo, type Setting } from '../../shared/protocol.ts';
+import type { Input } from './input.ts';
+import { defineGame } from '../../kit/game.ts';
 
 export const SETTINGS = {
   song: { label: 'Song', value: 0, options: [[0, 'Shuffle'], ...BRAWLS.map((s, i): [number, string] => [i + 1, s.name])] },
@@ -152,7 +154,7 @@ export type Act = 'step' | 'strike' | 'block' | 'trip' | 'rest';
 /** in: on the floor. out: knocked out, coming back. bench: away, or waiting for the next match. */
 export type Life = 'in' | 'out' | 'bench';
 export type FighterView = {
-  id: number; color: number; bot: boolean; x: number; y: number; face: number; life: Life; hp: number; groove: number;
+  id: number; color: number; x: number; y: number; face: number; life: Life; hp: number; groove: number;
   kos: number; falls: number; lives: number; shield: boolean; dazed: boolean; weary: boolean; // weary: blocked last beat, so can't now
 };
 export const LIVES = 3;
@@ -165,7 +167,8 @@ export type View = {
   phase: 'play' | 'over'; song: number; seed: number; base: number; w: number; h: number;
   next: number; end: number; left: number; clock: number; fighters: FighterView[]; events: GameEvent[]; winners: number[];
 };
-export type Input = { a: 'step' | 'strike' | 'block'; d: number; t: number } | { a: 'pass'; b: number };
+/** Their latest press, and how the server took it. */
+export type Own = { beat: number; off: number; ok: boolean; n: number } | null;
+export type { Input };
+export const GAME = defineGame<Settings, View, Own, Input>(INFO);
 export const BOT_NAMES = ['Metro', 'Nome', 'Clicktrack'];
-/** Bots use negative ids. */
-export const botName = (id: number) => BOT_NAMES[-id - 1] ?? 'Bot';

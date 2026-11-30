@@ -4,13 +4,13 @@
 //                  keyboard                                      touch                                   pad
 //  boom-party      WASD/arrows, Space bomb, F fire (or mouse)    drive, aim and bomb thumbs              yes
 //  divot-derby     arrows aim, Space hits, 1-4 taunt, Esc        drag on the hole                        yes
-//  sealed-bid      page buttons and a slider                     the same                                no
-//  off-beat        WASD steps, arrows strike, Space blocks, [ ]  no                                      no
-//  switchboard     page buttons, cord letters, Esc               page buttons                            no
-//  stool-pigeon    WASD, Space, E, F, Q, Z X C V, 1-8, Enter     tap to walk, Wipe, Work and Foul        no
-//  pecking-order   WASD/arrows, Space flap, 1-9 brushes          sides steer, middle flaps, drag draws   no
-//  night-shift     WASD/arrows, Space, E, Q (mouse aims)         no                                      no
-//  dead-weight     WASD/arrows, Space                            no                                      no
+//  sealed-bid      page buttons and a slider                     the same                                yes
+//  off-beat        WASD steps, arrows strike, Space blocks, [ ]  step, strike and block pads             yes
+//  switchboard     page buttons, cord letters, Esc               page buttons                            yes
+//  stool-pigeon    WASD, Space, E, F, Q, Z X C V, 1-8, Enter     walk thumb or tap, Wipe, Work and Foul   yes
+//  pecking-order   WASD/arrows, Space flap, 1-7 brushes          sides steer, middle flaps, drag draws   yes
+//  night-shift     WASD/arrows, Space, E, Q (mouse aims)         walk and aim thumbs, three buttons      yes
+//  dead-weight     WASD/arrows, Space                            walk and rope thumbs                    yes
 //  repo-derby      WASD/arrows, Space, Shift/K/X drift, T, H     steer, hook and drift thumbs            yes
 //  short-circuit   WASD/arrows, Space drift, Shift/E boost, H    steer, drift and boost thumbs           yes
 //  hand-me-downs   WASD/arrows, Space drift, H, Enter picks      steer, drift, brake and honk thumbs     yes
@@ -83,12 +83,16 @@ export const GAMES: Row[] = [
   {
     id: 'sealed-bid', name: 'Sealed Bid', needs: 2, play: 'talk',
     keys: g => press(g, /Cloth treasure/), touch: g => tap(g, /Cloth treasure/),
+    // The first press reaches the buttons, the second presses one.
+    pad: async g => { await pad(g, ['A'], 120); await pad(g, ['A'], 120); },
     heard: s => s.own?.claim === 'cloth',
   },
   {
     id: 'off-beat', name: 'Off Beat', play: 'play', wait: 10,
     // Never in step with the music for long, so now and then it's on the beat.
     keys: async g => { await hold(g, [four[turn++ % 4]], 30); await g.page.waitForTimeout(230 + (turn * 97) % 260); },
+    touch: async g => { const r = (await g.page.locator('#stage .ob-step').boundingBox())!, [x, y] = ([[0.5, 0.1], [0.9, 0.5], [0.5, 0.9], [0.1, 0.5]] as const)[turn++ % 4]; await g.page.touchscreen.tap(r.x + r.width * x, r.y + r.height * y); await g.page.waitForTimeout(230 + (turn * 97) % 260); },
+    pad: async g => { await pad(g, [(['up', 'right', 'down', 'left'] as const)[turn++ % 4]], 60); await g.page.waitForTimeout(150 + (turn * 97) % 260); },
     heard: (s, id, was) => { was.ok ||= s.own?.ok; return moved(by(s.view.fighters, id), was) && was.ok; },
   },
   {
@@ -98,28 +102,34 @@ export const GAMES: Row[] = [
       await b.focus(); await g.page.keyboard.press('Enter'); await g.page.keyboard.press('KeyA'); await g.page.waitForTimeout(150);
     },
     touch: async g => { await houses(g).first().tap(); await tap(g, /Anchor/); await g.page.waitForTimeout(150); },
+    // A house, then straight on to a cord.
+    pad: async g => { if (!await g.page.locator('#stage [aria-pressed=true]').count()) await houses(g).first().focus(); await pad(g, ['A'], 120); await g.page.waitForTimeout(150); },
     heard: s => s.own?.houses.some((h: any) => h.cord !== null),
   },
   {
     id: 'stool-pigeon', name: 'Stool Pigeon', needs: 4, play: 'play', wait: 15,
-    keys: wander, touch: g => finger(g, [0.2 + 0.2 * (turn++ % 4), 0.5], [0.2 + 0.2 * (turn % 4), 0.5], 500),
+    keys: wander, touch: g => finger(g, [0.2 + 0.2 * (turn++ % 4), 0.4], [0.2 + 0.2 * (turn % 4), 0.4], 500),
+    pad: g => pad(g, [], 350, ([[0, -1], [1, 0], [0, 1], [-1, 0]] as const)[turn++ % 4] as [number, number]),
     heard: (s, id, was) => acked(s) && moved(by(s.view.players, id), was),
   },
   {
     id: 'pecking-order', name: 'Pecking Order', play: 'race', wait: 15,
     // A hill moves them anyway, so this looks for what they held.
-    keys: g => hold(g, ['KeyD'], 250), touch: g => finger(g, [0.9, 0.5], [0.9, 0.5], 250),
+    keys: g => hold(g, ['KeyD'], 250), touch: g => finger(g, [0.9, 0.5], [0.9, 0.5], 250), pad: g => pad(g, [], 250, [1, 0]),
     heard: (s, id, was) => acked(s) && s.view.phase === 'race' && by(s.view.birds, id)?.dx === 1 && moved(by(s.view.birds, id), was),
   },
   {
     id: 'night-shift', name: 'Night Shift', play: 'play', wait: 12,
     keys: wander,
+    touch: g => { const d = turn++ % 2 ? 0.1 : -0.1; return finger(g, [0.12, 0.9], turn % 4 < 2 ? [0.12 + d, 0.9] : [0.12, 0.9 + d], 350); },
+    pad: g => pad(g, [], 350, ([[0, -1], [1, 0], [0, 1], [-1, 0]] as const)[turn++ % 4] as [number, number]),
     // They may be the guard or a thief.
     heard: (s, id, was) => acked(s) && moved(s.view.guard.id === id ? s.view.guard : by(s.own.seen, id), was),
   },
   {
     id: 'dead-weight', name: 'Dead Weight', play: 'play', wait: 10,
-    keys: wander,
+    keys: wander, touch: g => { const d = turn++ % 2 ? 0.1 : -0.1; return finger(g, [0.15, 0.85], turn % 4 < 2 ? [0.15 + d, 0.85] : [0.15, 0.85 + d], 350); },
+    pad: g => pad(g, [], 350, ([[0, -1], [1, 0], [0, 1], [-1, 0]] as const)[turn++ % 4] as [number, number]),
     heard: (s, id, was) => acked(s) && moved(by(s.view.world.movers, id), was),
   },
   {

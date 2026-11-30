@@ -2,7 +2,6 @@ import * as G from './rules.ts';
 import { INK, instrument } from './fighters.ts';
 import { BRAWLS } from './music.ts';
 import { ramp, type Kit, type Picture, type Tutorial } from '../../shared/client/tutorial.ts';
-import type { Settings } from '../../shared/protocol.ts';
 
 // Pictures keep their own steady beat, one every 0.7 seconds.
 const BEAT = 0.7, VIEW: Picture['view'] = [-0.5, -0.45, 8], HOT = '#ffe14d';
@@ -75,8 +74,8 @@ const section = (form: G.Form, n: number): Picture => {
   } };
 };
 
-export function tutorial(all: Settings): Tutorial {
-  const s = all as G.Settings, hearts = `${s.hearts} hearts`;
+export function tutorial(s: G.Settings): Tutorial {
+  const hearts = `${s.hearts} hearts`;
   const songs: Picture = { view: [0, 0, 16], loop: 4, still: 1, draw(k) {
     k.box(0, 0, 16, 9, '#2a1f36'); k.say('Your song, section by section', 8, 1.4, { size: 5 });
     const tint: Record<G.Form, string> = { check: '#a79bb8', open: '#ff8a4d', spin: '#35c9c0', break: '#8b96ff', strobe: '#ffe14d', drop: '#ff4f7b' }, song = s.song ? s.song - 1 : 0, n = s.length + 1, rows = Math.ceil(n / 3);
@@ -86,7 +85,7 @@ export function tutorial(all: Settings): Tutorial {
   const win: Picture = { view: VIEW, loop: 4, still: 1, draw(k, t) { const b = t / BEAT; floor(k, b); ([[0, 5, 'You'], [1, 3, 'Ana'], [2, 2, 'Ben']] as const).forEach(([c, n, name], i) => { who(k, c, { x: 1 + i * 2, y: 1 }, b, { name, sad: !!i }); k.tag(s.win ? (i ? 'Out' : '2 lives left') : `${n} knockouts`, 1.5 + i * 2, 2.8, { size: 3.4, color: i ? '#fff1d8' : HOT }); }); } };
   return {
     goal: `Fight on a drum machine, **in time with the music**. Press a move on the beat and it happens. Press off the beat and you trip. ${s.win ? `Everyone has ${G.LIVES} lives, and the last one standing wins.` : 'Most knockouts when the song ends wins.'}`,
-    controls: [['Step or shove', '[W] [A] [S] [D]'], ['Strike', 'Arrow keys'], ['Block', '[Space]'], ['Rest', 'Press nothing'], ['Shift your beat', 'Square bracket keys, if presses feel right but count as early or late']],
+    controls: [['Step or shove', '[W] [A] [S] [D]'], ['Strike', 'Arrow keys'], ['Block', '[Space]'], ['Rest', 'Press nothing'], ['Controller', 'D-pad or left stick steps, [Y] [B] [A] [X] strike that way, bumpers or triggers block'], ['Touch', 'Tap a side of the left pad to step, of the right pad to strike, and [Block] to block'], ['Shift your beat', 'Square bracket keys, if presses feel right but count as early or late']],
     chapters: [
       { title: 'The beat', steps: [
         { title: 'One move per beat', text: `Marks slide in and meet in the middle on every beat, and a green ring closes on your fighter at the same moment. Press within ${s.timing / 1000} seconds of it. Press off the beat and you trip and lose that beat. Pressing nothing is always safe.`, picture: timing },

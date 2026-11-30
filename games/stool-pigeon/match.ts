@@ -1,27 +1,34 @@
 import { randomInt } from 'node:crypto';
 import * as G from './rules.ts';
+import { read } from './input.ts';
 import { TICK } from '../../shared/protocol.ts';
-import type { Match, MatchContext, ServerGame } from '../../shared/server/match.ts';
+import type { GameMatch, ServerContext } from '../../kit/game.ts';
+import { round } from '../../kit/math.ts';
+import { Events } from '../../kit/match/events.ts';
+import { endMusic } from '../../kit/match/music.ts';
+import { Phases } from '../../kit/match/phase.ts';
+import { Seats } from '../../kit/match/seats.ts';
+import { Metered } from '../../kit/net/inbox.ts';
 
 type Letter = { id: number; steps: number[]; done: number; last: number; spoiled: boolean; prints: G.Case['prints'] };
-type Move = { seq: number; dx: number; dy: number; act: boolean; wipe: boolean };
+type Move = { dx: number; dy: number; act: boolean; wipe: boolean };
 type Seat = {
   id: number; color: number; name: string; x: number; y: number; carry: Letter | null; job: G.Job | null;
   eye: number; cleared: boolean; caged: number; safe: number; found: G.Own['found'];
-  queue: Move[]; credit: number; quiet: number; seq: number; act: boolean; wipe: boolean; press: boolean;
+  inbox: Metered<Move>; quiet: number; act: boolean; wipe: boolean; press: boolean;
   spent: boolean; // finished a job and hasn't let go of the key yet
   called: number; talked: number;
 };
 type Station = { letter: Letter | null; print: G.Print; foul: G.Foul | null };
-const round = (n: number) => Math.round(n * 1000) / 1000;
 // Music seeds reach every browser and come from Math.random, whose other results can be worked out from them.
 const secure = (n: number) => randomInt(n);
 
-export class PigeonMatch implements Match {
-  seats: Seat[] = [];
+export class PigeonMatch implements GameMatch<G.View, G.Own, G.Input> {
+  /** Nobody is ever added or handed a seat once the match is on: see `join`. */
+  table: Seats<Seat>;
   stations: Station[] = G.STATIONS.map(() => ({ letter: null, print: null, foul: null }));
-  phase: G.Phase = 'intro';
-  left = G.INTRO; time = 0; shift: number;
+  phase = new Phases<G.Phase>('intro', G.INTRO);
+  time = 0; shift: number;
   delivered = 0; strikes = 0; rest = 0;
   settings: G.Settings;
   result: string | null = null;
@@ -38,23 +45,24 @@ export class PigeonMatch implements Match {
   flying: { letter: Letter; left: number }[] = [];
   private nextId = 1;
   private finds = 0;
-  private events: G.GameEvent[] = [];
-  private ctx: MatchContext;
+  private events = new Events<G.GameEvent>();
+  private ctx: ServerContext<G.Settings>;
   private pick: (n: number) => number;
 
-  constructor(ctx: MatchContext, pick = secure) {
+  constructor(ctx: ServerContext<G.Settings>, pick = secure) {
     this.ctx = ctx; this.pick = pick;
-    this.settings = ctx.settings as G.Settings;
+    this.settings = ctx.settings;
     this.shift = this.settings.time;
     this.wait = this.settings.cool / 2;
-    const here = ctx.players().filter(p => p.connected);
-    here.forEach((p, i) => {
-      const a = (i / here.length) * Math.PI * 2;
-      this.seats.push({
-        id: p.id, color: p.color, name: p.name, x: 9 + Math.cos(a) * 2, y: 6 + Math.sin(a) * 1.2, carry: null, job: null,
-        eye: 0, cleared: false, caged: 0, safe: 0, found: null, queue: [], credit: 0, quiet: 0, seq: 0,
-        act: false, wipe: false, press: false, spent: false, called: -9, talked: -9,
-      });
+    this.table = new Seats(ctx, (id, color): Seat => ({
+      id, color, name: this.table.name(id), x: 0, y: 0, carry: null, job: null,
+      eye: 0, cleared: false, caged: 0, safe: 0, found: null, inbox: new Metered(), quiet: 0,
+      act: false, wipe: false, press: false, spent: false, called: -9, talked: -9,
+    }));
+    this.table.addPeople();
+    this.seats.forEach((s, i) => {
+      const a = (i / this.seats.length) * Math.PI * 2;
+      s.x = 9 + Math.cos(a) * 2; s.y = 6 + Math.sin(a) * 1.2;
     });
     this.catSeat = this.seats[pick(this.seats.length)];
     this.cat = this.catSeat.id;
@@ -62,97 +70,91 @@ export class PigeonMatch implements Match {
   }
 
   get quota() { return this.settings.quota * this.seats.length; }
-  private find(id: unknown) { return this.seats.find(s => s.id === id); }
-  private connected(s: Seat) { return !!this.ctx.players().find(p => p.id === s.id)?.connected; }
-  private here() { return this.seats.filter(s => this.connected(s)); }
+  get seats() { return this.table.list; }
+  private find(id: number) { return this.table.find(id); }
+  private here() { return this.seats.filter(s => this.table.connected(s.id)); }
 
   /** Late joiners watch. Seating them would tell everyone they can't be the stool pigeon. */
   join(id: number) {
     const s = this.find(id);
     if (!s) return;
     // A reloaded browser counts its moves from 1 again.
-    Object.assign(s, { queue: [], seq: 0, act: false, wipe: false, press: false, name: this.ctx.players().find(p => p.id === id)?.name ?? s.name });
+    s.inbox.reset();
+    Object.assign(s, { act: false, wipe: false, press: false, name: this.table.person(id)?.name ?? s.name });
   }
   leave(id: number) {
     const s = this.find(id);
     if (!s) return;
     this.dropAll(s);
-    Object.assign(s, { eye: 0, queue: [], act: false, wipe: false, press: false, job: null });
+    s.inbox.drop();
+    Object.assign(s, { eye: 0, act: false, wipe: false, press: false, job: null });
   }
   remove(id: number) {
     const s = this.find(id);
     if (!s) return;
     this.dropAll(s);
-    this.seats = this.seats.filter(q => q !== s);
+    this.table.drop(s);
     for (const q of this.seats) if (q.eye === id) q.eye = 0;
-    if (this.phase === 'over') return;
+    if (this.phase.is('over')) return;
     if (this.trial) { if (this.trial.id === id) this.resume(); else if (this.trial.sing === id) this.trial.sing = 0; }
     if (id === this.cat) this.end('none', 'The stool pigeon flew the coop.');
     else if (this.seats.length < G.MIN_LEFT) this.end('none', 'Too few pigeons left to carry on.');
   }
   private dropAll(s: Seat) { if (s.carry) this.tray.push(s.carry); s.carry = null; }
 
-  input(id: number, data: unknown) {
-    const s = this.find(id), i = data as Partial<Record<string, unknown>> | null;
-    if (!s || !i || typeof i !== 'object') return;
-    if (i.a === 'move') {
-      if (!Number.isSafeInteger(i.seq) || (i.seq as number) <= (s.queue.at(-1)?.seq ?? s.seq)) return;
-      if (!Number.isFinite(i.dx) || !Number.isFinite(i.dy) || s.queue.length >= 30) return;
-      const clamp = (v: unknown) => Math.max(-1, Math.min(1, v as number));
-      s.queue.push({ seq: i.seq as number, dx: clamp(i.dx), dy: clamp(i.dy), act: i.act === true, wipe: i.wipe === true });
-    } else if (i.a === 'eye') {
-      if (this.phase !== 'play') return;
+  input(id: number, i: G.Input) {
+    const s = this.find(id);
+    if (!s) return;
+    if (i.a === 'move') { const { a: _, seq, ...k } = i; s.inbox.push(seq, k); }
+    else if (i.a === 'eye') {
+      if (!this.phase.is('play')) return;
       const at = this.find(i.id);
       if (i.id === 0) s.eye = 0;
       else if (at && at !== s && !at.cleared) s.eye = at.id;
     } else if (i.a === 'sing') {
       const on = this.find(i.id);
-      if (this.phase !== 'grill' || this.trial!.id !== id || !on || on === s || this.trial!.sing === on.id) return;
+      if (!this.phase.is('grill') || this.trial!.id !== id || !on || on === s || this.trial!.sing === on.id) return;
       this.trial!.sing = on.id;
-      this.events.push({ e: 'sing', id, on: on.id });
+      this.events.must({ e: 'sing', id, on: on.id });
     } else if (i.a === 'dirty') {
-      if (id === this.cat && this.phase === 'play' && this.wait <= 0) this.armed = !this.armed;
+      if (id === this.cat && this.phase.is('play') && this.wait <= 0) this.armed = !this.armed;
     } else if (i.a === 'call') {
-      if (!Number.isInteger(i.n) || !G.CALLS[i.n as number] || this.time - s.called < 1) return;
-      const at = G.spotAt(s), n = i.n as number;
+      if (this.time - s.called < 1) return;
+      const at = G.spotAt(s), { n } = i;
       if (n >= 2 && (at < 0 || at > 3)) return;
       s.called = this.time;
-      this.events.push({ e: 'call', id, n, station: n >= 2 ? at : -1 });
-    } else if (i.a === 'talk') {
-      if (typeof i.text !== 'string' || this.time - s.talked < 0.7) return;
-      const text = i.text.replace(/[\p{C}]/gu, '').trim().slice(0, G.TALK_MAX);
-      if (!text) return;
+      this.events.must({ e: 'call', id, n, station: n >= 2 ? at : -1 });
+    } else {
+      if (this.time - s.talked < 0.7) return;
       s.talked = this.time;
-      this.events.push({ e: 'talk', id, text });
+      this.events.must({ e: 'talk', id, text: i.text });
     }
   }
 
   tick() {
+    const { phase } = this, up = phase.tick();
     this.time += TICK;
     for (const s of this.seats) this.move(s);
-    if (this.phase === 'play') { this.play(); this.settle(); return; }
-    this.left = Math.max(0, this.left - TICK);
-    if (this.phase === 'intro' && !this.left) this.phase = 'play';
-    else if (this.phase === 'grill') this.grill();
-    else if (this.phase === 'verdict' && !this.left) this.resume();
-    else if (this.phase === 'over' && !this.left) this.result = this.headline();
+    if (phase.is('play')) { this.play(); this.settle(); }
+    else if (phase.is('intro')) { if (up) phase.enter('play'); }
+    else if (phase.is('grill')) this.grill();
+    else if (!up) return;
+    else if (phase.is('verdict')) this.resume();
+    else this.result = this.headline();
   }
 
-  /** Never more than one move per tick on average, however fast they are sent. */
   private move(s: Seat) {
-    s.credit = Math.min(10, s.credit + 1);
     s.quiet += TICK;
-    const free = !s.caged && (this.phase === 'play' || (this.phase === 'grill' && this.trial!.id !== s.id));
-    while (s.queue.length && s.credit >= 1) {
-      const m = s.queue.shift()!;
-      s.credit--; s.seq = m.seq; s.quiet = 0;
+    const free = !s.caged && (this.phase.is('play') || (this.phase.is('grill') && this.trial!.id !== s.id));
+    s.inbox.drain(m => {
+      s.quiet = 0;
       if (m.act && !s.act) s.press = true;
       s.act = m.act; s.wipe = m.wipe;
       if (free) G.walk(s, m.dx, m.dy, TICK);
-    }
+    });
     if (s.quiet > 0.4) s.act = s.wipe = false;
     if (!s.act && !s.wipe) s.spent = false;
-    if (this.phase !== 'play' || s.caged) s.press = false;
+    if (!this.phase.is('play') || s.caged) s.press = false;
   }
 
   private play() {
@@ -162,7 +164,7 @@ export class PigeonMatch implements Match {
     for (const s of this.seats) {
       if (s.caged) {
         s.caged = Math.max(0, s.caged - TICK);
-        if (!s.caged) { s.y = 2.6; this.events.push({ e: 'freed', id: s.id }); }
+        if (!s.caged) { s.y = 2.6; this.events.must({ e: 'freed', id: s.id }); }
       } else if (this.shift) this.hands(s);
       else s.job = null;
     }
@@ -171,14 +173,14 @@ export class PigeonMatch implements Match {
       if (f.letter.spoiled) {
         this.strikes++;
         this.cases.push({ id: f.letter.id, prints: this.settings.prints ? f.letter.prints : [] });
-        this.events.push({ e: 'caught' });
-      } else { this.delivered++; this.events.push({ e: 'home' }); }
+        this.events.must({ e: 'caught' });
+      } else { this.delivered++; this.events.must({ e: 'home' }); }
       return false;
     });
     this.stares();
   }
   private settle() {
-    if (this.phase !== 'play') return;
+    if (!this.phase.is('play')) return;
     if (this.strikes >= this.settings.strikes) this.end('cat', 'The post office is ruined.');
     else if (this.delivered >= this.quota) this.end('crew', 'Every letter got through.');
     // Letters already in the air when the shift ends still count.
@@ -215,7 +217,7 @@ export class PigeonMatch implements Match {
   private finishedHere(st: Station) { return st.letter!.steps[st.letter!.done] !== this.stations.indexOf(st); }
 
   private pressed(s: Seat, at: number, st: Station | undefined) {
-    const put = () => { this.events.push({ e: 'put', id: s.id }); }, took = () => { this.events.push({ e: 'take', id: s.id }); };
+    const put = () => { this.events.must({ e: 'put', id: s.id }); }, took = () => { this.events.must({ e: 'take', id: s.id }); };
     if (at === G.TRAY) {
       if (s.carry) { this.tray.push(s.carry); s.carry = null; put(); }
       else if ((s.carry = this.tray.shift() ?? this.fresh())) took();
@@ -223,7 +225,7 @@ export class PigeonMatch implements Match {
       const [a, b] = G.FLIGHT;
       this.flying.push({ letter: s.carry, left: a + (this.pick(1000) / 1000) * (b - a) });
       s.carry = null;
-      this.events.push({ e: 'launch', id: s.id });
+      this.events.must({ e: 'launch', id: s.id });
     } else if (st && !this.busy(at, s)) {
       if (s.carry) {
         if (s.carry.steps[s.carry.done] !== at || (st.letter && !this.finishedHere(st))) return;
@@ -237,6 +239,7 @@ export class PigeonMatch implements Match {
   private waiting() { return this.tray.length + Math.max(0, Math.max(3, this.seats.length) - this.loose()); }
   private fresh(): Letter | null {
     if (!this.waiting()) return null;
+    // A shuffle of its own: the kit's takes fractions, and these dice give whole numbers.
     const order = [0, 1, 2, 3];
     for (let i = 3; i > 0; i--) { const j = this.pick(i + 1); [order[i], order[j]] = [order[j], order[i]]; }
     return { id: this.nextId++, steps: order.slice(0, G.STEPS), done: 0, last: 0, spoiled: false, prints: [] };
@@ -247,44 +250,44 @@ export class PigeonMatch implements Match {
     l.prints.push({ station: at, print: st.print });
     l.last = s.id; l.done++;
     st.print = { id: s.id, color: s.color, name: s.name };
-    this.events.push({ e: 'stamp', id: s.id });
+    this.events.must({ e: 'stamp', id: s.id });
   }
   private wiped(s: Seat, st: Station, at: number) {
     s.found = { n: ++this.finds, station: at, fouled: !!st.foul };
     st.foul = null; st.print = null;
-    this.events.push({ e: 'wiped', id: s.id });
+    this.events.must({ e: 'wiped', id: s.id });
   }
 
   // ---- the stool ----
   private stares() {
     const here = this.here();
-    const target = this.rest || !this.shift ? undefined : this.seats.find(t => !t.caged && !t.cleared && this.time >= t.safe && this.connected(t)
+    const target = this.rest || !this.shift ? undefined : this.seats.find(t => !t.caged && !t.cleared && this.time >= t.safe && this.table.connected(t.id)
       && here.filter(s => s.eye === t.id).length >= G.needed(here.length - 1));
     if (!target) { this.heat = null; return; }
     if (this.heat?.id !== target.id) this.heat = { id: target.id, t: 0 };
     if ((this.heat.t += TICK) < G.HEAT) return;
     this.heat = null;
-    this.phase = 'grill'; this.left = this.settings.grill;
+    this.phase.enter('grill', this.settings.grill);
     this.trial = { id: target.id, sing: 0, caged: null, cage: 0, spring: 0 };
     // Everyone starts in the undecided strip, so nobody votes by accident.
     const crowd = this.seats.filter(s => s !== target && !s.caged);
     crowd.forEach((s, i) => { s.x = 9 + (i - (crowd.length - 1) / 2) * 0.5; s.y = 7.4 + (i % 2) * 0.7; });
     [target.x, target.y] = G.STOOL;
     for (const s of this.seats) { s.job = null; s.eye = 0; }
-    this.events.push({ e: 'grill', id: target.id });
+    this.events.must({ e: 'grill', id: target.id });
     this.ctx.music.cue('duel');
   }
   private grill() {
     const t = this.trial!, voters = this.here().filter(s => s.id !== t.id && !s.caged);
     t.cage = voters.filter(s => G.side(s.x) < 0).length;
     t.spring = voters.filter(s => G.side(s.x) > 0).length;
-    if (voters.length && t.cage + t.spring === voters.length) this.left = Math.min(this.left, 5);
-    if (this.left) return;
+    if (voters.length && t.cage + t.spring === voters.length) this.phase.hurry(5);
+    if (this.phase.left) return;
     const s = this.find(t.id)!;
     t.caged = t.cage > t.spring && t.cage >= 2;
-    this.events.push({ e: 'verdict', id: s.id, caged: t.caged });
+    this.events.must({ e: 'verdict', id: s.id, caged: t.caged });
     if (t.caged && s.id === this.cat) return this.end('crew', 'You put the right bird on the stool.');
-    this.phase = 'verdict'; this.left = G.VERDICT;
+    this.phase.enter('verdict', G.VERDICT);
     if (t.caged) {
       this.strikes += G.WRONG;
       s.caged = G.CAGED; s.cleared = true;
@@ -293,19 +296,18 @@ export class PigeonMatch implements Match {
     } else s.safe = this.time + G.VERDICT + G.SPRUNG;
   }
   private resume() {
-    this.phase = 'play'; this.left = 0; this.trial = null; this.rest = G.REST;
+    this.phase.enter('play'); this.trial = null; this.rest = G.REST;
     this.ctx.music.cue('stroll');
     this.settle();
   }
 
   private end(win: G.Reveal['win'], why: string) {
     const c = this.catSeat;
-    this.phase = 'over'; this.left = G.OVER;
+    this.phase.enter('over', G.OVER);
     this.heat = null;
     for (const s of this.seats) s.job = null;
     this.reveal = { id: c.id, name: c.name, color: c.color, win, why, fouls: this.fouls };
-    const cue = this.ctx.music.cue(win === 'none' ? 'draw' : 'champ');
-    this.ctx.music.cue('lobby', cue.start + 4);
+    endMusic(this.ctx, win === 'none' ? 'draw' : 'champ');
   }
   private headline() {
     const { name, win } = this.reveal!;
@@ -314,8 +316,8 @@ export class PigeonMatch implements Match {
 
   private show(l: Letter | null): G.LetterView | null { return l && { id: l.id, steps: l.steps, done: l.done, last: l.last }; }
   view(): G.View {
-    const view: G.View = {
-      time: this.time, clock: this.ctx.music.now(), phase: this.phase, left: this.left, shift: this.shift,
+    return {
+      time: this.time, clock: this.ctx.music.now(), phase: this.phase.name, left: this.phase.left, shift: this.shift,
       players: this.seats.map(s => ({
         id: s.id, color: s.color, x: round(s.x), y: round(s.y), carry: this.show(s.carry), job: s.job && { ...s.job, u: round(s.job.u) },
         eye: s.eye, cleared: s.cleared, caged: s.caged,
@@ -324,20 +326,18 @@ export class PigeonMatch implements Match {
       tray: this.waiting(), flying: this.flying.length,
       delivered: this.delivered, quota: this.quota, strikes: this.strikes, limit: this.settings.strikes,
       heat: this.heat && { id: this.heat.id, u: round(this.heat.t / G.HEAT) }, rest: this.rest, trial: this.trial,
-      cases: this.cases, events: this.events, reveal: this.reveal,
+      cases: this.cases, events: this.events.take(), reveal: this.reveal,
     };
-    this.events = [];
-    return view;
   }
   viewFor(id: number): G.Own {
     const s = this.find(id);
     if (!s) return { ack: 0, role: 'watching', found: null, dirty: null };
     const cat = id === this.cat;
     return {
-      ack: s.seq, role: cat ? 'cat' : 'crew', found: s.found,
+      ack: s.inbox.ack, role: cat ? 'cat' : 'crew', found: s.found,
       dirty: cat ? { armed: this.armed, wait: this.wait, stations: this.stations.flatMap((st, i) => (st.foul ? [i] : [])) } : null,
     };
   }
 }
 
-export const stoolPigeon: ServerGame = { info: G.INFO, start: ctx => new PigeonMatch(ctx) };
+export const stoolPigeon = G.GAME.server({ input: read, start: ctx => new PigeonMatch(ctx) });

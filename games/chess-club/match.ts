@@ -1,9 +1,13 @@
 import * as C from './chess.ts';
 import * as G from './rules.ts';
+import { read } from './input.ts';
 import { STUCK, Thinker, pace, rescue } from './bot.ts';
 import { MAX_PLAYERS, SPECTATOR, TICK } from '../../shared/protocol.ts';
-import { nextBar } from '../../shared/music.ts';
-import type { Match, MatchContext, ServerGame } from '../../shared/server/match.ts';
+import type { GameMatch, ServerContext } from '../../kit/game.ts';
+import { list } from '../../kit/format.ts';
+import { round, shuffle } from '../../kit/math.ts';
+import { countIn, endMusic, shift } from '../../kit/match/music.ts';
+import { Phases } from '../../kit/match/phase.ts';
 
 type Seat = G.SeatView & { called: number };
 type Table = { pos: C.Position; ply: number; last: G.BoardView['last']; log: string[]; taken: [number[], number[]]; seen: Map<string, number>; fifty: number; view: G.BoardView | null; bot: Bot | null };
@@ -22,24 +26,12 @@ function share(m: ChessMatch, now: number) {
 }
 /** Who sat where in each room's last match, as known by its music, so a rematch can be between the same people. */
 const before = new WeakMap<object, { mode: number; ids: number[] }>();
-const shuffle = <A>(a: A[]) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-const list = (a: string[]) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
-const whole = (v: unknown, max: number): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < max;
-/** A move from a browser, or null if it isn't even shaped like one. */
-export function readMove(v: unknown): G.Move | null {
-  if (!v || typeof v !== 'object') return null;
-  const { from, to, drop, promo } = v as Record<string, unknown>;
-  if (!whole(to, 64)) return null;
-  if (drop !== undefined) return POCKET.includes(drop as 'p') ? { drop: drop as G.PieceKind, to } : null;
-  if (!whole(from, 64) || (promo !== undefined && !['n', 'b', 'r', 'q'].includes(promo as string))) return null;
-  return promo === undefined ? { from, to } : { from, to, promo: promo as 'q' };
-}
 const HOW: Record<G.End, string> = { mate: 'by checkmate', time: 'on time', resign: 'by resignation', stalemate: 'by stalemate', repeat: 'by repetition', fifty: 'after 50 quiet moves', material: 'with too little left to mate', agreed: 'by agreement', gone: '' };
 
-export class ChessMatch implements Match {
+export class ChessMatch implements GameMatch<G.View, G.Own, G.Input> {
   settings: G.Settings;
-  phase: G.Phase = 'seat';
-  left = G.SEATING;
+  phase = new Phases<G.Phase>('seat', G.SEATING);
+  /** Chairs rather than the kit's Seats: they stand at fixed boards, may be empty, and people move between them. */
   seats: Seat[] = [];
   boards: Table[] = [];
   ends: (G.TableEnd | null)[] = [];
@@ -54,11 +46,11 @@ export class ChessMatch implements Match {
   private sat: number[] = [];
   private t = 0; private n = 0; private turn = 0;
   private rushed = false; private robotsOnly = false;
-  private ctx: MatchContext;
+  private ctx: ServerContext<G.Settings>;
 
-  constructor(ctx: MatchContext) {
+  constructor(ctx: ServerContext<G.Settings>) {
     this.ctx = ctx;
-    this.settings = ctx.settings as G.Settings;
+    this.settings = ctx.settings;
     this.house = this.settings.mode === G.BUGHOUSE;
     this.clock = G.clockFor(this.settings);
     const people = shuffle(ctx.players().filter(p => p.connected).map(p => p.id));
@@ -112,9 +104,9 @@ export class ChessMatch implements Match {
   private seatsAt(t: number) { return this.seats.filter((_, i) => this.tableOf(i >> 1) === t); }
 
   join(id: number) {
-    if (this.known.has(id)) { if (this.phase === 'seat') this.grow(); return; }
+    if (this.known.has(id)) { if (this.phase.is('seat')) this.grow(); return; }
     this.known.add(id);
-    if (this.phase !== 'seat') return;
+    if (!this.phase.is('seat')) return;
     this.grow();
     this.place(id);
   }
@@ -137,38 +129,37 @@ export class ChessMatch implements Match {
     for (const s of this.seats) if (s.wants === at) s.wants = -1;
   }
 
-  input(id: number, data: unknown) {
-    const i = data as Partial<Record<string, unknown>> | null;
-    if (!i || typeof i !== 'object' || this.result !== null || !this.known.has(id)) return;
+  input(id: number, i: G.Input) {
+    if (this.result !== null || !this.known.has(id)) return;
     const at = this.seatOf(id), seat = this.seats[at];
-    if (i.a === 'move' && whole(i.n, 1e9)) this.answered.set(id, Math.max(i.n, this.answered.get(id) ?? 0));
+    if (i.a === 'move') this.answered.set(id, Math.max(i.n, this.answered.get(id) ?? 0));
     if (i.a === 'sit') return this.sit(id, at, i.seat);
     if (i.a === 'ready') {
-      if (this.phase !== 'seat') return;
+      if (!this.phase.is('seat')) return;
       if (seat) seat.ready = !seat.ready;
       else if (!this.watching.delete(id)) this.watching.add(id);
       return;
     }
     if (!seat) return;
     const b = at >> 1, side = (at & 1) as G.Side, table = this.boards[b];
-    if (this.phase !== 'play' || this.ends[this.tableOf(b)]) return;
+    if (!this.phase.is('play') || this.ends[this.tableOf(b)]) return;
     if (i.a === 'move') {
       if (i.board !== b || i.ply !== table.ply || table.pos.turn !== side) return;
-      const m = readMove(i.move);
+      const m = i.move;
       if (m && C.legal(table.pos, this.house ? seat.pocket : undefined).some(q => C.sameMove(q, m))) this.play(b, m);
     } else if (i.a === 'resign') this.end(b, side ^ 1, 'resign');
     else if (i.a === 'draw') {
       if (this.house) return;
       seat.draw = true;
       if (this.seats[at ^ 1].draw) this.end(b, -1, 'agreed');
-    } else if (i.a === 'call') { if (this.house && whole(i.call, G.CALLS.length)) this.call(at, i.call); }
+    } else if (this.house) this.call(at, i.call);
   }
-  private sit(id: number, at: number, to: unknown) {
-    if (to === -1) { if (this.phase === 'seat' && at >= 0) { this.put(at, 0); this.grow(); } return; }
-    if (!whole(to, this.seats.length) || to === at) return;
+  private sit(id: number, at: number, to: number) {
+    if (to === -1) { if (this.phase.is('seat') && at >= 0) { this.put(at, 0); this.grow(); } return; }
+    if (!this.seats[to] || to === at) return;
     const other = this.seats[to], seat = this.seats[at];
-    if (this.phase !== 'seat') {
-      if (this.phase === 'over' || seat || other.id || this.ends[this.tableOf(to >> 1)]) return;
+    if (!this.phase.is('seat')) {
+      if (this.phase.is('over') || seat || other.id || this.ends[this.tableOf(to >> 1)]) return;
       this.put(to, id); this.sat[to] = id; this.boards[to >> 1].bot = null;
       return;
     }
@@ -200,13 +191,13 @@ export class ChessMatch implements Match {
 
   tick() {
     this.t += TICK;
-    if (this.phase !== 'play') this.left = Math.max(0, this.left - TICK);
-    if (this.phase === 'seat') {
+    const { phase } = this, up = phase.tick();
+    if (phase.is('seat')) {
       const here = [...this.seats.filter(s => s.id && this.connected(s.id)), ...this.standing()];
-      if (this.left === 0 || (here.length && here.every(s => s.ready))) this.start();
-    } else if (this.phase === 'count') { if (this.left === 0) this.phase = 'play'; }
-    else if (this.phase === 'play') this.run();
-    else if (this.left === 0) this.result ??= this.outcome();
+      if (up || (here.length && here.every(s => s.ready))) this.start();
+    } else if (phase.is('count')) { if (up) phase.enter('play'); }
+    else if (phase.is('play')) this.run();
+    else if (up) this.result ??= this.outcome();
   }
   private start() {
     const keep = this.ends.map((_, t) => this.seatsAt(t).some(s => s.id));
@@ -218,9 +209,8 @@ export class ChessMatch implements Match {
     for (const s of this.seats) s.wants = -1;
     this.sat = this.seats.map(s => s.id);
     before.set(this.ctx.music, { mode: this.settings.mode, ids: this.sat });
-    this.phase = 'count'; this.left = G.COUNTDOWN;
-    const c = this.ctx.music.cue('countdown');
-    this.ctx.music.cue(this.house ? 'battle' : 'stroll', c.start + G.COUNTDOWN, c.seed);
+    this.phase.enter('count', G.COUNTDOWN);
+    countIn(this.ctx, G.COUNTDOWN, this.house ? 'battle' : 'stroll');
   }
   private run() {
     if (this.clock) {
@@ -240,16 +230,13 @@ export class ChessMatch implements Match {
     const going = this.ends.flatMap((e, t) => (e ? [] : [t]));
     if (!this.robotsOnly && going.every(t => this.seatsAt(t).every(s => !s.id))) for (const t of going) this.finish(t, { winner: -1, why: 'gone', board: this.house ? t * 2 : t });
     if (this.ends.every(Boolean)) {
-      this.phase = 'over'; this.left = G.OVER;
-      const c = this.ctx.music.cue(this.headlines.some(h => h && !h.draw) ? 'champ' : 'draw');
-      this.ctx.music.cue('lobby', c.start + 4);
+      this.phase.enter('over', G.OVER);
+      endMusic(this.ctx, this.headlines.some(h => h && !h.draw) ? 'champ' : 'draw');
     }
   }
   private rush() {
     this.rushed = true;
-    const c = this.ctx.music.playing();
-    if (c?.mode !== 'battle') this.ctx.music.cue('duel');
-    else { const { start, from } = nextBar(c, this.ctx.music.now()); this.ctx.music.cue('duel', start, c.seed, from); }
+    if (!shift(this.ctx, 'duel', ['battle'])) this.ctx.music.cue('duel');
   }
 
   /** `m` has to be legal. */
@@ -351,10 +338,10 @@ export class ChessMatch implements Match {
   }
   view(): G.View {
     return {
-      phase: this.phase, left: Math.round(this.left * 100) / 100,
+      phase: this.phase.name, left: round(this.phase.left, 100),
       seats: this.seats.map(s => ({ id: s.id, ready: s.ready, left: Math.ceil(s.left * 100 - 1e-6) / 100, pocket: s.pocket, draw: s.draw, wants: s.wants })),
       boards: this.boards.map(b => this.boardView(b)), ends: this.ends,
-      standing: this.phase === 'seat' ? this.standing() : [],
+      standing: this.phase.is('seat') ? this.standing() : [],
     };
   }
   /** Calls stay between partners. */
@@ -365,4 +352,4 @@ export class ChessMatch implements Match {
   }
 }
 
-export const chessClub: ServerGame = { info: G.INFO, start: ctx => new ChessMatch(ctx) };
+export const chessClub = G.GAME.server({ input: read, start: ctx => new ChessMatch(ctx) });

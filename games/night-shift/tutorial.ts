@@ -2,7 +2,6 @@ import * as G from './rules.ts';
 import { defineMap, type Museum, type Vec } from './map.ts';
 import { paintBadger, paintBars, paintLoot, paintMuseum, paintRaccoon } from './paint.ts';
 import { along, ramp, type Kit, type Picture, type Tutorial } from '../../shared/client/tutorial.ts';
-import type { Settings } from '../../shared/protocol.ts';
 
 const museum = (tiles: string): Museum => { const m = defineMap({ name: '', tiles, galleries: [['Gallery', 1, 1, 14, 7]] }); return { ...m, door: m.door ?? { x: -9, y: -9 } }; }; // no cell in most pictures
 const main = museum(`
@@ -67,13 +66,15 @@ const fooled: Picture = { view: VIEW, loop: 5, still: 2.4, draw(k, t) { const s 
 const lights: Picture = { view: VIEW, loop: 4, still: 1.4, draw(k, t) { const on = t > 1 && t < 1 + G.LIGHTS; scene(k, t, { pov: true, guard: { x: 3, y: 4.5, aim: 0, lit: on ? 0 : undefined }, run: [walker(0, along(t, [0, 6, 6.8], [1.4, 8.6, 6.8], [4, 8.6, 6.8]), t), walker(1, along(t, [0, 14, 5], [4, 13, 3]), t)], statues: [[1, 3]] }); k.key('E', 13.6, 7.5, on); } };
 const alarm: Picture = { view: VIEW, loop: 5, still: 3.6, draw(k, t) { const on = t > 1 + G.alarmDelay(2); scene(k, t, { pov: true, guard: { x: 3, y: 4.5, aim: -0.1 }, empty: t > 1 ? [1] : [], alarm: on, run: [walker(0, along(t, [0, 12.5, 6.6], [1, 12.5, 6.6], [4, 5, 7.2]), t, { carry: t > 1 ? 1 : undefined })] }); k.tag(on ? 'Alarm! (they’ve already moved on)' : t > 1 ? `Stolen… alarm in ${Math.ceil(3.5 - t)}` : 'A raccoon is stealing', 8, 1.7); } };
 
-export function tutorial(all: Settings): Tutorial {
-  const s = all as G.Settings, target = (n: number) => G.haulFor(n, 14, s.haul);
+export function tutorial(s: G.Settings): Tutorial {
+  const target = (n: number) => G.haulFor(n, 14, s.haul);
   const sides: Picture = { view: [0, 0, 16], loop: 4, still: 1, draw(k, t) { k.box(0, 0, 16, 9, '#171836'); k.say('One guard', 4, 1.3, { size: 5 }); k.say('Everyone else', 11.6, 1.3, { size: 5 }); k.g.save(); k.g.scale(2.6, 2.6); paintBadger(k.g, { x: 1.55, y: 2 }, { aim: 0, color: 6, walk: 0, stunned: false, now: t }); [0, 1, 2].forEach(c => paintRaccoon(k.g, { x: 3.7 + c * 0.8, y: 2 + (c % 2) * 0.2 }, { color: c })); k.g.restore(); k.say('Catch them all,', 4, 7, { size: 3.8 }); k.say('or last until dawn', 4, 7.9, { size: 3.8 }); k.say('Carry enough', 11.6, 7, { size: 3.8 }); k.say('treasure out', 11.6, 7.9, { size: 3.8 }); } };
   const win: Picture = { view: [0, 0, 16], loop: 4, still: 1, draw(k) { k.box(0, 0, 16, 9, '#171836'); k.say('Treasure to carry out', 8, 1.3, { size: 5 }); [1, 3, 5, 7].forEach((n, i) => { const y = 3 + i * 1.5; k.say(n === 1 ? '1 raccoon' : `${n} raccoons`, 1, y, { align: 'left', size: 4 }); for (let j = 0; j < target(n); j++) paintLoot(k.g, j, 6.6 + j * 0.92, y, 0.8); }); } };
   return {
     goal: `One badger guards a dark museum with a flashlight. Everyone else is a raccoon. **Raccoons win by carrying enough treasure out. The guard wins by locking up every raccoon at once, or lasting ${s.time / 60} minutes until dawn.**`,
-    controls: [['Move', '[W] [A] [S] [D] or arrows'], ['Raccoon: steal or rescue', 'Hold [Space], standing still'], ['Raccoon: pose, hop down', '[E] beside an empty plinth'], ...(s.decoys ? [['Raccoon: leave a decoy', '[Q] while posing']] as [string, string][] : []), ['Guard: aim and grab', 'Mouse, then click or [Space]'], ...(s.lights ? [['Guard: room lights', '[E] or right click']] as [string, string][] : [])],
+    controls: [['Move', '[W] [A] [S] [D] or arrows'], ['Raccoon: steal or rescue', 'Hold [Space], standing still'], ['Raccoon: pose, hop down', '[E] beside an empty plinth'], ...(s.decoys ? [['Raccoon: leave a decoy', '[Q] while posing']] as [string, string][] : []), ['Guard: aim and grab', 'Mouse, then click or [Space]'], ...(s.lights ? [['Guard: room lights', '[E] or right click']] as [string, string][] : []),
+      ['Controller', `Left stick moves, [A] steals, rescues or grabs, [X] poses${s.lights ? ' or turns on the lights' : ''}${s.decoys ? ', [Y] leaves a decoy' : ''}. The guard aims with the right stick`],
+      ['Touch', 'Left thumb moves, buttons on the right do the rest. The guard aims with a stick above them']],
     chapters: [
       { title: 'Two sides', steps: [
         { title: 'Who’s who', text: s.guard ? 'A random player guards each match. Everyone else is a raccoon.' : 'You take turns guarding from match to match, so everyone gets a go. Playing alone, a robot guards.', picture: sides },

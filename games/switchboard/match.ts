@@ -1,6 +1,11 @@
 import * as G from './rules.ts';
+import { read } from './input.ts';
 import { TICK } from '../../shared/protocol.ts';
-import type { Match, MatchContext, ServerGame } from '../../shared/server/match.ts';
+import type { GameMatch, ServerContext } from '../../kit/game.ts';
+import { pick, shuffle } from '../../kit/math.ts';
+import { Events } from '../../kit/match/events.ts';
+import { endMusic } from '../../kit/match/music.ts';
+import { Phases } from '../../kit/match/phase.ts';
 
 /** Something one operator has in front of them. `home` is whose it is, `holder` who has it while they are away. */
 type Held = { home: number; holder: number };
@@ -10,57 +15,52 @@ type Scrap = Held & { kin: number | null };
 type Call = Held & { id: number; caller: number; ask: G.Ask; kind: G.Kind; opening: number; target: number; left: number; full: number; age: number; cord: number | null; scrap: Scrap | null; graced: boolean };
 type Cord = { ring: number; talk: number; dead: boolean };
 
-export class SwitchboardMatch implements Match {
-  phase: G.Phase = 'intro';
-  left = G.INTRO; time = 0; stage = 0; water = 0;
+export class SwitchboardMatch implements GameMatch<G.View, G.Own, G.Input> {
+  phase = new Phases<G.Phase>('intro', G.INTRO);
+  time = 0; stage = 0; water = 0;
   result: string | null = null;
   slips: Slip[] = []; jacks: Jack[] = []; calls: Call[] = []; cords: Cord[];
   /** Where everyone is now, by resident. */
   readonly at = new Map<number, number>();
   readonly settings: G.Settings;
+  /** Whose turn it could be: everyone who hasn't left for good. Nobody here has a color or a score, so the kit's Seats have nothing to hold. */
   private seats = new Set<number>();
   private tally: [number, number, number][] = G.STAGES.map(() => [0, 0, 0]);
   private streak = 0; private best = 0; private fastest: number | null = null;
   private next = 0; private nextMove = 8; private nextDead = 6; private newStage = true;
   private ids = 0; private recent: number[] = [];
   private won = false;
-  private events: G.GameEvent[] = [];
-  private ctx: MatchContext;
-  private random: () => number;
+  private events = new Events<G.GameEvent>(60);
+  private ctx: ServerContext<G.Settings>;
 
-  constructor(ctx: MatchContext, random: () => number = Math.random) {
-    this.ctx = ctx; this.random = random;
-    this.settings = ctx.settings as G.Settings;
+  constructor(ctx: ServerContext<G.Settings>) {
+    this.ctx = ctx;
+    this.settings = ctx.settings;
     const here = this.here(), n = here.length;
     this.seats = new Set(ctx.players().map(p => p.id));
     this.cords = Array.from({ length: G.cordsFor(n) }, () => ({ ring: 0, talk: 0, dead: false }));
-    const count = G.residentsFor(n), pickN = (list: unknown[]) => this.shuffle([...list.keys()]).slice(0, count);
+    const count = G.residentsFor(n), pickN = (list: unknown[]) => shuffle([...list.keys()]).slice(0, count);
     const people = pickN(G.NAMES), houses = pickN(G.HOUSES), trades = pickN(G.TRADES);
     people.forEach((p, i) => this.at.set(p, houses[i]));
     let turn = 0;
     const deal = () => { const id = here[turn++ % n]; return { home: id, holder: id }; };
-    for (const house of this.shuffle([...houses])) this.jacks.push({ ...deal(), house, cord: null });
-    const notes = (list: G.Note[]) => { for (const note of this.shuffle(list)) this.slips.push({ ...deal(), note }); };
+    for (const house of shuffle(houses)) this.jacks.push({ ...deal(), house, cord: null });
+    const notes = (list: G.Note[]) => { for (const note of shuffle(list)) this.slips.push({ ...deal(), note }); };
     notes(people.map((who, i) => ({ k: 'lives', who, house: houses[i] })));
     notes(people.map((who, i) => ({ k: 'trade', who, trade: trades[i] })));
-    const pairs = this.shuffle([...people]);
+    const pairs = shuffle(people);
     notes(pairs.filter((_, i) => i % 2 === 0).map((who, i) => ({ k: 'kin', who, and: pairs[i * 2 + 1], kin: i % G.KIN.length })));
     ctx.music.cue('stroll');
   }
 
   // ---- who holds what ----
   private here() { return this.ctx.players().filter(p => p.connected).map(p => p.id); }
-  private pick<T>(list: readonly T[]): T { return list[Math.floor(this.random() * list.length)]; }
-  private shuffle<T>(a: T[]): T[] {
-    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(this.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
-    return a;
-  }
   private scraps() { return this.calls.flatMap(c => c.scrap ?? []); }
   private piles(): Held[][] { return [this.jacks, this.slips, this.calls, this.scraps()]; }
   /** Whoever has least of something, at random among equals. */
   private lightest(ids: number[], pile: Held[]) {
     const load = (id: number) => pile.filter(h => h.holder === id).length;
-    return this.shuffle([...ids]).reduce((a, b) => (load(b) < load(a) ? b : a));
+    return shuffle(ids).reduce((a, b) => (load(b) < load(a) ? b : a));
   }
   /** Everything goes to its owner if they are here, or else to someone who is. */
   private settle() {
@@ -82,16 +82,16 @@ export class SwitchboardMatch implements Match {
       for (const fair = Math.floor(pile.length / this.seats.size); pile.filter(h => h.home === id).length < fair;) {
         const count = (o: number) => pile.filter(h => h.home === o).length;
         const most = [...this.seats].filter(o => o !== id).reduce((a, b) => (count(b) > count(a) ? b : a));
-        const taken = this.pick(pile.filter(h => h.home === most));
+        const taken = pick(pile.filter(h => h.home === most));
         taken.home = taken.holder = id;
       }
     }
     this.settle();
-    this.events.push({ e: 'seats', id, here: true });
+    this.events.must({ e: 'seats', id, here: true });
   }
   leave(id: number) {
     this.settle();
-    this.events.push({ e: 'seats', id, here: false });
+    this.events.must({ e: 'seats', id, here: false });
   }
   remove(id: number) {
     this.seats.delete(id);
@@ -109,18 +109,17 @@ export class SwitchboardMatch implements Match {
     if (j) j.cord = null;
     Object.assign(this.cords[i], { ring: 0, talk: 0 });
   }
-  input(id: number, data: unknown) {
-    const i = data as Partial<Record<string, unknown>> | null;
-    if (this.phase !== 'play' || !i || typeof i !== 'object') return;
-    const end = i.on === 'call' ? this.calls.find(c => c.id === i.id) : i.on === 'house' ? this.jacks.find(j => j.house === i.id) : undefined;
+  input(id: number, i: G.Input) {
+    if (!this.phase.is('play')) return;
+    const end = i.on === 'call' ? this.calls.find(c => c.id === i.id) : this.jacks.find(j => j.house === i.id);
     if (!end || end.holder !== id || (end.cord !== null && this.cords[end.cord].talk)) return;
     if (i.a === 'pull') {
       if (end.cord === null) return;
       this.cords[end.cord].ring = 0;
       end.cord = null;
       this.event('pull');
-    } else if (i.a === 'plug') {
-      const n = i.cord as number, cord = Number.isInteger(n) ? this.cords[n] : undefined;
+    } else {
+      const n = i.cord, cord = this.cords[n] as Cord | undefined;
       if (!cord || cord.dead || cord.talk || end.cord === n || (i.on === 'call' ? this.callOn(n) : this.jackOn(n))) return;
       if (end.cord !== null) this.cords[end.cord].ring = 0;
       end.cord = n;
@@ -128,14 +127,14 @@ export class SwitchboardMatch implements Match {
       this.event('plug');
     }
   }
-  private event(e: Exclude<G.GameEvent['e'], 'seats'>) { if (this.events.length < 60) this.events.push({ e }); }
+  private event(e: Exclude<G.GameEvent['e'], 'seats'>) { this.events.add({ e }); }
 
   // ---- the night ----
   tick() {
     const n = this.here().length;
     if (!n) return; // the storm waits for someone to come back
-    if (this.phase === 'intro') { if ((this.left -= TICK) <= 0) { this.phase = 'play'; this.event('stage'); } return; }
-    if (this.phase === 'over') { if ((this.left -= TICK) <= 0) this.result = this.won ? `Dawn! ${this.through} calls put through` : `The exchange flooded at ${G.hour(this.done)}`; return; }
+    if (this.phase.is('intro')) { if (this.phase.tick()) { this.phase.enter('play'); this.event('stage'); } return; }
+    if (this.phase.is('over')) { if (this.phase.tick()) this.result = this.won ? `Dawn! ${this.through} calls put through` : `The exchange flooded at ${G.hour(this.done)}`; return; }
     this.time += TICK;
     if (this.time >= this.settings.length) return this.finish(true);
     const stage = Math.floor(this.done * G.STAGES.length);
@@ -160,15 +159,14 @@ export class SwitchboardMatch implements Match {
     if (G.movesIn(this.settings, this.stage) && (this.nextMove -= TICK) <= 0) { this.move(); this.nextMove = this.stage === 4 ? 24 : 36; }
     if (this.stage === 4 && this.cords.filter(c => c.dead).length < 2 && (this.nextDead -= TICK) <= 0) {
       const idle = [...this.cords.keys()].filter(i => this.free(i));
-      if (idle.length) { this.cords[this.pick(idle)].dead = true; this.nextDead = this.settings.length / 20; this.event('dead'); }
+      if (idle.length) { this.cords[pick(idle)].dead = true; this.nextDead = this.settings.length / 20; this.event('dead'); }
     }
   }
   get done() { return this.time / this.settings.length; }
   get through() { return this.tally.reduce((a, t) => a + t[0], 0); }
   private finish(won: boolean) {
-    this.won = won; this.phase = 'over'; this.left = G.OVER;
-    const c = this.ctx.music.cue(won ? 'champ' : 'draw');
-    this.ctx.music.cue('lobby', c.start + 4);
+    this.won = won; this.phase.enter('over', G.OVER);
+    endMusic(this.ctx, won ? 'champ' : 'draw');
   }
   private drop(c: Call) {
     if (c.cord !== null) this.cords[c.cord].ring = 0;
@@ -198,7 +196,7 @@ export class SwitchboardMatch implements Match {
 
   // ---- trouble ----
   private kind(): G.Kind {
-    const first = this.newStage, r = this.random();
+    const first = this.newStage, r = Math.random();
     this.newStage = false;
     const hard = this.settings.crossed ? 'split' : 'kin';
     switch (this.stage) {
@@ -213,10 +211,10 @@ export class SwitchboardMatch implements Match {
     const busy = new Set([...this.calls.map(c => this.at.get(c.target)), ...this.jacks.filter(j => j.cord !== null && this.cords[j.cord].talk).map(j => j.house)]);
     const open = [...this.at.keys()].filter(p => !busy.has(this.at.get(p)!)), fresh = open.filter(p => !this.recent.includes(p));
     if (!open.length) return;
-    const target = this.pick(fresh.length ? fresh : open), kind = this.kind();
+    const target = pick(fresh.length ? fresh : open), kind = this.kind();
     this.recent = [target, ...this.recent].slice(0, 4);
     const pair = this.slips.map(s => s.note).find(n => n.k === 'kin' && (n.who === target || n.and === target)) as Extract<G.Note, { k: 'kin' }>;
-    const viaKin = kind === 'kin' || (kind === 'split' && this.random() < 0.65);
+    const viaKin = kind === 'kin' || (kind === 'split' && Math.random() < 0.65);
     const asked = viaKin ? (pair.who === target ? pair.and : pair.who) : target;
     const trade = this.slips.map(s => s.note).find(n => n.k === 'trade' && n.who === asked) as Extract<G.Note, { k: 'trade' }>;
     const byName = kind === 'name' || (kind === 'kin' && this.stage === 2);
@@ -233,8 +231,8 @@ export class SwitchboardMatch implements Match {
     }
     const used = this.calls.map(c => c.caller), left = G.PATIENCE[kind] * (1.1 - 0.2 * this.done) * this.settings.pressure / 100;
     this.calls.push({
-      home: mine, holder: mine, id: ++this.ids, caller: this.pick([...G.CALLERS.keys()].filter(c => !used.includes(c))), ask, kind,
-      opening: Math.floor(this.random() * G.OPENINGS.length), target, left, full: left, age: 0, cord: null, scrap, graced: false,
+      home: mine, holder: mine, id: ++this.ids, caller: pick([...G.CALLERS.keys()].filter(c => !used.includes(c))), ask, kind,
+      opening: Math.floor(Math.random() * G.OPENINGS.length), target, left, full: left, age: 0, cord: null, scrap, graced: false,
     });
     this.event('call');
   }
@@ -242,7 +240,7 @@ export class SwitchboardMatch implements Match {
   private move() {
     const still = [...this.at.keys()].filter(p => !this.calls.some(c => c.target === p));
     if (!still.length) return;
-    const who = this.pick(still), house = this.pick(this.jacks.map(j => j.house).filter(h => h !== this.at.get(who)));
+    const who = pick(still), house = pick(this.jacks.map(j => j.house).filter(h => h !== this.at.get(who)));
     const here = this.here(), old = this.slips.find(s => s.note.k === 'lives' && s.note.who === who)!, others = here.filter(id => id !== old.holder);
     const id = this.lightest(others.length ? others : here, this.slips.filter(s => s.note.k === 'moved'));
     this.slips = this.slips.filter(s => !(s.note.k === 'moved' && s.note.who === who));
@@ -256,14 +254,13 @@ export class SwitchboardMatch implements Match {
     return c.dead ? 'dead' : c.talk ? 'talking' : c.ring ? 'ringing' : this.callOn(i) ? 'caller' : this.jackOn(i) ? 'house' : 'free';
   }
   view(): G.View {
-    const view: G.View = {
-      clock: this.ctx.music.now(), phase: this.phase, left: this.phase === 'play' ? this.settings.length - this.time : this.left, done: this.done, stage: this.stage,
-      water: this.water, waiting: this.calls.length, cords: this.cords.map((_, i) => this.cordView(i)), events: this.events, through: this.through,
+    const { phase } = this;
+    return {
+      clock: this.ctx.music.now(), phase: phase.name, left: phase.is('play') ? this.settings.length - this.time : phase.left, done: this.done, stage: this.stage,
+      water: this.water, waiting: this.calls.length, cords: this.cords.map((_, i) => this.cordView(i)), events: this.events.take(), through: this.through,
       lost: this.tally.reduce((a, t) => a + t[1], 0), wrong: this.tally.reduce((a, t) => a + t[2], 0),
-      report: this.phase === 'over' ? { won: this.won, hour: G.hour(this.done), stages: this.tally, streak: this.best, fastest: this.fastest } : null,
+      report: phase.is('over') ? { won: this.won, hour: G.hour(this.done), stages: this.tally, streak: this.best, fastest: this.fastest } : null,
     };
-    this.events = [];
-    return view;
   }
   viewFor(id: number): G.Own {
     const mine = <T extends Held>(pile: T[]) => pile.filter(h => h.holder === id);
@@ -276,4 +273,4 @@ export class SwitchboardMatch implements Match {
   }
 }
 
-export const switchboard: ServerGame = { info: G.INFO, start: ctx => new SwitchboardMatch(ctx) };
+export const switchboard = G.GAME.server({ input: read, start: ctx => new SwitchboardMatch(ctx) });

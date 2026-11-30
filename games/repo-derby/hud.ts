@@ -4,20 +4,16 @@ import * as T from './track.ts';
 import * as S from './scene.ts';
 import { COLORS } from '../../shared/protocol.ts';
 import { shade } from '../../shared/client/draw.ts';
+import { BODY, DISPLAY, clip, label } from '../../kit/canvas/text.ts';
+import { nth } from '../../kit/format.ts';
 
 const INK = S.INK, CREAM = '#fff3dc';
-export const DISPLAY = 'Bagel Fat One', BODY = 'Bricolage Grotesque';
 export type Row = { name: string; color: number; laps: number; tow: number; mine: boolean; has: boolean };
 export function hud(g: CanvasRenderingContext2D, w: number, h: number, u: number) {
-  const text = (s: string, x: number, y: number, size: number, c = '#fff', align: CanvasTextAlign = 'left', font = DISPLAY, edge: string | null = INK) => {
-    g.font = `${font === BODY ? '700 ' : ''}${size * u}px "${font}"`; g.textAlign = align; g.textBaseline = 'middle';
-    if (edge) { g.lineJoin = 'round'; g.lineWidth = size * u * 0.24; g.strokeStyle = edge; g.strokeText(s, x, y); }
-    g.fillStyle = c; g.fillText(s, x, y);
-  };
+  const text = (s: string, x: number, y: number, size: number, color = '#fff', align: CanvasTextAlign = 'left', font = DISPLAY, edge: string | null = INK) => label(g, s, x, y, size * u, { color, align, font, edge });
   const rect = (x: number, y: number, rw: number, rh: number, r: number, c: string, edge?: string, lw = 4) => { g.beginPath(); g.roundRect(x, y, rw, rh, Math.max(0, Math.min(r, rw / 2, rh / 2))); g.fillStyle = c; g.fill(); if (edge) { g.strokeStyle = edge; g.lineWidth = lw * u; g.stroke(); } };
   const panel = (x: number, y: number, pw: number, ph: number) => rect(x, y, pw, ph, 14 * u, '#33202ae0', CREAM, 3.5);
   const dot = (x: number, y: number, r: number, c: string, edge = INK, lw = 2.5) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = c; g.fill(); g.strokeStyle = edge; g.lineWidth = lw * u; g.stroke(); };
-  const clip = (s: string, max: number) => { if (g.measureText(s).width <= max) return s; while (s.length > 1 && g.measureText(s + '…').width > max) s = s.slice(0, -1); return s + '…'; };
 
   /** The whole loop, turned the same way as the view. */
   function map(c: T.Track, marks: { x: number; y: number; c: string; big: boolean }[], wreck: { x: number; y: number }, color: string, x: number, y: number, size: number) {
@@ -51,14 +47,13 @@ export function hud(g: CanvasRenderingContext2D, w: number, h: number, u: number
       const Y = y + 52 * u + i * line;
       if (r.mine) rect(x - pw + 6 * u, Y - 14 * u, pw - 12 * u, 28 * u, 8 * u, '#ffffff22');
       dot(x - pw + 24 * u, Y, 9 * u, COLORS[r.color]);
-      g.font = `700 ${17 * u}px "${BODY}"`;
-      text(clip(r.mine ? 'You' : r.name, 92 * u), x - pw + 42 * u, Y, 17, '#fff', 'left', BODY, null);
+      text(clip(g, r.mine ? 'You' : r.name, 17 * u, 92 * u, { font: BODY }), x - pw + 42 * u, Y, 17, '#fff', 'left', BODY, null);
       text(String(r.laps), x - 14 * u, Y, 20, '#ffd34d', 'right', DISPLAY, null);
       rect(x - 72 * u, Y - 4 * u, 38 * u, 8 * u, 4 * u, '#1d1219'); rect(x - 72 * u, Y - 4 * u, 38 * u * Math.min(1, r.tow / length), 8 * u, 4 * u, COLORS[r.color]);
       if (r.has) { g.save(); g.translate(x - pw + 24 * u, Y); g.rotate(Math.PI / 4); g.fillStyle = '#fff'; g.fillRect(-3.5 * u, -3.5 * u, 7 * u, 7 * u); g.restore(); }
     });
   }
-  function place(n: number) { const s = ['', '1st', '2nd', '3rd'][n] ?? `${n}th`; text(s.slice(0, -2), 26 * u, h - 48 * u, 88, '#ffd34d'); const pw = g.measureText(s.slice(0, -2)).width; text(s.slice(-2), 30 * u + pw, h - 66 * u, 34, '#ffd34d'); }
+  function place(n: number) { const s = nth(n); text(s.slice(0, -2), 26 * u, h - 48 * u, 88, '#ffd34d'); const pw = g.measureText(s.slice(0, -2)).width; text(s.slice(-2), 30 * u + pw, h - 66 * u, 34, '#ffd34d'); }
   function gas(f: number, burning: number, x: number, y: number) {
     text(burning > 0 ? 'BURNING' : 'GAS', x - 165 * u, y - 16 * u, 18, burning > 0 ? '#ffb45a' : '#fff', 'left', BODY);
     rect(x - 170 * u, y, 170 * u, 22 * u, 10 * u, INK, CREAM, 3);

@@ -2,7 +2,6 @@ import * as G from './rules.ts';
 import { ICONS, PINCH } from './icons.ts';
 import { COLORS } from '../../shared/protocol.ts';
 import { ramp, type Kit, type Picture, type Tutorial } from '../../shared/client/tutorial.ts';
-import type { Settings } from '../../shared/protocol.ts';
 
 const CARD = '#f3e0b5', DARK = '#2a1520', VIEW: Picture['view'] = [0, 0, 160], ink = { color: DARK, edge: null };
 const images = new Map<string, HTMLImageElement>();
@@ -26,8 +25,7 @@ function envelope(k: Kit, x: number, y: number, text: string, o: { out?: boolean
   if (o.out) k.line(x - 12, y, x + 12, y, '#c22f35', 1.6);
 }
 
-export function tutorial(all: Settings): Tutorial {
-  const s = all as G.Settings;
+export function tutorial(s: G.Settings): Tutorial {
   const wreck: Picture = { view: VIEW, loop: 4, still: 1, draw(k, t) {
     wall(k); crate(k, 56, 46); for (let i = 0; i < 5; i++) slot(k, 24 + i * 28, 58, s.gap && !i ? { kind: 'metal', text: '$25' } : {});
     image(k, PINCH, 20, 18, 30); k.bubble(`What’s in it? Place your bids!`, 98, 20 + Math.sin(t * 3) * 0.5, 4); if (s.gap) k.tag('Everyone sees this one', 40, 84);
@@ -74,7 +72,7 @@ export function tutorial(all: Settings): Tutorial {
   } };
   return {
     goal: `Over ${s.crates} crates, buy treasure for less than it’s worth, and talk other people out of it. **Whoever has the most money plus treasure at the end wins.**`,
-    controls: [['Say what you saw', 'Click one of the seven kinds'], ['Bid', 'Drag the slider or press [−] and [+], then click Seal'], ['Skip a crate', 'Click Pass'], ['Move on', 'Click Next crate when you’re ready']],
+    controls: [['Say what you saw', 'Click or tap one of the seven kinds'], ['Bid', 'Drag the slider or press [−] and [+], then Seal'], ['Skip a crate', 'Pass'], ['Move on', 'Next crate, when you’re ready'], ['Keyboard', '[Tab] moves between buttons, [Enter] presses one, arrow keys move the slider'], ['Controller', 'Stick moves between buttons, [A] presses one, [LB] and [RB] change your bid']],
     chapters: [
       { title: 'Each crate', steps: [
         { title: 'A mystery crate arrives', text: `It holds ${s.gap ? 'one item everyone can see, and ' : ''}3 to 5 hidden ones, depending on how many of you there are. You start with $${s.money} and earn $${G.WAGES} before every crate after the first.`, picture: wreck },

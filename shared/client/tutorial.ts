@@ -1,5 +1,5 @@
-// How to play, below a game's settings: words, and moving pictures drawn with the game's own artwork.
-import { fit, pen } from './draw.ts';
+// How to play, below a game's settings: words, and moving pictures drawn with the game's own artwork. The page it makes is in howto.tsx.
+import { pen } from './draw.ts';
 
 /** Draws one moment of a picture. `t` counts up to the picture's `loop` in seconds, then starts again. */
 export type Picture = {
@@ -25,7 +25,7 @@ const INK = '#1d1712', FONT = '"Bricolage Grotesque"';
 type Say = { size?: number; color?: string; edge?: string | null; align?: CanvasTextAlign };
 export type Kit = ReturnType<typeof kit>;
 /** Everything written or pointed at is sized by the picture (`u` is a hundredth of its width), not by the game's units. */
-function kit(g: CanvasRenderingContext2D, [x0, y0, w]: Picture['view']) {
+export function kit(g: CanvasRenderingContext2D, [x0, y0, w]: Picture['view']) {
   const p = pen(g), u = w / 100, scale = () => g.getTransform().a;
   /** Canvas spaces letters badly at tiny sizes, so they are set in real pixels. */
   const real = (x: number, y: number, size: number, draw: (px: number) => void) => {
@@ -105,45 +105,4 @@ export function film<T>(seconds: number, run: () => (t: number) => T): (t: numbe
     if (!frames) { const step = run(); frames = Array.from({ length: Math.ceil(seconds * 60) + 1 }, (_, i) => step(i / 60)); }
     return frames[Math.max(0, Math.min(frames.length - 1, Math.round(t * 60)))];
   };
-}
-
-// ---- the page ----
-const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const el = (tag: string, cls: string, ...kids: (Node | string)[]) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; };
-const rich = (s: string) => s.split(/(\[[^\]]+\]|\*\*[^*]+\*\*)/).filter(Boolean).map(x =>
-  x[0] === '[' ? el('kbd', '', x.slice(1, -1)) : x.startsWith('**') ? el('b', '', x.slice(2, -2)) : x);
-const showing = new Map<Element, { g: CanvasRenderingContext2D; picture: Picture; kit: Kit }>(), all = new Map<Element, Picture>();
-const watch = new IntersectionObserver(list => {
-  for (const { target, isIntersecting } of list) {
-    const picture = all.get(target);
-    if (!picture || !isIntersecting) { showing.delete(target); continue; }
-    const g = (target as HTMLCanvasElement).getContext('2d')!;
-    showing.set(target, { g, picture, kit: kit(g, picture.view) });
-  }
-});
-export function showTutorial(box: HTMLElement, name: string, { goal, controls, chapters, tips }: Tutorial) {
-  watch.disconnect(); showing.clear(); all.clear();
-  const step = (s: Step) => {
-    const cv = document.createElement('canvas');
-    cv.ariaHidden = 'true'; // the words beside it say the same
-    all.set(cv, s.picture); watch.observe(cv);
-    return el('li', '', cv, el('h4', '', s.title), el('p', '', ...rich(s.text)));
-  };
-  const keys = el('dl', 'keys', ...controls.map(([what, how]) => el('div', '', el('dt', '', what), el('dd', '', ...rich(how)))));
-  box.replaceChildren(
-    el('header', '', el('h2', '', `How to play ${name}`), el('p', 'goal', ...rich(goal)), keys),
-    ...chapters.filter(c => c.steps.length).map(c => el('section', '', el('h3', '', c.title), el('ol', '', ...c.steps.map(step)))),
-    el('section', '', el('h3', '', 'Good to know'), el('ul', 'tips', ...tips.map(t => el('li', '', ...rich(t))))));
-}
-/** Draws the pictures that are on screen. Call once a frame. */
-export function drawTutorial(now: number) {
-  for (const [cv, { g, picture, kit }] of showing) {
-    if (!cv.isConnected) { showing.delete(cv); continue; }
-    const { w } = fit(g), [x, y, wide] = picture.view, k = w / wide;
-    g.setTransform(k, 0, 0, k, -x * k, -y * k);
-    g.save();
-    // A picture that can't be drawn must not stop the game's own drawing.
-    try { picture.draw(kit, reduced ? picture.still : now % picture.loop); } catch (e) { showing.delete(cv); all.delete(cv); console.error(e); }
-    g.restore();
-  }
 }

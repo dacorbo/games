@@ -3,13 +3,11 @@ import * as G from './rules.ts';
 import * as K from './protocol.ts';
 import { chance } from './chance.ts';
 import { colorOf } from './look.ts';
+import { mmss } from '../../kit/format.ts';
+import { el, show, text } from '../../kit/ui/dom.ts';
 import type { Person } from '../../shared/protocol.ts';
 
-export const el = (tag: string, cls: string, ...kids: (Node | string)[]) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; };
-const text = (e: HTMLElement, s: string) => { if (e.textContent !== s) e.textContent = s; };
-const show = (e: HTMLElement, on: boolean) => { if (e.hidden === on) e.hidden = !on; };
 const css = (e: HTMLElement, k: string, v: string) => { if (e.style.getPropertyValue(k) !== v) e.style.setProperty(k, v); };
-export const mmss = (s: number) => { const n = Math.max(0, Math.ceil(s)); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`; };
 /** A team's badge, as on its vests: a square for red, two bars for blue. */
 const badge = (team: number) => el('i', `sf-badge t${team}`);
 

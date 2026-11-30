@@ -1,0 +1,125 @@
+import './style.css';
+import './load.css';
+import { render, type ComponentChild } from 'preact';
+import { onKey } from '../../kit/input/guard.ts';
+import { same, text } from '../../kit/ui/dom.ts';
+import { TICK, type RoomView } from '../protocol.ts';
+import * as A from './audio.ts';
+import { crowd, inGame, moved } from './facts.ts';
+import { gameOf } from './games.ts';
+import { drawHeirs, handOver } from './heirs.tsx';
+import { drawPictures } from './howto.tsx';
+import { joinScreen, showCode } from './join.ts';
+import { inviteLink, watchLink } from './links.ts';
+import { Party, Pick, Setup } from './lobby.tsx';
+import { End, Roster } from './match.tsx';
+import { names, tokens } from './memory.ts';
+import { menu } from './menu.ts';
+import { $ } from './page.ts';
+import { Play } from './play.ts';
+import { Session } from './session.ts';
+import { MUTES, Title, Tools, pageName } from './toolbar.tsx';
+import { Waiting } from './waiting.tsx';
+
+const now = () => performance.now() / 1000;
+const s = new Session({
+  open: () => new WebSocket(location.origin.replace(/^http/, 'ws') + (import.meta.env.DEV ? '/ws' : '')),
+  now, later: (run, ms) => void setTimeout(run, ms), tokens,
+  clock: { reset: A.resetClock, sample: A.clockSample },
+}, { changed: draw, entered, room: update, view: (v, own) => play.seen(v, own), news: t => play.feed(t), adrift: () => play.banner('Reconnecting…'), left });
+const play = new Play(s, roster);
+s.name = names.get();
+
+const blur = () => (document.activeElement as HTMLElement | null)?.blur();
+function entered() {
+  play.close(); // a reconnect starts the game's screen afresh
+  history.replaceState(null, '', s.spectating ? watchLink(s.code) : inviteLink(s.code));
+  document.body.toggleAttribute('data-watching', s.spectating);
+  if (!s.waiting) return;
+  A.stopMusic(); // the room may have just closed
+  document.body.dataset.game = '';
+  document.body.dataset.screen = 'waiting';
+  blur();
+}
+function update(room: RoomView, was: RoomView | null) {
+  if (was && room.players.some(p => !was.players.some(q => q.id === p.id))) A.effect(A.joinSound, room.clock);
+  A.setCues(room.music);
+  const g = gameOf(room.game), playing = !!g && inGame(room), { dataset } = document.body;
+  dataset.screen = playing ? 'game' : 'lobby';
+  dataset.phase = room.phase;
+  dataset.game = playing ? g.info.id : '';
+  if (moved(was, room)) {
+    scrollTo(0, 0);
+    $('lobby').scrollTop = 0;
+    blur();
+  }
+  if (!playing) play.close();
+  else if (!play.on || was?.matches !== room.matches) play.open(g);
+}
+function left() {
+  A.stopMusic(); play.close();
+  document.body.dataset.screen = 'join'; delete document.body.dataset.watching;
+  if (document.fullscreenElement) void document.exitFullscreen();
+  showCode();
+}
+function leave() {
+  history.replaceState(null, '', location.pathname);
+  s.leave();
+}
+
+// ---- drawing ----
+const put = (id: string, what: ComponentChild) => render(what, $(id));
+function draw() {
+  const { room } = s;
+  text($('error'), s.error); text($('notice'), s.notice);
+  // Back from a reconnect, what was there stays until the first word of the room.
+  if (s.joined && !s.waiting && !room) return;
+  document.title = pageName(s);
+  put('title', <Title s={s} />);
+  put('tools', <Tools s={s} redraw={draw} handOver={handOver} leave={leave} />);
+  if (s.waiting) put('waiting', <Waiting s={s} />);
+  drawHeirs(s);
+  if (!room) return;
+  const g = gameOf(room.game);
+  put('party', <Party s={s} room={room} />);
+  put('pick', <Pick s={s} room={room} />);
+  put('setup', g && <Setup key={g.info.id} s={s} room={room} g={g} />);
+  put('end', <End s={s} room={room} />);
+  text($('gamecrowd'), crowd(room));
+  roster();
+}
+let listed = '';
+/** Games mark players as often as they like, so this only draws when something differs. */
+function roster() {
+  if (!s.room) return;
+  const key = same([s.room.players, play.marks, s.id, s.spectating]);
+  if (key === listed) return;
+  listed = key;
+  put('roster', <Roster s={s} room={s.room} marks={play.marks} />);
+}
+draw();
+joinScreen(s);
+
+let last = performance.now(), owed = 0;
+function frame(ms: number) {
+  const dt = Math.min(0.1, Math.max(0, (ms - last) / 1000));
+  last = ms; owed += dt;
+  menu(ms / 1000);
+  drawPictures(ms / 1000);
+  for (; owed >= TICK; owed -= TICK) if (s.room?.phase === 'match' && s.connected) play.screen?.tick?.();
+  play.screen?.frame?.(now(), dt, owed / TICK);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+setInterval(() => s.sync(), 2000);
+
+// ---- everywhere ----
+onKey(new AbortController().signal, Object.fromEntries(MUTES.map(({ ch, code }) => [code, () => {
+  if (!s.joined) return false;
+  A.toggleMute(ch); draw();
+}])), { buttons: true });
+addEventListener('gamepadconnected', e => {
+  if (e.gamepad.mapping !== 'standard') s.tell('This browser can’t read your controller. Try another browser.');
+});
+addEventListener('click', e => { if ((e.target as Element).closest?.('button')) A.click(); });
+document.addEventListener('fullscreenchange', draw);

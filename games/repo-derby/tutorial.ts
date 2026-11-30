@@ -3,16 +3,17 @@ import * as P from './physics.ts';
 import * as S from './scene.ts';
 import * as T from './track.ts';
 import { tracks } from './tracks/index.ts';
-import { COLORS, TICK, type Settings } from '../../shared/protocol.ts';
+import { COLORS, TICK } from '../../shared/protocol.ts';
 import { film, ramp, type Kit, type Picture, type Tutorial } from '../../shared/client/tutorial.ts';
+import { angle } from '../../kit/math.ts';
 
 const VIEW: Picture['view'] = [0, 0, 1000], W = 1000, H = 562.5;
-const road = T.build(tracks[0]), docks = T.build(tracks[2]), bare = T.build({ ...tracks[0], posts: [], magnets: [], oil: [], mud: [], strips: [], ramps: [] });
+const road = new T.Track(tracks[0]), docks = new T.Track(tracks[2]), bare = new T.Track({ ...tracks[0], posts: [], magnets: [], oil: [], mud: [], strips: [], ramps: [] });
 const WORDS: Partial<Record<P.Bump, string>> = { hook: 'Hooked!', steal: 'Stolen!', snap: 'Snap!', wham: 'WHAM!', loose: 'Loose!', magnet: 'Clang!' };
 type Plan = (t: number, b: P.Truck, w: P.World) => Partial<P.Control>;
 type Frame = { w: P.World; held: P.Control[]; words: { s: string; x: number; y: number; z: number; t: number }[]; skids: S.Skid[] };
 /** Keeps a truck in its lane. */
-const lane = (c: T.Track, off = 0, more: Plan = () => ({})): Plan => (t, b, w) => { const g = T.spot(c, b.s + 9, off), want = P.angle(Math.atan2(g.y - b.y, g.x - b.x) - b.a); return { dx: Math.max(-1, Math.min(1, -want * 3)), dy: -1, ...more(t, b, w) }; };
+const lane = (c: T.Track, off = 0, more: Plan = () => ({})): Plan => (t, b, w) => { const g = c.spot(b.s + 9, off), want = angle(Math.atan2(g.y - b.y, g.x - b.x) - b.a); return { dx: Math.max(-1, Math.min(1, -want * 3)), dy: -1, ...more(t, b, w) }; };
 /** Runs the game's own physics. Each truck has a spot to start from, and the wreck may start on the back of one. */
 const race = (c: T.Track, seconds: number, starts: [s: number, off: number, speed?: number][], plans: Plan[], wreck: [s: number, off: number, by?: number], tweak?: (w: P.World) => void, rules = G.rulesFor(G.defaults())) => film<Frame>(seconds, () => {
   const w: P.World = { t: 0, trucks: starts.map(([s, off, v = 18], i) => { const b = P.newTruck(i + 1); P.putTruck(c, b, s, off); b.vx = Math.cos(b.a) * v; b.vy = Math.sin(b.a) * v; return b; }), wreck: P.newWreck() }, words: Frame['words'] = [], skids: S.Skid[] = [];
@@ -27,14 +28,14 @@ const race = (c: T.Track, seconds: number, starts: [s: number, off: number, spee
   };
 });
 function show(k: Kit, c: T.Track, t: number, f: Frame, at: { x: number; y: number }, zoom: number, aim: boolean) {
-  const { g } = k, z = T.height(c, f.w.trucks[0]?.s ?? f.w.wreck.s), eye = S.look(W, H, at.x, at.y, z, zoom), s: S.Scene = { g, track: c, eye, now: t, t: f.w.t }, o = f.w.wreck, hauler = f.w.trucks.find(b => b.id === o.by);
-  const lay = (b: P.Truck | P.Wreck) => { const d = T.along(c, b.s); return { x: b.x, y: b.y, z: b.z, a: b.a, tilt: T.slope(c, b.s) * (Math.cos(b.a) * d.tx + Math.sin(b.a) * d.ty) }; };
+  const { g } = k, z = c.height(f.w.trucks[0]?.s ?? f.w.wreck.s), eye = S.look(W, H, at.x, at.y, z, zoom), s: S.Scene = { g, track: c, eye, now: t, t: f.w.t }, o = f.w.wreck, hauler = f.w.trucks.find(b => b.id === o.by);
+  const lay = (b: P.Truck | P.Wreck) => { const d = c.way(b.s); return { x: b.x, y: b.y, z: b.z, a: b.a, tilt: c.slope(b.s) * (Math.cos(b.a) * d.tx + Math.sin(b.a) * d.ty) }; };
   g.save(); g.beginPath(); g.rect(0, 0, W, H); g.clip();
   S.paintGround(s); S.paintSkids(s, f.skids, 7);
   if (aim && o.by !== 1) { const can = P.reach(f.w.trucks[0], o); S.paintReach(s, f.w.trucks[0], can === 'yes' ? '#8ef06a' : can === 'grip' ? '#c4ecfb' : '#fff3dc', can === 'yes'); }
   const things = S.standing(s), w = lay(o);
-  for (const b of f.w.trucks) { S.shadow(s, b, T.floor(c, b) + 0.02, 1.15, 2.3); things.push({ depth: eye.depth(b.x, b.y), draw: () => S.truck(s, { ...lay(b), color: b.id - 1, spin: b.stun * 7, turn: f.held[b.id - 1].dx, brake: f.held[b.id - 1].dy > 0, burn: b.burn > 0, ghost: false }) }); }
-  S.shadow(s, o, T.floor(c, o) + 0.02, 1.2, 2.5); things.push({ depth: eye.depth(o.x, o.y), draw: () => S.wreck(s, { ...w, hauled: !!o.by }, c.def.wreck.color) });
+  for (const b of f.w.trucks) { S.shadow(s, b, c.floor(b) + 0.02, 1.15, 2.3); things.push({ depth: eye.depth(b.x, b.y), draw: () => S.truck(s, { ...lay(b), color: b.id - 1, spin: b.stun * 7, turn: f.held[b.id - 1].dx, brake: f.held[b.id - 1].dy > 0, burn: b.burn > 0, ghost: false }) }); }
+  S.shadow(s, o, c.floor(o) + 0.02, 1.2, 2.5); things.push({ depth: eye.depth(o.x, o.y), draw: () => S.wreck(s, { ...w, hauled: !!o.by }, c.def.wreck.color) });
   if (hauler) things.push({ depth: Math.min(eye.depth(o.x, o.y), eye.depth(hauler.x, hauler.y)) - 0.1, draw: () => S.tether(s, hauler, w, Math.hypot(o.x - hauler.x, o.y - hauler.y) > P.ROPE + P.HITCH - 1) });
   for (const x of things.sort((a, b) => b.depth - a.depth)) x.draw();
   for (const b of f.w.trucks) { if (b.tug) S.thrown(s, b, w, 1, COLORS[b.id - 1], true); else if (b.hook) S.thrown(s, b, w, 1 - b.hook / P.FLIGHT, COLORS[b.id - 1], false); }
@@ -43,7 +44,7 @@ function show(k: Kit, c: T.Track, t: number, f: Frame, at: { x: number; y: numbe
 }
 /** Follows the first truck, or stays put if given a spot. */
 const shot = (c: T.Track, seconds: number, still: number, f: (t: number) => Frame, o: { zoom?: number; at?: number; aim?: boolean; over?: (k: Kit, t: number, f: Frame) => void } = {}): Picture => ({ view: VIEW, loop: seconds, still, draw(k, t) {
-  const now = f(t), b = now.w.trucks[0], at = o.at !== undefined ? T.spot(c, o.at, 0) : { x: b.x + b.vx * 0.22, y: b.y + b.vy * 0.22 };
+  const now = f(t), b = now.w.trucks[0], at = o.at !== undefined ? c.spot(o.at, 0) : { x: b.x + b.vx * 0.22, y: b.y + b.vy * 0.22 };
   show(k, c, t, now, at, o.zoom ?? 1.75, !!o.aim); o.over?.(k, t, now);
 } });
 const keys = (k: Kit, h: Partial<P.Control>) => { k.key('W', 120, 400, (h.dy ?? 0) < 0); k.key('A', 45, 490, (h.dx ?? 0) < -0.3); k.key('S', 120, 490, (h.dy ?? 0) > 0); k.key('D', 195, 490, (h.dx ?? 0) > 0.3); };
@@ -53,14 +54,14 @@ const hook = shot(bare, 4, 1.4, race(bare, 4, [[18, -1, 16]], [lane(bare, 0, t =
 const drive = shot(bare, 5, 1.6, race(bare, 5, [[85, 0, 16]], [lane(bare)], [10, 0]), { over: (k, _, f) => keys(k, f.held[0]) });
 const steal = shot(bare, 4.4, 1.6, race(bare, 4.4, [[18, -2, 21], [32, 0, 19]], [lane(bare, 0.5, (t, b, w) => ({ f: P.reach(b, w.wreck) === 'yes' && t > 0.3 && Math.floor(t * 8) % 2 === 0, dy: w.wreck.by === 1 && t < 2 ? 0 : -1 })), lane(bare, 0)], [26, 0, 2]), { aim: true, over: (k, _, f) => { if (f.w.trucks[0].tug) { k.tag('Keep it in line…', 500, 500, { color: '#ffd34d' }); } } });
 const shake = shot(bare, 4, 1.5, race(bare, 4, [[38, 0, 18], [23, -1, 20]], [lane(bare, 0), lane(bare, 0.5, (t, b, w) => ({ f: t > 0.2 && t < 0.5, dy: b.tug || w.t > 1 ? 0 : -1 }))], [32, 0, 1], w => { w.trucks[0].burn = 1.4; w.trucks[0].gas = 0; }), { over: (k, t) => { if (t > 0.5 && t < 1.2) k.tag('They’ve got a line on you!', 500, 70, { color: '#ffb45a' }); } });
-const wham = shot(bare, 3, 0.75, race(bare, 3, [[40, 1, 17], [33.5, -3.6, 17]], [lane(bare, 1), lane(bare, -3.6)], [34, 1.6, 1], w => { const { tx, ty } = T.along(bare, 34); w.wreck.vx -= ty * 13; w.wreck.vy += tx * 13; }), { zoom: 2, over: k => k.tag('The wreck swings wide', 500, 505) });
+const wham = shot(bare, 3, 0.75, race(bare, 3, [[40, 1, 17], [33.5, -3.6, 17]], [lane(bare, 1), lane(bare, -3.6)], [34, 1.6, 1], w => { const { tx, ty } = bare.way(34); w.wreck.vx -= ty * 13; w.wreck.vy += tx * 13; }), { zoom: 2, over: k => k.tag('The wreck swings wide', 500, 505) });
 const drift = shot(bare, 5, 1.7, race(bare, 5, [[232, 1, 20]], [(t, b) => { const go = t > 0.6 && t < 2.15, l = lane(bare, go ? 2 : 0)(t, b, undefined as never); return { ...l, dx: go && !b.drift ? Math.sign(l.dx || 1) : l.dx, j: go }; }], [10, 0]), { over: (k, _, f) => { const b = f.w.trucks[0]; k.key('Shift', 105, 500, f.held[0].j); k.say(b.burn ? 'Burning!' : 'Gas', 840, 462, { size: 3.4, color: b.burn ? '#ffb45a' : '#fff' }); k.pill(720, 490, 240, 30, 12, '#33202a', '#fff3dc', 5); const v = b.burn ? b.burn / P.BURN : b.gas; if (v > 0.06) k.pill(726, 496, 228 * Math.min(1, v), 18, 8, b.burn ? '#ff9a3d' : '#ffd34d'); } });
 const draft = shot(bare, 4, 1.6, race(bare, 4, [[8, 0.2, 21], [20, 0, 21]], [lane(bare, 0), lane(bare, 0)], [300, 0]), { over: (k, t, f) => { const b = f.w.trucks[0]; if (P.drafting(b, f.w)) k.tag('In the draft: faster', 500, 500); } });
-const stuff: Picture = { view: VIEW, loop: 4, still: 1, draw(k, t) { const s = 48, at = T.spot(road, s, 0), f: Frame = { w: { t, trucks: [], wreck: { ...P.newWreck() } }, held: [], words: [], skids: [] }; P.put(road, f.w.wreck, 400, 0); show(k, road, t, f, at, 1.5, false); k.tag('Ramp', 260, 470); k.tag('Oil', 855, 505); } };
+const stuff: Picture = { view: VIEW, loop: 4, still: 1, draw(k, t) { const s = 48, at = road.spot(s, 0), f: Frame = { w: { t, trucks: [], wreck: { ...P.newWreck() } }, held: [], words: [], skids: [] }; P.put(road, f.w.wreck, 400, 0); show(k, road, t, f, at, 1.5, false); k.tag('Ramp', 260, 470); k.tag('Oil', 855, 505); } };
 const magnet = shot(docks, 5, 1.6, race(docks, 5, [[docks.magnets[0].s - 24, 0, 13]], [lane(docks, 0, t => ({ dy: t > 1.6 ? 1 : -1 }))], [docks.magnets[0].s - 31, 0, 1], w => { w.t = docks.magnets[0].period * 0.5 - docks.magnets[0].s / (Math.PI * 2) * docks.magnets[0].period - 1.15 + docks.magnets[0].period * 40; }), { at: docks.magnets[0].s - 4, zoom: 1.4, over: k => k.tag('A magnet or a post takes the wreck off you', 500, 510) });
 
-export function tutorial(all: Settings): Tutorial {
-  const s = all as G.Settings, keep = G.rulesFor(s).keep, laps = `${s.laps} ${s.laps === 1 ? 'lap' : 'laps'}`;
+export function tutorial(s: G.Settings): Tutorial {
+  const keep = G.rulesFor(s).keep, laps = `${s.laps} ${s.laps === 1 ? 'lap' : 'laps'}`;
   const quarters: Picture = { view: VIEW, loop: 6, still: 4.2, draw(k, t) {
     const up = ramp(t, 0.3, 3) * 0.68, lost = t > 3.6, f = lost ? (keep === 'all' ? 0.68 : keep === 'none' ? 0 : 0.5) : up;
     k.box(0, 0, W, H, '#5a3550'); k.say(lost ? 'Robbed!' : 'Hauling', 500, 120, { size: 7, color: lost ? '#ff8a70' : '#fff' }); meter(k, f, 150, 230, 700);

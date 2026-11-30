@@ -3,8 +3,8 @@
 <title>Game Night</title><link rel="icon" href="data:,"></head>
 <body data-screen="join">
 <header id="bar">
-  <div id="title"><b id="mark">Game Night</b><span id="badge" hidden>Spectating</span></div><div id="clock" aria-label="Time left"></div>
-  <div id="tools"><button id="handover" hidden>Change host</button><button id="endmatch" hidden>End match</button><button id="full" hidden>Full screen</button><button id="music" title="Turn music on or off (M)"></button><button id="effects" title="Turn sound effects on or off (N)"></button><button id="share" title="Copy invite link">Code <b id="code"></b></button><button id="leave">Leave room</button></div>
+  <div id="title"></div><div id="clock" aria-label="Time left"></div>
+  <div id="tools"></div>
 </header>
 
 <section id="join">
@@ -29,34 +29,21 @@
   </form>
 </section>
 
-<section id="waiting">
-  <div id="waitart"></div>
-  <div class="tiles" id="waitcode" aria-hidden="true"></div>
-  <div role="status"><h2 id="waithead"></h2><p id="waitstatus"></p></div>
-  <button id="copywait">Copy invite link</button>
-</section>
+<section id="waiting"></section>
 
 <section id="lobby">
-  <div id="party">
-    <div id="invite"><p>Room code<span id="crowd"></span></p><div class="tiles" id="bigcode"></div><button id="copy">Copy invite link</button><button id="copywatch">Copy spectator link</button></div>
-    <ul id="seats" aria-label="Players"></ul>
-  </div>
+  <div id="party"></div>
   <p id="notice" role="status"></p>
-  <div id="pick"><h2 id="pickhead"></h2><div id="shelf"></div></div>
-  <div id="setup">
-    <button id="change"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M17 10H4m6-6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Back to games</button>
-    <div id="chosen"><div id="box"></div><p id="about"></p><button id="learn">How to play</button></div>
-    <div id="rules"><h2>Settings</h2><div id="settings" role="group" aria-label="Game settings"></div><button id="reset">Reset settings</button><button id="start" class="go">Start game</button><p id="wait" role="status"></p></div>
-    <article id="howto" tabindex="-1"></article>
-  </div>
+  <div id="pick"></div>
+  <div id="setup"></div>
 </section>
 
 <main id="game">
   <div id="stagewrap"><div id="stage"></div><div id="banner" role="status"></div>
-    <section id="end"><h2 id="champ"></h2><div id="endbtns"><button id="rematch" class="go">Rematch</button><button id="again">Change settings</button><button id="other">Choose another game</button></div><p id="endwait">Waiting for the host to choose what’s next</p></section>
+    <section id="end"></section>
   </div>
   <aside><ol id="roster"></ol><p id="gamecrowd"></p><div id="feed" aria-live="polite"></div></aside>
   <p id="hint"></p>
 </main>
 <dialog id="heirs" aria-labelledby="heirshead"><h2 id="heirshead">Who should be host?</h2><p>They’ll choose games and settings, and start and end matches.</p><ul id="heirlist"></ul><button id="keephost">Cancel</button></dialog>
-<script type="module" src="./main.ts"></script></body></html>
+<script type="module" src="./main.tsx"></script></body></html>

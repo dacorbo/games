@@ -4,13 +4,15 @@ import * as P from './physics.ts';
 import { ROCK, UNKNOWN, unpack, type Ground } from './mine.ts';
 import { clear } from './sight.ts';
 import { TICK } from '../../shared/protocol.ts';
+import { Predictor as Keys } from '../../kit/net/predictor.ts';
+import { Smooth } from '../../kit/net/smooth.ts';
 
 export type Hit = P.Hit | { e: 'take'; id: number; kind: number };
 
 /** How many ticks someone may fall behind before they are moved along without their say. */
 const HOLD = 24;
 /** More than this and it is a jump, not a correction. */
-const JUMP = 7, AHEAD = 45;
+const JUMP = 7;
 
 export class Predictor {
   /** The mine as far as we know, including what we have just dug. Unknown is rock. */
@@ -18,12 +20,10 @@ export class Predictor {
   /** 1 for each cell we have seen. */
   known = new Uint8Array(0);
   body: P.Body | null = null;
-  seq = 0;
-  /** How far we are drawn from where we are. Fades quickly. */
-  off = { x: 0, y: 0 };
   /** Cells whose value changed since the caller last emptied this, for redrawing. null means all of them. */
   changed: Set<number> | null = null;
-  private pending: G.Input[] = [];
+  private keys = new Keys<Omit<G.Input, 'seq'>>();
+  private smooth = new Smooth({ axes: ['x', 'y'], jump: JUMP, rate: 9 });
   private undo: [cell: number, value: number][] = [];
   private env: P.Env = { water: 1e9, cx: 0, floor: 0, dump: false };
   private going = false;
@@ -52,19 +52,18 @@ export class Predictor {
     const still = this.loot, rivals = own.seen.filter(o => !o.ride && !o.stun);
     this.safeLoot = own.loot.filter(l => still.some(o => o[0] === l[0] && Math.abs(o[2] - l[2]) + Math.abs(o[3] - l[3]) < 0.02) && !rivals.some(o => Math.hypot(o.x - l[2], o.y - l[3]) < 2.5));
     this.loot = own.loot; this.seen = own.seen; this.since = 0; this.took.clear();
-    this.pending = this.pending.filter(p => p.seq > own.ack);
-    this.body = own.body && P.copy(own.body);
-    if (!this.going) this.pending = [];
-    else if (this.body) for (const p of this.pending) this.step(this.body, p);
-    if (!was || !this.body) { this.off = { x: 0, y: 0 }; return; }
-    const x = this.off.x + was.x - this.body.x, y = this.off.y + was.y - this.body.y;
-    this.off = Math.hypot(x, y) > JUMP || this.body.ride ? { x: 0, y: 0 } : { x, y };
+    const body = this.body = own.body && P.copy(own.body);
+    this.keys.snap(own.ack, this.going && body ? p => this.step(body, p) : null);
+    if (!this.going) this.keys.clear();
+    // Riding, they are where the cage is.
+    if (body) this.smooth.shift(0, body.ride ? null : was, body); else this.smooth.clear();
   }
+  /** How far we are drawn from where we are. Fades quickly. */
+  get off() { return this.smooth.get(0); }
   /** One TICK of our own controls. Send what comes back, and play what it hit. */
   tick(k: P.Control & { dyn?: boolean }): { input: G.Input | null; hits: Hit[] } {
-    if (!this.body || !this.going || this.pending.length >= AHEAD) return { input: null, hits: [] };
-    const input: G.Input = { seq: ++this.seq, dx: k.dx, dy: k.dy, ram: k.ram, dump: k.dump, dyn: !!k.dyn };
-    this.pending.push(input);
+    if (!this.body || !this.going || this.keys.full) return { input: null, hits: [] };
+    const input = this.keys.send({ dx: k.dx, dy: k.dy, ram: k.ram, dump: k.dump, dyn: !!k.dyn });
     return { input, hits: this.step(this.body, input) };
   }
   private step(b: P.Body, k: P.Control) {
@@ -77,7 +76,7 @@ export class Predictor {
     for (const h of hits) if (h.e === 'dug') { this.undo.push([h.i, h.v]); this.changed?.add(h.i); }
     return hits;
   }
-  fade(dt: number) { const k = Math.exp(-dt * 9); this.off.x *= k; this.off.y *= k; }
+  fade(dt: number) { this.smooth.fade(dt); }
 }
 
 /** The server's side: inputs in order, one a tick on average, so replaying them gives exactly what happened here. */

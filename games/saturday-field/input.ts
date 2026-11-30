@@ -1,27 +1,26 @@
 // Mouse, keys, controller and touch, as one held state and a place to look.
 import { CROUCH, FIRE, JUMP, MAX_PITCH, RELOAD, type Control } from './protocol.ts';
 import type { Tools } from './client.ts';
+import { busy } from '../../kit/input/guard.ts';
+import { preference } from '../../kit/input/store.ts';
+import { clamp } from '../../kit/math.ts';
 
 export type Prefs = { sens: number; invert: boolean; fov: number };
 const KEY = 'saturday-field:prefs', BASE = 0.0022;
 export const SENS: [min: number, max: number] = [0.1, 4], FOV: [min: number, max: number] = [60, 100];
-const lim = (n: number, [a, b]: [number, number]) => Math.max(a, Math.min(b, n));
-export function loadPrefs(): Prefs {
-  let p: Partial<Prefs> = {};
-  try { p = JSON.parse(localStorage.getItem(KEY) ?? '{}') ?? {}; } catch { /* private mode */ }
-  const num = (v: unknown, d: number, r: [number, number]) => (typeof v === 'number' && Number.isFinite(v) ? lim(v, r) : d);
+const lim = (n: number, [a, b]: [number, number]) => clamp(n, a, b);
+const kept = preference<Prefs>(KEY, { sens: 1, invert: false, fov: 74 }, v => {
+  const p = (v ?? {}) as Partial<Prefs>, num = (v: unknown, d: number, r: [number, number]) => (typeof v === 'number' && Number.isFinite(v) ? lim(v, r) : d);
   return { sens: num(p.sens, 1, SENS), invert: p.invert === true, fov: num(p.fov, 74, FOV) };
-}
-export function savePrefs(p: Prefs) { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* private mode */ } }
+});
 
 const MOVE: Record<string, string> = { KeyW: 'u', ArrowUp: 'u', KeyS: 'd', ArrowDown: 'd', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', Space: 'jump', ShiftLeft: 'crouch', ShiftRight: 'crouch', KeyC: 'crouch', KeyR: 'reload', Tab: 'scores' };
 /** What the keys held down amount to. Two keys may do the same thing. */
 export const heldOf = (codes: Iterable<string>) => new Set([...codes].map(c => MOVE[c]));
-const typing = (t: EventTarget | null) => t instanceof Element && !!t.closest('input,select,textarea,button,dialog');
 
 export class Input {
   yaw = 0; pitch = 0;
-  prefs = loadPrefs();
+  prefs = { ...kept.get() };
   /** Holding Tab, or Y on a controller. */
   scores = false;
   /** The menu is open, so nothing is played. */
@@ -72,7 +71,7 @@ export class Input {
     canvas.addEventListener('contextmenu', e => e.preventDefault(), { signal });
     addEventListener('keydown', e => {
       const k = MOVE[e.code];
-      if (!on() || typing(e.target) && !this.locked || e.metaKey || e.altKey || e.ctrlKey) return;
+      if (!on() || busy(e.target) && !this.locked || e.metaKey || e.altKey || e.ctrlKey) return;
       if (e.code === 'BracketLeft' || e.code === 'BracketRight') { this.set({ sens: lim(Math.round((this.prefs.sens + (e.code === 'BracketLeft' ? -0.1 : 0.1)) * 10) / 10, SENS) }); return; }
       if (e.code === 'Escape' && this.mousing) { this.menu = true; this.release(); changed(); return; }
       // Tab is for getting about the page unless the mouse is playing.
@@ -93,7 +92,7 @@ export class Input {
   private get mousing() { return this.loose && !this.menu && this.on() && !this.t.usingTouch(); }
   /** Whether what you do reaches the game. */
   get active() { return !this.menu && !this.asleep && this.on() && (this.locked || this.loose || this.t.usingPad() || this.t.usingTouch()); }
-  set(p: Partial<Prefs>) { Object.assign(this.prefs, p); savePrefs(this.prefs); this.changed(); }
+  set(p: Partial<Prefs>) { Object.assign(this.prefs, p); kept.set(this.prefs); this.changed(); }
   release() { this.keys.clear(); this.scores = this.ducked = false; this.tapped.clear(); this.mouse = this.clicked = false; }
   unlock() { this.release(); if (this.locked) document.exitPointerLock(); }
   openMenu() { this.menu = true; this.unlock(); this.changed(); }

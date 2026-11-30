@@ -2,3 +2,21 @@
 [data-game=off-beat] #banner{color:#fff1d8;text-shadow:0 .08em 0 #17111d;align-items:start;padding-top:22%}
 [data-game=off-beat] #roster li{border-color:#2b1a1233}[data-game=off-beat] #roster i{border-radius:50%;box-shadow:0 0 0 2px #2b1a12}
 [data-game=off-beat] #hint{font-weight:700}
+.ob-room{position:absolute;inset:0;min-width:0;min-height:0}
+
+/* ---- touch ---- A pad for each thumb beside the floor, or under it when upright. Tap the side to go to, or to hit. */
+.touch:not(.pad,[data-watching])[data-game=off-beat]{
+  & #bar{grid-template-columns:1fr auto;padding:.3rem .7rem}& #title{display:none}& #clock{font-size:1rem;justify-self:start}& #tools{grid-column:2;flex-wrap:nowrap}& #tools button{min-height:2.2rem;padding:.15em .55em;font-size:.8rem;white-space:nowrap}
+  & #game{grid-template:minmax(0,1fr) auto/minmax(0,1fr);padding:0 .4rem .4rem;gap:.2rem}& aside{display:none}& #hint{grid-row:2;font-size:.8rem;line-height:1.2}
+  & #stage{display:grid;grid-template:minmax(0,1fr) auto/clamp(9rem,24vw,14rem) minmax(0,1fr) clamp(9rem,24vw,14rem);gap:.5rem;align-items:end}
+  & .ob-room{grid-area:1/2/3/3;position:relative;inset:auto;align-self:stretch}& .ob-room canvas{position:absolute;inset:0}
+  & .ob-pad{position:relative;aspect-ratio:1;width:100%;border-radius:1.4rem;background:#2a1f36;color:#fff1d8;box-shadow:0 .3rem 0 #120c18}& .ob-pad b{font:1rem/1 var(--display)}& .ob-step{grid-area:2/1}& .ob-strike{grid-area:2/3;--c:#ff5b45}
+  & .ob-block{grid-area:1/3;width:100%;height:min(6rem,100%);min-height:2.6rem;border-radius:1.2rem;background:#2a1f36;color:#9fe8ff;font:1.1rem/1 var(--display);box-shadow:0 .3rem 0 #120c18}& .ob-block.held{background:#9fe8ff;color:#2a1f36}
+  & .ob-way{position:absolute;width:24%;height:24%;background:#fff1d8;clip-path:polygon(50% 12%,96% 88%,4% 88%)}& .ob-way:nth-of-type(1){left:38%;top:7%}& .ob-way:nth-of-type(2){right:7%;top:38%;rotate:90deg}& .ob-way:nth-of-type(3){left:38%;bottom:7%;rotate:180deg}& .ob-way:nth-of-type(4){left:7%;top:38%;rotate:270deg}
+  & .ob-pad.held[data-d="0"] .ob-way:nth-of-type(1),& .ob-pad.held[data-d="1"] .ob-way:nth-of-type(2),& .ob-pad.held[data-d="2"] .ob-way:nth-of-type(3),& .ob-pad.held[data-d="3"] .ob-way:nth-of-type(4){background:#ffe14d;scale:1.25}
+  &[data-phase=ended] .ob-room{position:absolute;inset:0}&[data-phase=ended] #stage{display:block}
+}
+@media(orientation:portrait){.touch:not(.pad,[data-watching])[data-game=off-beat]{
+  & #stage{grid-template:minmax(0,1fr) auto auto/1fr 1fr;justify-items:center;align-items:end}& .ob-room{grid-area:1/1/2/3;justify-self:stretch}& .ob-block{grid-area:2/1/3/3;height:3.4rem;max-width:30rem}& .ob-pad{max-width:min(100%,30vh)}& .ob-step{grid-area:3/1}& .ob-strike{grid-area:3/2}& #banner{bottom:40%}
+}}
+@media(orientation:landscape) and (max-height:500px){.touch:not(.pad,[data-watching])[data-game=off-beat]{& #bar{padding:.1rem .4rem}& #tools button{min-height:1.8rem;font-size:.72rem}& #game{padding-bottom:.3rem}& #hint{display:none}}}

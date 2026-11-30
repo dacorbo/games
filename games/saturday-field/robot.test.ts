@@ -127,9 +127,11 @@ test('three minutes of robots on every map: never stuck, never firing at someone
   }
 });
 
-test('in hill modes they hold it', async () => {
+test('in hill modes they hold it', async t => {
   const w = worldOf(3);
   await learn(w);
+  // They look for a way for a millisecond a tick, so by the real clock no two matches would go alike, even from one seed.
+  t.mock.method(performance, 'now', () => 0);
   const { m, go } = setup(1, { mode: G.KING_HILL, robots: 3 }, w); go(3600);
   assert.ok(m.players.some(p => p.bot && m.scoreOf(p) > 0));
 });

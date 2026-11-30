@@ -1,5 +1,8 @@
 // The hill: its shape, what is on it, and whether it can be finished. X is across, Y is downhill, Z is up, all in metres.
 
+import { lerp } from '../../kit/math.ts';
+import { eased, table } from '../../kit/racing/curve.ts';
+
 export type Pt = readonly [x: number, y: number];
 /** hedge is solid. log trips anyone who doesn't hop it. gale blows the way it was drawn. ramp throws you into the air. */
 export const KINDS = ['hedge', 'log', 'mud', 'ice', 'gale', 'ramp'] as const;
@@ -39,14 +42,6 @@ export type Course = {
 };
 type Shape = Omit<Course, 'strokes'> & { base: Stroke[] };
 
-const lerp = (a: number, b: number, f: number) => a + (b - a) * f;
-function curve(points: number[][], col: number, y: number, round: boolean) {
-  if (y <= points[0][0]) return points[0][col];
-  const i = points.findIndex(p => p[0] > y);
-  if (i < 0) return points.at(-1)![col];
-  const a = points[i - 1], b = points[i], f = (y - a[0]) / (b[0] - a[0]);
-  return lerp(a[col], b[col], round ? f * f * (3 - 2 * f) : f);
-}
 /** The same line with a point at least every `gap`, so it can be partly cleared. */
 export function dense(pts: readonly Pt[], gap = 0.8): Pt[] {
   const out: Pt[] = [pts[0]];
@@ -61,12 +56,11 @@ const shapes = new Map<CourseDef, Shape>();
 function shapeOf(def: CourseDef): Shape {
   let s = shapes.get(def);
   if (s) return s;
-  const n = Math.ceil((def.length + RUNOUT) / EVERY) + 2, table = (f: (y: number) => number) => Float64Array.from({ length: n }, (_, i) => f(i * EVERY));
-  const read = (t: Float64Array) => (y: number) => { const p = Math.max(0, Math.min(n - 1.001, y / EVERY)), i = Math.floor(p); return lerp(t[i], t[i + 1], p - i); };
-  const grade = read(table(y => curve(def.grade, 1, y, true))), middle = read(table(y => curve(def.edge, 1, y, true))), half = read(table(y => curve(def.edge, 2, y, true)));
+  const line = (f: (y: number) => number) => table(Math.ceil((def.length + RUNOUT) / EVERY) + 2, EVERY, f).at;
+  const grade = line(eased(def.grade)), middle = line(eased(def.edge)), half = line(eased(def.edge, 2));
   // Height is measured from an average slope, which the camera leans to match.
   let h = 0;
-  const height = read(table(y => (h -= y ? (grade(y) - 0.5) * 0.2 * EVERY : 0)));
+  const height = line(y => (h -= y ? (grade(y) - 0.5) * 0.2 * EVERY : 0));
   s = {
     def, length: def.length, middle, half, grade, height,
     rocks: (def.rocks ?? []).map(([x, y, r]) => ({ x: middle(y) + x, y, r })),

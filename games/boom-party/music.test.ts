@@ -22,15 +22,15 @@ test('music follows the game and picks up tempo without restarting the song', ()
   tick(2.3);
   assert.equal(playing(), 'battle');
   const battle = room.music.cues.at(-1)!;
-  match().players[0].life = 'ghost'; tick(2);
+  match().players.list[0].life = 'ghost'; tick(2);
   const duel = room.music.cues.at(-1)!;
   assert.equal(playing(), 'duel');
   assert.equal(duel.seed, battle.seed);
   assert.equal(duel.from % M.BAR, 0);
   assert.ok(Math.abs(battle.start + duel.from * M.stepLen(battle) - duel.start) < 1e-9);
-  match().left = 29; tick(2);
+  match().phase.left = 29; tick(2);
   assert.equal(playing(), 'hurry');
-  match().players[1].life = 'ghost'; tick(1.4);
+  match().players.list[1].life = 'ghost'; tick(1.4);
   assert.equal(playing(), 'champ');
   tick(4.1);
   assert.equal(playing(), 'lobby');
@@ -39,7 +39,7 @@ test('music follows the game and picks up tempo without restarting the song', ()
 test('a tempo change waiting for its bar line is dropped when the game ends first', () => {
   const { room, ps, tick, playing, match } = game(2);
   room.start(ps[0]); tick(3.3);
-  match().left = 0.01; tick(0.4);
+  match().phase.left = 0.01; tick(0.4);
   assert.equal(playing(), 'draw');
   assert.deepEqual(room.music.cues.slice(-2).map(c => c.mode), ['draw', 'lobby']);
   tick(4.1);
@@ -48,7 +48,7 @@ test('a tempo change waiting for its bar line is dropped when the game ends firs
 test('the winner gets a fanfare, then lobby music', () => {
   const { room, ps, tick, playing, match } = game(2);
   room.start(ps[0]); tick(3.3);
-  match().players[1].life = 'ghost'; tick(1.4);
+  match().players.list[1].life = 'ghost'; tick(1.4);
   assert.equal(playing(), 'champ');
   tick(4.1);
   assert.equal(playing(), 'lobby');

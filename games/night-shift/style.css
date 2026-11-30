@@ -1,10 +1,31 @@
 [data-screen=game][data-game=night-shift]{--display:Georgia,"Iowan Old Style","Times New Roman",serif;--body:"Bricolage Grotesque",sans-serif;--bg:#0c0d1c;--text:#e9e2f5;--card:#f3ead6;--card-ink:#241a33;--edge:#b39a6b;--go:#f5c65a;--go-edge:#a67a1c;--go-ink:#2b1c04;background-image:none}
 [data-game=night-shift] #mark,[data-game=night-shift] #clock,[data-game=night-shift] #banner,[data-game=night-shift] #end h2{font-weight:700}
-[data-game=night-shift] #stage canvas{cursor:crosshair;user-select:none}
+.ns-room{position:absolute;inset:0;min-width:0;min-height:0}.ns-room canvas{cursor:crosshair;user-select:none;-webkit-user-select:none}
 [data-game=night-shift] #banner{text-shadow:0 4px 0 #000,0 0 30px #000}
 [data-game=night-shift] #end{z-index:2}[data-game=night-shift][data-phase=ended] #end{top:auto;bottom:.5rem;translate:-50% 0;padding:1.2rem 2rem 1.4rem}[data-game=night-shift] #end h2{font-size:1.9rem;margin-bottom:.8rem}
 .ns-card{position:absolute;left:50%;top:50%;translate:-50% -50%;width:max-content;max-width:min(94%,36rem);max-height:98%;overflow:auto;background:var(--card);color:var(--card-ink);padding:1.5rem 2rem;border-radius:.4rem;box-shadow:0 0 0 .3rem var(--edge),0 12px 40px #000c}
-.ns-card b{display:block;font:700 2.2rem/1.1 var(--display);margin-bottom:.6rem}.ns-card small{font-size:1rem}.ns-card li{margin:.35rem 0}.ns-card svg{float:right;width:5rem;height:5rem;margin:0 0 .5rem 1rem}
-.ns-card table{border-collapse:collapse;margin:.5rem 0}.ns-card td{padding:.15rem 1.2rem .15rem 0}.ns-card td i{display:inline-block;width:.8em;height:.8em;border-radius:50%;margin-right:.5em;box-shadow:0 0 0 1.5px var(--card-ink)}.ns-card p{margin:.25rem 0}.ns-card .next{font-weight:700}
+.ns-card b{display:block;font:700 2.2rem/1.1 var(--display);margin-bottom:.6rem}.ns-card small{font-size:1rem}.ns-card li{margin:.35rem 0}.ns-icon{float:right;width:5rem;height:5rem;margin:0 0 .5rem 1rem}
+.ns-card table{margin:.5rem 0}.ns-card :is(td,th){padding:.15rem 1.2rem .15rem 0;border:0;text-align:left;font-weight:400;max-width:none;overflow:visible}.ns-card tr{border:0!important}.ns-card th i{margin-right:.5em;vertical-align:0;box-shadow:0 0 0 1.5px var(--card-ink)}.ns-card p{margin:.25rem 0}.ns-card .next{font-weight:700}
 [data-phase=ended] .ns-card{top:.5rem;translate:-50% 0;max-height:calc(100% - 15.5rem);padding:.9rem 1.6rem}[data-phase=ended] .ns-report b{display:none}
 [data-game=night-shift][data-phase=ended] .ns-report{width:min(94%,46rem);max-width:none;font-size:.92rem;columns:2;column-gap:1.5rem}[data-game=night-shift][data-phase=ended] .ns-report table{margin:0;break-inside:avoid}
+
+/* ---- touch ---- Thumbs get the space beside the museum, or under it when upright, so they never cover anyone hiding there. */
+.touch:not(.pad,[data-watching])[data-game=night-shift]{
+  & #bar{grid-template-columns:1fr auto;padding:.3rem .7rem}& #title{display:none}& #clock{font-size:1rem;justify-self:start}& #tools{grid-column:2;flex-wrap:nowrap}& #tools button{min-height:2.2rem;padding:.15em .55em;font-size:.8rem;white-space:nowrap}
+  & #game{grid-template:minmax(0,1fr) auto/minmax(0,1fr);padding:0 .4rem .4rem;gap:.2rem}& aside{display:none}& #hint{grid-row:2;font-size:.85rem;line-height:1.2}
+  & #stage{display:grid;grid-template:minmax(0,1fr) auto/clamp(8rem,16vw,12rem) minmax(0,1fr) clamp(8rem,16vw,12rem);gap:.4rem}
+  & .ns-room{grid-area:1/2/3/3;position:relative;inset:auto}& .ns-room canvas{position:absolute;inset:0}
+  & .ns-thumb{position:relative;min-height:0}& .ns-move{grid-area:1/1/3/2}& .ns-aim{grid-area:1/3;border:3px solid #f5c65a33;border-radius:1rem}& .ns-aim .stick{left:50%;top:50%;bottom:auto;margin:-3.25rem}
+  & .ns-acts{grid-area:2/3;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.4rem}& .ns-act{flex:1 0 45%;min-height:4rem;border-radius:1rem;border:3px solid #e9e2f5;background:#1b1c38;font:700 1rem/1 var(--body)}& .ns-act.held{background:var(--go);color:var(--go-ink);scale:.96}
+  & .ns-card{padding:.8rem 1.1rem;max-height:100%;font-size:.9rem}& .ns-card b{font-size:1.4rem;margin-bottom:.3rem}& .ns-card li{margin:.15rem 0}& .ns-icon{width:3rem;height:3rem}
+  &[data-phase=ended] .ns-room{position:absolute;inset:0}&[data-phase=ended] #stage{display:block}
+}
+@media(orientation:portrait){.touch:not(.pad,[data-watching])[data-game=night-shift]{
+  & #stage{grid-template:minmax(0,1fr) minmax(0,auto) auto/1fr 1fr;grid-template-rows:minmax(0,1fr) clamp(7rem,16vh,12rem) auto}& .ns-room{grid-area:1/1/2/3}& .ns-move{grid-area:2/1/4/2}& .ns-aim{grid-area:2/2}& .ns-acts{grid-area:3/2;align-self:end}& .ns-move .stick{left:50%}& #hint{min-height:2.4em}
+}}
+/* A tablet on its side is nearly square, so the thumbs go underneath. */
+@media(orientation:landscape) and (max-aspect-ratio:8/5){.touch:not(.pad,[data-watching])[data-game=night-shift]{
+  & #stage{grid-template:minmax(0,1fr) 9rem/1fr 1fr auto}& .ns-room{grid-area:1/1/2/4}& .ns-move{grid-area:2/1}& .ns-aim{grid-area:2/2}& .ns-acts{grid-area:2/3;width:14rem;align-content:flex-end}
+}}
+@media(orientation:landscape) and (max-height:500px){.touch:not(.pad,[data-watching])[data-game=night-shift]{& #bar{padding:.1rem .4rem}& #tools button{min-height:1.8rem;font-size:.72rem}& #game{padding-bottom:.1rem}& #hint{font-size:.75rem}& .ns-card{padding:.5rem .8rem;font-size:.78rem;line-height:1.25}& .ns-act{min-height:3.4rem}&[data-phase=ended] .ns-report{max-height:52%;padding:.4rem .8rem;font-size:.72rem}& #end{padding:.6rem 1.4rem}&[data-phase=ended] #end h2{font-size:1.3rem;margin-bottom:.3rem}}}
+@media(max-width:560px){[data-game=night-shift][data-phase=ended] .ns-report{columns:1}}

@@ -1,6 +1,8 @@
 import { defaultsOf, type GameInfo, type Setting } from '../../shared/protocol.ts';
 import type { Museum, Vec } from './map.ts';
 import { maps } from './maps/index.ts';
+import type { Input } from './input.ts';
+import { defineGame } from '../../kit/game.ts';
 
 export const SETTINGS = {
   map: { label: 'Museum', value: -1, options: [[-1, 'Surprise me'], ...maps.map((m, i): [number, string] => [i, m.name])] },
@@ -112,6 +114,6 @@ export type GameEvent =
   | { e: 'stole'; id: number; loot: number }
   | { e: 'delivered'; id: number; loot: number }
   | { e: 'pose'; plinth: number } | { e: 'hop'; plinth: number; decoy: boolean };
-/** a: grab, or hold to steal. b: room lights, or pose. c: hop down leaving a decoy. */
-export type Input = { seq: number; dx: number; dy: number; a: boolean; b: boolean; c: boolean; aim: number | null };
+export type { Input };
 export const NO_INPUT: Input = { seq: 0, dx: 0, dy: 0, a: false, b: false, c: false, aim: null };
+export const GAME = defineGame<Settings, View, Own, Input>(INFO);

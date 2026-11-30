@@ -1,4 +1,6 @@
 // A closed loop of road: its shape, what lies on it, and where any spot is along it. X and Y are the ground, Z is up, all in metres.
+import { angle } from '../../kit/math.ts';
+import { Loop, sample, uniform } from '../../kit/racing/loop.ts';
 
 export const THEMES = ['scrapyard', 'county', 'docks', 'snow'] as const;
 export type Theme = (typeof THEMES)[number];
@@ -34,82 +36,56 @@ export type Patch = { s: number; off: number; r: number; x: number; y: number };
 export type Ramp = { s: number; off: number; wide: number };
 export type Magnet = { s: number; reach: number; period: number };
 export type Place = { s: number; off: number };
-export type Track = {
-  def: TrackDef; length: number; n: number; step: number; half: number;
-  X: Float64Array; Y: Float64Array; H: Float64Array; TX: Float64Array; TY: Float64Array;
-  strips: Place[]; ramps: Ramp[]; oil: Patch[]; mud: Patch[]; posts: Patch[]; magnets: Magnet[];
-};
+/** The road round, a metre or so at a time. */
+export class Track extends Loop {
+  readonly def: TrackDef;
+  readonly half: number;
+  /** How high it is, and which way it runs, as a vector. Right of it is (TY, -TX). */
+  readonly H: Float64Array; readonly TX: Float64Array; readonly TY: Float64Array;
+  readonly strips: Place[]; readonly ramps: Ramp[]; readonly oil: Patch[]; readonly mud: Patch[]; readonly posts: Patch[]; readonly magnets: Magnet[];
 
-const tracks = new Map<TrackDef, Track>();
-export function build(def: TrackDef): Track {
-  const had = tracks.get(def);
-  if (had) return had;
-  const P = def.path, m = P.length, fine: number[][] = [], SUB = 48;
-  for (let i = 0; i < m; i++) {
-    const [a, b, c, d] = [P[(i + m - 1) % m], P[i], P[(i + 1) % m], P[(i + 2) % m]];
-    for (let k = 0; k < SUB; k++) {
-      const t = k / SUB, u = (j: 0 | 1 | 2) => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t);
-      fine.push([u(0), u(1), u(2)]);
+  constructor(def: TrackDef) {
+    super(sample(def.path, [uniform, uniform, uniform]), 1);
+    const { n, length, X, Y } = this, TX = this.TX = new Float64Array(n), TY = this.TY = new Float64Array(n);
+    this.def = def; this.half = def.half; this.H = this.columns[2];
+    for (let i = 0; i < n; i++) {
+      const p = (i + n - 1) % n, q = (i + 1) % n, dx = X[q] - X[p], dy = Y[q] - Y[p], d = Math.hypot(dx, dy);
+      TX[i] = dx / d; TY[i] = dy / d;
     }
+    const patch = (at: number, off: number, r: number): Patch => { const s = at * length; return { s, off, r, ...this.spot(s, off) }; };
+    this.strips = (def.strips ?? []).map(([at, off]) => ({ s: at * length, off }));
+    this.ramps = (def.ramps ?? []).map(([at, off, wide]) => ({ s: at * length, off, wide }));
+    this.oil = (def.oil ?? []).map(p => patch(...p)); this.mud = (def.mud ?? []).map(p => patch(...p));
+    this.posts = (def.posts ?? []).map(([at, off]) => patch(at, off, POST));
+    this.magnets = (def.magnets ?? []).map(([at, reach, period]) => ({ s: at * length, reach, period }));
   }
-  const run = [0];
-  for (let i = 0; i < fine.length; i++) { const a = fine[i], b = fine[(i + 1) % fine.length]; run.push(run[i] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
-  const length = run.at(-1)!, n = Math.round(length), step = length / n;
-  const X = new Float64Array(n), Y = new Float64Array(n), H = new Float64Array(n), TX = new Float64Array(n), TY = new Float64Array(n);
-  for (let i = 0, j = 0; i < n; i++) {
-    while (run[j + 1] < i * step) j++;
-    const a = fine[j], b = fine[(j + 1) % fine.length], f = (i * step - run[j]) / (run[j + 1] - run[j]);
-    X[i] = a[0] + (b[0] - a[0]) * f; Y[i] = a[1] + (b[1] - a[1]) * f; H[i] = a[2] + (b[2] - a[2]) * f;
-  }
-  for (let i = 0; i < n; i++) {
-    const p = (i + n - 1) % n, q = (i + 1) % n, dx = X[q] - X[p], dy = Y[q] - Y[p], d = Math.hypot(dx, dy);
-    TX[i] = dx / d; TY[i] = dy / d;
-  }
-  const t: Track = { def, length, n, step, half: def.half, X, Y, H, TX, TY, strips: [], ramps: [], oil: [], mud: [], posts: [], magnets: [] };
-  const patch = (at: number, off: number, r: number): Patch => { const s = at * length; return { s, off, r, ...spot(t, s, off) }; };
-  t.strips = (def.strips ?? []).map(([at, off]) => ({ s: at * length, off }));
-  t.ramps = (def.ramps ?? []).map(([at, off, wide]) => ({ s: at * length, off, wide }));
-  t.oil = (def.oil ?? []).map(p => patch(...p)); t.mud = (def.mud ?? []).map(p => patch(...p));
-  t.posts = (def.posts ?? []).map(([at, off]) => patch(at, off, POST));
-  t.magnets = (def.magnets ?? []).map(([at, reach, period]) => ({ s: at * length, reach, period }));
-  tracks.set(def, t);
-  return t;
-}
 
-export const wrap = (t: Track, s: number) => ((s % t.length) + t.length) % t.length;
-/** How far it is from `a` forward to `b`, going backward if that is shorter. */
-export const gap = (t: Track, a: number, b: number) => wrap(t, b - a + t.length / 2) - t.length / 2;
-const read = (t: Track, A: Float64Array, s: number) => { const p = wrap(t, s) / t.step, i = Math.floor(p) % t.n, f = p - Math.floor(p); return A[i] + (A[(i + 1) % t.n] - A[i]) * f; };
-/** Which way the road runs, as a vector. Right of it is (ty, -tx). */
-/** The two samples around `s` and how far between them it is. Read for every point drawn, so it makes nothing to throw away. */
-let I = 0, J = 0, F = 0;
-function seek(t: Track, s: number) { const p = (s - Math.floor(s / t.length) * t.length) / t.step, i = Math.floor(p); I = i % t.n; J = (I + 1) % t.n; F = p - i; }
-export function along(t: Track, s: number) { seek(t, s); const x = t.TX[I] + (t.TX[J] - t.TX[I]) * F, y = t.TY[I] + (t.TY[J] - t.TY[I]) * F, d = Math.sqrt(x * x + y * y); return { tx: x / d, ty: y / d }; }
-export const heading = (t: Track, s: number) => { seek(t, s); return Math.atan2(t.TY[I] + (t.TY[J] - t.TY[I]) * F, t.TX[I] + (t.TX[J] - t.TX[I]) * F); };
-export function spot(t: Track, s: number, off: number) {
-  seek(t, s);
-  const x = t.TX[I] + (t.TX[J] - t.TX[I]) * F, y = t.TY[I] + (t.TY[J] - t.TY[I]) * F, d = off / Math.sqrt(x * x + y * y);
-  return { x: t.X[I] + (t.X[J] - t.X[I]) * F + y * d, y: t.Y[I] + (t.Y[J] - t.Y[I]) * F - x * d };
-}
-/** Where (x, y) is along the road, looking only near `hint`. */
-export function locate(t: Track, x: number, y: number, hint: number): Place {
-  let i = Math.floor(wrap(t, hint) / t.step) % t.n;
-  const d = (k: number) => (t.X[k] - x) ** 2 + (t.Y[k] - y) ** 2;
-  for (let best = d(i), go = 0; go < 60; go++) {
-    const a = (i + t.n - 1) % t.n, b = (i + 1) % t.n, da = d(a), db = d(b);
-    if (da < best && da <= db) { i = a; best = da; } else if (db < best) { i = b; best = db; } else break;
+  // Wrapped a cheaper way than usual, as it is looked up for every point drawn. It differs in the last digit, which the physics was tuned with.
+  private look(s: number) { this.seek(s, s - Math.floor(s / this.length) * this.length); }
+  /** Which way the road runs, as a vector. */
+  way(s: number) { this.look(s); const x = this.mix(this.TX), y = this.mix(this.TY), d = Math.sqrt(x * x + y * y); return { tx: x / d, ty: y / d }; }
+  /** The same as an angle. */
+  angle(s: number) { this.look(s); return Math.atan2(this.mix(this.TY), this.mix(this.TX)); }
+  spot(s: number, off: number) {
+    this.look(s);
+    const x = this.mix(this.TX), y = this.mix(this.TY), d = off / Math.sqrt(x * x + y * y);
+    return { x: this.mix(this.X) + y * d, y: this.mix(this.Y) - x * d };
   }
-  const f = (x - t.X[i]) * t.TX[i] + (y - t.Y[i]) * t.TY[i], s = wrap(t, i * t.step + f), { tx, ty } = along(t, s);
-  return { s, off: (x - read(t, t.X, s)) * ty - (y - read(t, t.Y, s)) * tx };
-}
-export const height = (t: Track, s: number) => read(t, t.H, s);
-export const slope = (t: Track, s: number) => (height(t, s + 2) - height(t, s - 2)) / 4;
-/** Radians turned per metre; positive turns right. */
-export const bend = (t: Track, s: number) => { const a = heading(t, s - 3), b = heading(t, s + 3); return -Math.atan2(Math.sin(b - a), Math.cos(b - a)) / 6; };
-/** Height of whatever a wheel would touch there, ramps included. */
-export function floor(t: Track, p: Place) {
-  let h = height(t, p.s);
-  for (const r of t.ramps) { const d = gap(t, r.s, p.s); if (d >= 0 && d < RAMP.long && Math.abs(p.off - r.off) < r.wide / 2) h += RAMP.high * (d / RAMP.long); }
-  return h;
+  /** Where (x, y) is along the road, looking only near `hint`. */
+  locate(x: number, y: number, hint: number): Place {
+    const i = this.walk(x, y, Math.floor(this.wrap(hint) / this.step) % this.n, 60);
+    const f = (x - this.X[i]) * this.TX[i] + (y - this.Y[i]) * this.TY[i], s = this.wrap(i * this.step + f), { tx, ty } = this.way(s);
+    return { s, off: (x - this.read(this.X, s)) * ty - (y - this.read(this.Y, s)) * tx };
+  }
+  height(s: number) { return this.read(this.H, s); }
+  slope(s: number) { return (this.height(s + 2) - this.height(s - 2)) / 4; }
+  /** Radians turned per metre; positive turns right. */
+  curve(s: number) { return -angle(this.angle(s + 3) - this.angle(s - 3)) / 6; }
+  /** Height of whatever a wheel would touch there, ramps included. */
+  floor(p: Place) {
+    let h = this.height(p.s);
+    for (const r of this.ramps) { const d = this.gap(p.s, r.s); if (d >= 0 && d < RAMP.long && Math.abs(p.off - r.off) < r.wide / 2) h += RAMP.high * (d / RAMP.long); }
+    return h;
+  }
 }
 export const magnetAt = (m: Magnet, t: number) => Math.sin((t / m.period) * Math.PI * 2 + m.s) * m.reach;

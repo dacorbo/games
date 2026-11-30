@@ -2,7 +2,6 @@ import * as G from './rules.ts';
 import { FEATHER, INK, LAMP, glyph, icon, paintCat, paintLetter, paintPigeon, paintRoom, paintVote } from './board.ts';
 import { COLORS } from '../../shared/protocol.ts';
 import { along, ramp, type Kit, type Picture, type Tutorial } from '../../shared/client/tutorial.ts';
-import type { Settings } from '../../shared/protocol.ts';
 
 const ROOM: Picture['view'] = [0, 0, 17.95], NEAR: Picture['view'] = [1.4, 0.4, 8], STEPS = [0, 2, 3];
 type Bird = { face?: number; carry?: number; job?: number; wipe?: boolean; name?: string; look?: [number, number]; moving?: boolean; mine?: boolean };
@@ -46,11 +45,13 @@ const grill: Picture = { view: ROOM, loop: 6, still: 4, draw(k, t) { room(k); pa
 const verdict = (right: boolean): Picture => ({ view: [4, 0, 10], loop: 4, still: 1, draw(k, t) { room(k); bird(k, right ? 0 : 1, 9, 1.6, t, { look: [0, 1] }); for (let i = -3; i <= 3; i++) k.line(9 + i * 0.3, 0.4 + Math.abs(i) * 0.1, 9 + i * 0.3, 2.1, '#d8c9a8', 0.07); bird(k, 2, 7, 3.8, t, { name: '' }); bird(k, 5, 11, 3.8, t, { face: -1 }); k.tag(right ? 'It was them. The crew wins!' : 'Wrong bird: +1 strike', 9, 5, { size: 5, color: right ? '#a9f0c8' : '#ff8f7a' }); } });
 const ends: Picture = { view: [0, 0, 16], loop: 4, still: 1, draw(k) { k.box(0, 0, 16, 9, '#2c2042'); k.say('The crew wins', 4, 1.2, { size: 4.8, color: '#a9f0c8' }); k.say('The cat wins', 12, 1.2, { size: 4.8, color: '#ff8f7a' }); k.line(8, 0.6, 8, 8.4, '#fff3', 0.06); bird(k, 1, 4, 3.4, 1); bird(k, 0, 12, 3.4, 1); [['Every letter', 'delivered'], ['Stool pigeon', 'caged']].forEach((r, i) => r.forEach((s, j) => k.say(s, 4, 5 + i * 1.8 + j * 0.75, { size: 3.6 }))); [['Too many', 'strikes'], ['The shift', 'runs out']].forEach((r, i) => r.forEach((s, j) => k.say(s, 12, 5 + i * 1.8 + j * 0.75, { size: 3.6 }))); } };
 
-export function tutorial(all: Settings): Tutorial {
-  const s = all as G.Settings, p = !!s.prints;
+export function tutorial(s: G.Settings): Tutorial {
+  const p = !!s.prints;
   return {
     goal: `You’re pigeons in a post office. One of you, chosen in secret, is the **stool pigeon**, sabotaging letters for the cat. Everyone else: **get ${s.quota} letters per pigeon delivered in ${s.time / 60} minutes, or cage the right bird.**`,
-    controls: [['Walk', '[W] [A] [S] [D], arrows, or click'], ['Pick up, put down', 'Tap [Space]'], ['Work on a letter', 'Hold [Space]'], ['Wipe a tool', 'Hold [E]'], ['Stare at someone', '[1] to [8]'], ['Talk', '[Enter] to type, or [Z] [X] [C] [V] for quick calls'], ['Hide your role', '[Q]'], ['Stool pigeon only', '[F], then do a job or wipe']],
+    controls: [['Walk', '[W] [A] [S] [D], arrows, or click'], ['Pick up, put down', 'Tap [Space]'], ['Work on a letter', 'Hold [Space]'], ['Wipe a tool', 'Hold [E]'], ['Stare at someone', '[1] to [8]'], ['Talk', '[Enter] to type, or [Z] [X] [C] [V] for quick calls'], ['Hide your role', '[Q]'], ['Stool pigeon only', '[F], then do a job or wipe'],
+      ['Controller', 'Left stick walks, [A] picks up and works, [X] wipes, [LB] and [RB] pick a suspect, [RT] stares, the D-pad makes calls, [LT] hides your role, [Y] fouls'],
+      ['Touch', 'Tap the room to walk, or use your left thumb. Buttons on the right do the work. Tap names to stare and your role to hide it']],
     chapters: [
       { title: 'The job', steps: [
         { title: 'A letter’s trip', text: `Take a letter from the tray on the left, get **three jobs** done on it, and send it out of the window on the right. Word comes back ${G.FLIGHT[0]} to ${G.FLIGHT[1]} seconds later about whether it arrived.`, picture: trip },

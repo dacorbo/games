@@ -4,21 +4,19 @@ import * as G from './rules.ts';
 import * as P from './physics.ts';
 import type { Part } from './level.ts';
 import { levels } from './levels/index.ts';
-import { DerbyMatch } from './match.ts';
-import { COLORS } from '../../shared/protocol.ts';
-import { Music } from '../../shared/server/music.ts';
+import { divotDerby } from './match.ts';
+import { testMatch } from '../../kit/testing/match.ts';
 
 function setup(n: number, change: Partial<G.Settings> = {}) {
-  const people = COLORS.slice(0, n).map((_, i) => ({ id: i + 1, name: 'p' + i, color: i, connected: true }));
-  const m = new DerbyMatch({ players: () => people, settings: { ...G.defaults(), ...change }, music: new Music() });
-  const run = (s: number) => { for (let i = 0; i < Math.ceil(s * 60 - 1e-6); i++) m.tick(); };
-  const until = (phase: G.Phase) => { for (let i = 0; i < 60 * 400 && m.phase !== phase; i++) m.tick(); assert.equal(m.phase, phase); };
-  const [a, b, c] = m.players;
-  const hit = (p: typeof a, angle: number, power: number) => m.input(p.id, { a: 'shot', hole: m.hole, strokes: p.strokes, angle, power });
+  const t = testMatch(divotDerby, n, change), { m, people, input } = t;
+  const run = (s: number) => t.tick(Math.ceil(s * 60 - 1e-6));
+  const until = (phase: G.Phase) => { t.until(() => m.phase.is(phase), 400); assert.equal(m.phase.name, phase); };
+  const [a, b, c] = m.players.list;
+  const hit = (p: typeof a, angle: number, power: number) => input(p.id, { a: 'shot', hole: m.hole, strokes: p.strokes, angle, power });
   /** Drops a ball beside the cup and taps it in. */
   const sink = (p: typeof a) => { const [x, y] = m.course.level.cup; Object.assign(p.ball, { x: x - 0.8, y, moving: false, ghost: true }); hit(p, 0, 0.18); run(1); assert.equal(p.life, 'in'); };
   until('play');
-  return { m, people, run, until, hit, sink, a, b, c };
+  return { ...t, people, run, until, hit, sink, a, b, c };
 }
 
 test('courses have the holes asked for, without repeats', () => {
@@ -30,12 +28,12 @@ test('courses have the holes asked for, without repeats', () => {
 });
 
 test('a shot counts once, only at rest, and only with sane numbers', () => {
-  const { m, run, hit, a } = setup(2);
-  for (const bad of [null, 5, {}, { a: 'shot' }, { a: 'taunt', n: 99 }, { a: 'taunt', n: '__proto__' }, { a: 'shot', hole: 0, strokes: 0, angle: NaN, power: 1 }, { a: 'shot', hole: 0, strokes: 0, angle: 0, power: '1' }, { a: 'shot', hole: 1, strokes: 0, angle: 0, power: 1 }]) m.input(a.id, bad);
+  const { m, run, hit, input, a } = setup(2);
+  for (const bad of [null, 5, {}, { a: 'shot' }, { a: 'taunt', n: 99 }, { a: 'taunt', n: '__proto__' }, { a: 'shot', hole: 0, strokes: 0, angle: NaN, power: 1 }, { a: 'shot', hole: 0, strokes: 0, angle: 0, power: '1' }, { a: 'shot', hole: 1, strokes: 0, angle: 0, power: 1 }]) input(a.id, bad);
   assert.equal(a.strokes, 0);
   hit(a, Math.PI, 99);
   assert.ok(Math.hypot(a.ball.vx, a.ball.vy) <= P.MAX_SPEED + 1e-9);
-  m.input(a.id, { a: 'shot', hole: 0, strokes: 0, angle: 0, power: 1 });
+  input(a.id, { a: 'shot', hole: 0, strokes: 0, angle: 0, power: 1 });
   hit(a, 0, 1);
   assert.equal(a.strokes, 1);
   run(12);
@@ -68,7 +66,7 @@ test('water costs a stroke and puts the ball back where it was hit from', () => 
 });
 
 test('strokes add up over the holes and the lowest total wins', () => {
-  const { m, until, sink, a, b } = setup(2, { course: 3 });
+  const { m, tick, until, sink, a, b } = setup(2, { course: 3 });
   for (let h = 0; h < 3; h++) {
     sink(a);
     b.strokes = 3; sink(b);
@@ -77,17 +75,17 @@ test('strokes add up over the holes and the lowest total wins', () => {
     if (h < 2) until('play');
   }
   assert.deepEqual([m.totalOf(a), m.totalOf(b)], [3, 12]);
-  for (let i = 0; i < 400; i++) m.tick();
-  assert.equal(m.result, 'p0 wins!');
+  tick(400);
+  assert.equal(m.result, 'p1 wins!');
 });
 test('playing for speed scores the finishing place, and ties are shared', () => {
-  const { m, until, sink, a, b, c } = setup(3, { course: 3, scoring: 1 });
+  const { m, tick, until, sink, a, b, c } = setup(3, { course: 3, scoring: 1 });
   b.strokes = 5; sink(b); sink(a); c.life = 'failed'; until('card');
   assert.deepEqual([a.scores, b.scores, c.scores], [[2], [1], [3]]);
   until('play'); sink(a); sink(b); sink(c); until('card');
   until('play'); c.life = 'failed'; a.life = 'failed'; b.life = 'failed'; until('over');
-  for (let i = 0; i < 400; i++) m.tick();
-  assert.equal(m.result, 'p0 and p1 tie!');
+  tick(400);
+  assert.equal(m.result, 'p1 and p2 tie!');
 });
 
 test('the stroke limit ends a hole, and time running out does too', () => {
@@ -101,15 +99,15 @@ test('the last one left gets a short clock, and leaving does not hold everyone u
   const { m, people, run, sink, a } = setup(3);
   sink(a); assert.equal(m.rush, false);
   people[2].connected = false; run(0.1);
-  assert.ok(m.rush && m.left <= G.RUSH);
+  assert.ok(m.rush && m.phase.left <= G.RUSH);
   people[1].connected = false; run(1.5);
-  assert.equal(m.phase, 'card');
+  assert.equal(m.phase.name, 'card');
 });
 test('someone who arrives late plays on, and pays the worst score for holes they missed', () => {
   const { m, people, until, sink, a, b } = setup(2);
   sink(a); b.strokes = 4; sink(b); until('card');
   people.push({ id: 9, name: 'late', color: 5, connected: true }); m.join(9, 5);
-  const late = m.players[2];
+  const late = m.players.list[2];
   assert.equal(late.life, 'out'); assert.equal(m.totalOf(late), 5);
   until('play'); assert.equal(late.life, 'play');
   sink(late); assert.equal(late.strokes, 1);

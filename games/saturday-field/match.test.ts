@@ -11,6 +11,7 @@ import { buildNav } from './nav.ts';
 import { testYard } from './maps/test-yard.ts';
 import { COLORS, SPECTATOR } from '../../shared/protocol.ts';
 import { Music } from '../../shared/server/music.ts';
+import { deliver } from '../../kit/game.ts';
 import type { World } from './world.ts';
 
 const field = (f: (k: Kit) => void = () => {}): World => {
@@ -105,7 +106,7 @@ test('nonsense is ignored', () => {
     { a: 'run', k: [[NaN, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[1e9, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[Number.MAX_SAFE_INTEGER, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[-1, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[1, 99, 0, 0, 0, 0]] }, { a: 'run', k: [[1, 0, 101, 0, 0, 0]] },
     { a: 'run', k: [[1, 0, 0, 0, NaN, 0]] }, { a: 'run', k: [[1, 0, 0, 0, 0, 99999]] }, { a: 'run', k: [['1', 0, 0, 0, 0, 0]] }, { a: 'run', k: [[1, 0, 0.5, 0, 0, 0]] }, { a: 'run', k: Array(13).fill([1, 0, 0, 0, 0, 0]) }, { a: 'run', k: { length: 1, 0: [1, 0, 0, 0, 0, 0] } }];
   const was = JSON.stringify(m.players[0].body);
-  for (const b of bad) { m.input(1, b); m.input(77, b); m.input(SPECTATOR, b); }
+  for (const b of bad) for (const id of [1, 77, SPECTATOR]) deliver(saturdayField, m, id, b);
   assert.ok(m.players[0].inbox.next().every(s => s.seq === 0));
   m.tick();
   assert.equal(JSON.stringify(m.players[0].body), was);

@@ -1,7 +1,6 @@
 import * as G from './rules.ts';
 import { COLORS } from '../../shared/protocol.ts';
 import { ramp, type Kit, type Picture, type Tutorial } from '../../shared/client/tutorial.ts';
-import type { Settings } from '../../shared/protocol.ts';
 
 const VIEW: Picture['view'] = [0, 0, 160], PAPER = '#f4ead6', INK = '#241a12', TINT = ['#f2a93b', '#7fc6e8', '#e8865a', '#b9a2f0'], dark = { color: INK, edge: null };
 const back = (k: Kit, water = 0) => { k.box(0, 0, 160, 90, '#16243a'); if (water) { k.box(0, 90 - water * 0.9, 160, 90, '#2f7f9a66'); k.box(0, 90 - water * 0.9, 160, 1, '#6fc0d8'); } };
@@ -54,11 +53,10 @@ const crossed: Picture = { view: VIEW, loop: 5, still: 3, draw(k, t) { back(k); 
 const sunk: Picture = { view: VIEW, loop: 4, still: 2.4, draw(k, t) { back(k, 60); cords(k, 24, ['', t > 1 ? 'dead' : '', '', t > 2 ? 'dead' : '']); k.say('Fewer cords, more callers', 80, 64, { size: 5 }); } };
 const dawn: Picture = { view: VIEW, loop: 4, still: 3, draw(k, t) { const u = ramp(t, 0.2, 2.6); back(k); k.box(0, 0, 160, 90, `rgba(242,150,80,${u * 0.55})`); k.disc(80, 92 - u * 40, 18, '#ffd56b'); k.box(0, 70, 160, 20, '#2f7f9a'); k.say(G.hour(u), 80, 18, { size: 9 }); if (u === 1) k.tag('Dawn! Everyone wins', 80, 38, { size: 5 }); } };
 
-export function tutorial(all: Settings): Tutorial {
-  const s = all as G.Settings;
+export function tutorial(s: G.Settings): Tutorial {
   return {
     goal: `A co-op game of talking. You all run one telephone exchange while a dam fails. Put callers through until dawn, ${s.length / 60} minutes away. **If the flood reaches 100%, everyone loses.**`,
-    controls: [['Before you start', 'Get everyone on a voice call'], ['Plug in', 'Click a caller or one of your houses, then a cord'], ['Pick a cord by key', 'Press its first letter: [A] for Anchor, [B] for Bottle…'], ['Unplug', 'Click Pull'], ['Cancel', '[Esc]']],
+    controls: [['Before you start', 'Get everyone on a voice call'], ['Plug in', 'Click or tap a caller or one of your houses, then a cord'], ['Pick a cord by key', 'Press its first letter: [A] for Anchor, [B] for Bottle…'], ['Unplug', 'Pull'], ['Cancel', '[Esc], or pick the same one again'], ['Controller', 'Stick moves, [A] picks, [B] cancels, right stick scrolls your notebook']],
     chapters: [
       { title: 'Your desk', steps: [
         { title: 'Four things on screen', text: 'The **cords** along the top are shared by everyone. The other three are yours alone: your **headset** (callers waiting on you), your **houses** (the sockets you can reach), and your **notebook** (gossip nobody else has).', picture: desk },

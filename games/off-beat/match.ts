@@ -1,28 +1,37 @@
 import * as G from './rules.ts';
 import { LEAD, stepLen } from '../../shared/music.ts';
 import { BRAWLS } from './music.ts';
-import { MAX_PLAYERS } from '../../shared/protocol.ts';
-import type { Match, MatchContext, ServerGame } from '../../shared/server/match.ts';
+import { read } from './input.ts';
+import { COLORS, MAX_PLAYERS } from '../../shared/protocol.ts';
+import type { GameMatch, ServerContext } from '../../kit/game.ts';
+import { round } from '../../kit/math.ts';
+import { Events } from '../../kit/match/events.ts';
+import { NotTwice, endMusic } from '../../kit/match/music.ts';
+import { Seats } from '../../kit/match/seats.ts';
+import { leaders, outcome } from '../../kit/match/standings.ts';
+import { isRobot } from '../../kit/robots.ts';
 
 type Move = { act: G.Act; d: number; perfect: boolean };
 type Fighter = {
-  id: number; color: number; bot: boolean; x: number; y: number; face: number; life: G.Life; hp: number; groove: number;
+  id: number; color: number; x: number; y: number; face: number; life: G.Life; hp: number; groove: number;
   kos: number; falls: number; lives: number; back: number; shield: number; dazed: number;
   blocked: number; // the last beat they blocked on
   hitBy: number; hitAt: number;
   moves: Map<number, Move>; // what they chose, by beat, kept secret until the beat settles
   heard: number; // when anything last arrived from them
-  verdict: { beat: number; off: number; ok: boolean; n: number } | null;
+  verdict: G.Own;
   away: boolean; // connection dropped
 };
-const lastSong = new WeakMap<object, number>(); // by room, so no song plays twice in a row
-const round = (n: number) => Math.round(n * 1000) / 1000;
+const songs = new NotTwice();
+/** Robots start from the far end, away from the colors people get. */
+const BACKWARD = [...COLORS.keys()].reverse();
 
-export class BeatMatch implements Match {
-  fighters: Fighter[] = [];
+export class BeatMatch implements GameMatch<G.View, G.Own, G.Input> {
+  seats: Seats<Fighter>;
   settings: G.Settings;
   floor: G.Floor;
   timing: G.Timing;
+  /** Beats decide when it is over, not a clock that ticks. */
   phase: 'play' | 'over' = 'play';
   next = G.FIRST; // the beat to settle next
   winners: number[] = [];
@@ -33,37 +42,33 @@ export class BeatMatch implements Match {
   private left = 0;
   private started = false; // the soundcheck is over
   private rivals = false; // there has been someone to fight
-  private events: G.GameEvent[] = [];
-  private ctx: MatchContext;
+  private events = new Events<G.GameEvent>();
+  private ctx: ServerContext<G.Settings>;
   private rng: () => number;
 
-  constructor(ctx: MatchContext, rng: () => number = Math.random) {
+  constructor(ctx: ServerContext<G.Settings>, rng: () => number = Math.random) {
     this.ctx = ctx; this.rng = rng;
-    this.settings = ctx.settings as G.Settings;
-    const people = ctx.players().filter(p => p.connected), last = lastSong.get(ctx.music);
-    const songs = [...BRAWLS.keys()].filter(s => s !== last);
-    this.song = this.settings.song ? this.settings.song - 1 : songs[Math.floor(rng() * songs.length)];
-    lastSong.set(ctx.music, this.song);
+    this.settings = ctx.settings;
+    this.song = this.settings.song ? songs.note(ctx, this.settings.song - 1) : songs.pick(ctx, BRAWLS.length, rng);
     this.seed = this.song + BRAWLS.length * Math.floor(rng() * 1e8);
     this.end = G.endBeat(this.settings);
     const from = G.FIRST * 4, cue = ctx.music.cue('brawl', ctx.music.now() + 0.6, this.seed, from);
     this.timing = G.timingOf(this.song, cue.start - from * stepLen(cue), this.settings);
-    const bots = Math.min(MAX_PLAYERS - people.length, this.settings.bots || (people.length === 1 ? 1 : 0));
-    this.floor = G.floorFor(this.song, ...G.sizeFor(people.length + bots));
-    for (const p of people) this.add(p.id, p.color, false);
-    for (let i = 0; i < bots; i++) this.add(-1 - i, this.freeColor(), true);
+    this.seats = new Seats(ctx, (id, color): Fighter => ({
+      id, color, x: 0, y: 0, face: 2, life: 'bench', hp: this.settings.hearts, groove: 0, kos: 0, falls: 0, lives: G.LIVES, back: 0, shield: -1, dazed: 0,
+      blocked: -9, hitBy: 0, hitAt: -99, moves: new Map(), heard: -99, verdict: null, away: false,
+    }), G.BOT_NAMES);
+    this.seats.addPeople();
+    const people = this.fighters.length, bots = Math.min(MAX_PLAYERS - people, this.settings.bots || (people === 1 ? 1 : 0));
+    this.floor = G.floorFor(this.song, ...G.sizeFor(people + bots));
+    for (let i = 0; i < bots; i++) this.seats.addRobot(this.seats.spare({ from: BACKWARD }));
     for (const f of this.fighters) this.place(f);
     for (const p of ctx.players()) this.join(p.id, p.color);
     this.rivals = this.fighters.filter(f => !f.away).length > 1;
   }
 
-  private freeColor() { return [...Array(MAX_PLAYERS).keys()].reverse().find(c => !this.fighters.some(f => f.color === c) && !this.ctx.players().some(p => p.color === c)) ?? 7; }
-  private add(id: number, color: number, bot: boolean): Fighter {
-    const f: Fighter = { id, color, bot, x: 0, y: 0, face: 2, life: 'bench', hp: this.settings.hearts, groove: 0, kos: 0, falls: 0, lives: G.LIVES, back: 0, shield: -1, dazed: 0, blocked: -9, hitBy: 0, hitAt: -99, moves: new Map(), heard: -99, verdict: null, away: false };
-    this.fighters.push(f);
-    return f;
-  }
-  find(id: number) { return this.fighters.find(f => f.id === id); }
+  get fighters() { return this.seats.list; }
+  find(id: number) { return this.seats.find(id); }
   private get standing() { return this.fighters.filter(f => f.life === 'in'); }
   private floorAt(beat: number) { return G.hazards(this.floor, G.formAt(this.song, beat, this.settings), beat, this.seed); }
   private solid(x: number, y: number, gone: Set<number>) {
@@ -74,11 +79,10 @@ export class BeatMatch implements Match {
   join(id: number, color: number) {
     let f = this.find(id);
     if (!f) {
-      f = this.add(id, color, false);
-      for (const b of this.fighters) if (b.bot && b.color === color) b.color = this.freeColor();
+      f = this.seats.newcomer(id, color);
       // Once a knockout match is under way, a newcomer would have an unfair number of lives.
       if (this.settings.win && this.started) f.lives = 0;
-      if (!this.ctx.players().find(p => p.id === id)?.connected) f.away = true;
+      if (!this.seats.connected(id)) f.away = true;
       f.back = this.next + G.BACK;
     } else if (f.away) {
       f.away = false;
@@ -93,20 +97,18 @@ export class BeatMatch implements Match {
     f.away = true; f.moves.clear();
     if (f.life === 'in') Object.assign(f, { life: 'bench', groove: 0, dazed: 0 });
   }
-  remove(id: number) { this.fighters = this.fighters.filter(f => f.id !== id); }
+  remove(id: number) { const f = this.find(id); if (f) this.seats.drop(f); }
 
-  input(id: number, data: unknown) {
-    const f = this.find(id), i = data as Record<string, unknown> | null;
+  input(id: number, i: G.Input) {
+    const f = this.find(id);
     if (!f || this.phase !== 'play') return;
     const now = this.ctx.music.now();
-    f.heard = now; // an empty message only says they are still here
-    if (!i || typeof i !== 'object' || f.life !== 'in' || f.dazed) return;
+    f.heard = now;
+    if (i.a === 'here' || f.life !== 'in' || f.dazed) return;
     if (i.a === 'pass') {
       if (i.b === this.next && !f.moves.has(this.next) && now >= G.beatTime(this.timing, this.next)) f.moves.set(this.next, { act: 'rest', d: f.face, perfect: false });
       return;
     }
-    if (i.a !== 'step' && i.a !== 'strike' && i.a !== 'block') return;
-    if (typeof i.d !== 'number' || !G.DIRS[i.d] || typeof i.t !== 'number' || !Number.isFinite(i.t)) return;
     // Nobody can prove when a key went down, so a claim is only believed near when it arrived. A beat
     // that has settled can't be touched, and nothing is revealed until it has, so waiting gains nothing.
     if (i.t > now + G.MAX_AHEAD || i.t < now - G.MAX_BACK) return;
@@ -136,7 +138,7 @@ export class BeatMatch implements Match {
     if (now < G.beatTime(this.timing, n)) return false;
     if (!this.timing.live(n) || now >= G.deadline(this.timing, n)) return true;
     // Someone whose tab is hidden isn't worth holding everyone else up for.
-    return this.standing.every(f => f.bot || f.dazed || f.moves.has(n) || now - f.heard > 2);
+    return this.standing.every(f => isRobot(f.id) || f.dazed || f.moves.has(n) || now - f.heard > 2);
   }
 
   private settle(n: number) {
@@ -171,14 +173,14 @@ export class BeatMatch implements Match {
     const gone = this.floorAt(n - 1).gone, all = this.standing, w = this.floor.w, at = (f: Fighter) => f.y * w + f.x;
     const moves = new Map<Fighter, Move>(), soloing = new Set<Fighter>(), scored = new Set<Fighter>();
     for (const f of all) {
-      let m: Move = f.bot && !f.dazed ? this.think(f, n) : f.moves.get(n) ?? { act: 'rest', d: f.face, perfect: false };
+      let m: Move = isRobot(f.id) && !f.dazed ? this.think(f, n) : f.moves.get(n) ?? { act: 'rest', d: f.face, perfect: false };
       if (f.dazed) { m = { act: 'rest', d: f.face, perfect: false }; f.dazed--; }
       if (m.act === 'block' && this.weary(f, n)) m = { ...m, act: 'rest' };
       if (m.act === 'step' || m.act === 'strike') f.face = m.d;
       if (m.act === 'block') f.blocked = n;
       if (m.act === 'strike') { f.shield = -1; if (f.groove >= G.SOLO) { soloing.add(f); f.groove = 0; } }
       moves.set(f, m);
-      if (m.act !== 'rest') this.events.push({ e: 'act', id: f.id, act: m.act, d: f.face, solo: soloing.has(f), beat: n });
+      if (m.act !== 'rest') this.events.must({ e: 'act', id: f.id, act: m.act, d: f.face, solo: soloing.has(f), beat: n });
     }
     const dir = (f: Fighter) => G.DIRS[moves.get(f)!.d];
 
@@ -215,17 +217,17 @@ export class BeatMatch implements Match {
     for (const h of hits) {
       const back = hits.find(o => o.by === h.f && o.f === h.by);
       if (back && back.solo === h.solo) {
-        if (h.by.id < h.f.id) this.events.push({ e: 'clash', id: h.f.id, by: h.by.id, beat: n });
+        if (h.by.id < h.f.id) this.events.must({ e: 'clash', id: h.f.id, by: h.by.id, beat: n });
         pushes.push({ f: h.f, d: dir(h.by), far: 1, by: h.by }); scored.add(h.by); struck.add(h.f);
       } else if (moves.get(h.f)!.act === 'block' && !h.solo) {
         h.by.dazed = 1; scored.add(h.f);
-        this.events.push({ e: 'blocked', id: h.f.id, by: h.by.id, beat: n });
+        this.events.must({ e: 'blocked', id: h.f.id, by: h.by.id, beat: n });
       } else if (!(back?.solo && !h.solo)) harm.push(h); // a solo beats an ordinary strike
     }
     for (const h of harm) { struck.add(h.f); scored.add(h.by); }
     for (const [by, f] of shoving) if (!struck.has(by) && f.shield < n) {
       if (moves.get(f)!.act === 'block') f.dazed = 1;
-      this.events.push({ e: 'shove', id: f.id, by: by.id, beat: n });
+      this.events.must({ e: 'shove', id: f.id, by: by.id, beat: n });
       pushes.push({ f, d: dir(by), far: 1, by });
     }
     for (const h of harm) pushes.unshift({ f: h.f, d: dir(h.by), far: h.solo ? 2 : 1, by: h.by });
@@ -239,7 +241,7 @@ export class BeatMatch implements Match {
     const heavy = G.formAt(this.song, n, this.settings) === 'break' ? 2 : 1;
     for (const h of harm) {
       Object.assign(h.f, { hitBy: h.by.id, hitAt: n });
-      this.events.push({ e: 'hit', id: h.f.id, by: h.by.id, solo: h.solo, beat: n });
+      this.events.must({ e: 'hit', id: h.f.id, by: h.by.id, solo: h.solo, beat: n });
       if (n >= G.BEATS) h.f.hp -= (h.solo ? 2 : 1) * heavy;
     }
     for (const p of pushes) if (n >= G.BEATS) Object.assign(p.f, { hitBy: p.by.id, hitAt: n });
@@ -259,7 +261,7 @@ export class BeatMatch implements Match {
   }
   private hurt(f: Fighter, by: number, how: 'hit' | 'lights', n: number) {
     f.hp -= by;
-    this.events.push({ e: 'hit', id: f.id, by: 0, solo: false, beat: n });
+    this.events.must({ e: 'hit', id: f.id, by: 0, solo: false, beat: n });
     if (f.hp <= 0) this.knockOut(f, how, n);
   }
   private knockOut(f: Fighter, how: 'hit' | 'fall' | 'lights', n: number) {
@@ -269,7 +271,7 @@ export class BeatMatch implements Match {
     f.falls++; f.lives--;
     Object.assign(f, { life: 'out', groove: 0, dazed: 0, hitBy: 0, hitAt: -99, back: n + G.BACK, hp: 0 });
     f.moves.clear();
-    this.events.push({ e: 'out', id: f.id, by: by && by !== f ? by.id : 0, how, beat: n });
+    this.events.must({ e: 'out', id: f.id, by: by && by !== f ? by.id : 0, how, beat: n });
   }
   /** On the pad furthest from everyone, and not one that is about to go. */
   private place(f: Fighter, n = this.next) {
@@ -319,41 +321,33 @@ export class BeatMatch implements Match {
     const alive = this.settings.win && this.started ? here.filter(f => f.lives > 0) : here;
     if (this.rivals && alive.length <= 1) this.finish();
   }
-  private rank(f: Fighter) { return this.settings.win ? [f.lives, f.kos, -f.falls] : [f.kos, -f.falls]; }
   private finish() {
     if (this.phase === 'over') return;
     this.phase = 'over';
-    const music = this.ctx.music, now = music.now(), better = (a: Fighter, b: Fighter) => this.rank(a).reduce((v, x, i) => v || x - this.rank(b)[i], 0);
-    const top = this.fighters.reduce<Fighter | undefined>((a, f) => (!a || better(f, a) > 0 ? f : a), undefined);
-    this.winners = top && (this.settings.win || this.fighters.length === 1 || this.fighters.some(f => f.kos || f.falls)) ? this.fighters.filter(f => better(f, top) === 0).map(f => f.id) : [];
+    const now = this.ctx.music.now(), { win } = this.settings, all = this.fighters;
+    const best = leaders(all, f => (win ? f.lives : 0), f => f.kos, f => -f.falls);
+    this.winners = win || all.length === 1 || all.some(f => f.kos || f.falls) ? best.map(f => f.id) : [];
     this.left = now + G.OVER;
     // The song has written endings only at the end of a section, so anything earlier cuts straight to the fanfare.
     const start = this.next >= this.end ? Math.max(now + LEAD, G.beatTime(this.timing, this.end)) : now + LEAD;
-    const c = music.cue(this.winners.length === 1 ? 'champ' : 'draw', start, this.seed);
-    music.cue('lobby', c.start + 4);
+    endMusic(this.ctx, this.winners.length === 1 ? 'champ' : 'draw', { start, seed: this.seed });
   }
-  private nameOf(id: number) { return id < 0 ? G.botName(id) : this.ctx.players().find(p => p.id === id)?.name ?? ''; }
-  private outcome() {
-    const names = this.winners.map(id => this.nameOf(id)).filter(Boolean);
-    return names.length === 1 ? `${names[0]} wins!` : names.length === 2 ? `${names[0]} and ${names[1]} tie!` : names.length ? `${names.length}-way tie!` : 'Nobody wins!';
-  }
+  private outcome() { return outcome(this.winners.map(id => this.seats.name(id))); }
 
   view(): G.View {
     const n = this.next, now = this.ctx.music.now();
-    const view: G.View = {
+    return {
       phase: this.phase, song: this.song, seed: this.seed, base: this.timing.base, w: this.floor.w, h: this.floor.h, next: n, end: this.end,
       left: round(Math.max(0, this.phase === 'over' ? this.left - now : G.beatTime(this.timing, this.end) - now)), clock: now,
       fighters: this.fighters.map(f => ({
-        id: f.id, color: f.color, bot: f.bot, x: f.x, y: f.y, face: f.face, life: f.life, hp: Math.max(0, f.hp), groove: f.groove, kos: f.kos, falls: f.falls,
+        id: f.id, color: f.color, x: f.x, y: f.y, face: f.face, life: f.life, hp: Math.max(0, f.hp), groove: f.groove, kos: f.kos, falls: f.falls,
         lives: Math.max(0, f.lives), shield: f.shield >= n, dazed: f.dazed > 0, weary: this.weary(f, G.nextLive(this.timing, n)),
       })),
-      events: this.events, winners: this.winners,
+      events: this.events.take(), winners: this.winners,
     };
-    this.events = [];
-    return view;
   }
   /** Only your own choice is ever sent to you before its beat settles. */
-  viewFor(id: number) { return this.find(id)?.verdict ?? null; }
+  viewFor(id: number): G.Own { return this.find(id)?.verdict ?? null; }
 }
 
-export const offBeat: ServerGame = { info: G.INFO, start: ctx => new BeatMatch(ctx) };
+export const offBeat = G.GAME.server({ input: read, start: ctx => new BeatMatch(ctx) });

@@ -1,4 +1,7 @@
+import type { Input } from './input.ts';
 import { defaultsOf, type GameInfo, type Setting } from '../../shared/protocol.ts';
+import { defineGame } from '../../kit/game.ts';
+import { shuffle } from '../../kit/math.ts';
 
 export const SETTINGS = {
   crates: { label: 'Crates', value: 6, options: [[4, '4'], [6, '6'], [9, '9']] },
@@ -40,11 +43,6 @@ export const isTreasure = (i: Item) => (MATERIALS as readonly Kind[]).includes(i
 
 /** How many items hide in a crate. One more shows through a broken slat. */
 export const hiddenFor = (players: number) => Math.max(3, Math.min(5, players));
-export function shuffle<T>(list: readonly T[], random = Math.random): T[] {
-  const a = [...list];
-  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
-  return a;
-}
 /** No two alike. */
 export function makeCrate(size: number, pests: number, random = Math.random): Item[] {
   const deck = (kinds: Kind[]) => shuffle(kinds.flatMap(kind => NAMES[kind].map(name => ({ kind, name }))), random);
@@ -95,8 +93,5 @@ export type View = {
 };
 /** What only you know. */
 export type Own = { peek: number; item: Item; claim: Kind | null; bid: number | null } | null;
-export type Input =
-  | { a: 'claim'; lot: number; kind: Kind }
-  | { a: 'bid'; lot: number; n: number } // 0 passes
-  | { a: 'ready'; lot: number }
-  | { a: 'here' }; // awake again
+export type { Input };
+export const GAME = defineGame<Settings, View, Own, Input>(INFO);
