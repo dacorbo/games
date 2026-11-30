@@ -161,19 +161,6 @@ Toy cars race round one room, seen whole from straight above. Batteries drain, a
 - Each browser runs the race ahead of the server to hide lag (`predict.ts`), so anything that moves a car belongs in `physics.ts`.
 - Rooms are one data file each. See [adding a track](games/short-circuit/tracks/README.md). Rules and the host's options (`SETTINGS`) are in `rules.ts`; lighting is in `scene.ts` and `light.ts`.
 
-## Dust to Dust
-
-<img src="games/dust-to-dust/icon.svg" width="64" height="64" alt="">
-
-A paper puppet theater where hearses race from the funeral home to the graveside, and the coffin slides about in the back.
-
-- W gas, S brake and reverse, A/D change lane. In the air W/S lean. Space burns a candle for speed, H honks. Landing level earns candles.
-- Controller: RT gas, LT brake, left stick or D-pad changes lane and leans, A burns a candle, Y honks. Touch: gas is automatic, the stick changes lane and leans, and buttons brake and burn candles.
-- Climbing, gas, bad landings and being hit from behind slide the coffin to the back doors. Stop beside a dropped one to load it. Anyone empty can take any coffin once it is 3 seconds old, and nobody's lies for long: the sexton carries it up ahead of its owner.
-- Places pay, plus 6 for the right coffin or 2 for the wrong one. With none, half.
-- Each browser runs the race ahead of the server to hide lag (`predict.ts`), so anything that moves a hearse or a coffin belongs in `physics.ts`. Hired drivers (`bot.ts`) fill empty places.
-- Courses are one data file each. See [adding a course](games/dust-to-dust/courses/README.md). Points and the host's options (`SETTINGS`) are in `rules.ts`.
-
 ## Hand-Me-Downs
 
 <img src="games/hand-me-downs/icon.svg" width="64" height="64" alt="">

@@ -10,10 +10,9 @@ import { nightShift } from './night-shift/match.ts';
 import { deadWeight } from './dead-weight/match.ts';
 import { repoDerby } from './repo-derby/match.ts';
 import { shortCircuit } from './short-circuit/match.ts';
-import { dustToDust } from './dust-to-dust/match.ts';
 import { handMeDowns } from './hand-me-downs/match.ts';
 import { chessClub } from './chess-club/match.ts';
 import { saturdayField } from './saturday-field/match.ts';
 import { lastCageUp } from './last-cage-up/match.ts';
 
-export const games: ServerGame[] = [boomParty, divotDerby, sealedBid, offBeat, switchboard, stoolPigeon, peckingOrder, nightShift, deadWeight, repoDerby, shortCircuit, dustToDust, handMeDowns, chessClub, saturdayField, lastCageUp];
+export const games: ServerGame[] = [boomParty, divotDerby, sealedBid, offBeat, switchboard, stoolPigeon, peckingOrder, nightShift, deadWeight, repoDerby, shortCircuit, handMeDowns, chessClub, saturdayField, lastCageUp];
