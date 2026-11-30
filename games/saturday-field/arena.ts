@@ -1,4 +1,5 @@
 // The game on screen. Fetched with three.js the first time it is opened, so nothing else may import it.
+import { Climb } from './climb.ts';
 import * as G from './rules.ts';
 import * as K from './protocol.ts';
 import * as P from './physics.ts';
@@ -84,7 +85,8 @@ export function arena(ctx: GameContext, tools: Tools, say: (text: string | null,
   let world: World | null = null, wanted = -1, snap: K.View | null = null, own: K.Own = { ack: 0 }, arrived = 0, offset = Infinity, seen = 0, acc = 0, beeped = 9, dead = false;
   let balls: Ball[] = [], drops: Drop[] = [], queue: [K.View, K.Own][] = [];
   const painted = new Set<number>();
-  let eyeY = G.EYE, stepUp = 0, kick = 0, bob = 0, draw = 0, lagX = 0, lagY = 0, wasGround = true, fallV = 0, dry = 0, stepped = 0, boardOn = false;
+  const climb = new Climb();
+  let eyeY = G.EYE, dip = 0, kick = 0, bob = 0, draw = 0, lagX = 0, lagY = 0, wasGround = true, fallV = 0, dry = 0, stepped = 0, boardOn = false;
   const cam = { x: 0, y: 12, z: 0, yaw: 0, pitch: -0.3 }, me = { x: 0, y: 0, z: 0 }, camLight = new Float32Array([0, 0, 0, 1]), v3 = { x: 0, y: 0, z: 0 };
   let cameAt: K.Vec | null = null, camNext = 0, diedAt = 0, killer = 0;
   const clock = () => (snap ? snap.clock + performance.now() / 1000 - arrived : 0);
@@ -173,7 +175,7 @@ export function arena(ctx: GameContext, tools: Tools, say: (text: string | null,
     // Our own controls have already turned the server's idea of us, so the spawn itself says which way to face.
     if (cameAt) { let d = Infinity; for (const q of world!.spawns) { const l = Math.hypot(q.x - cameAt[0], q.y - cameAt[1], q.z - cameAt[2]); if (l < d) { d = l; input.yaw = q.yaw; } } input.pitch = 0; cameAt = null; }
     else if (p) { input.yaw = p[3]; input.pitch = p[4]; }
-    eyeY = m.crouch ? G.EYE_LOW : G.EYE; stepUp = 0; draw = 1; kick = 0; wasGround = true; dead = false; input.stand();
+    eyeY = m.crouch ? G.EYE_LOW : G.EYE; climb.reset(); dip = 0; draw = 1; kick = 0; wasGround = true; dead = false; input.stand();
     hud.wipe();
     if (!first) tell(S.back);
   }
@@ -273,6 +275,7 @@ export function arena(ctx: GameContext, tools: Tools, say: (text: string | null,
   function tick() {
     if (!world || !snap) return;
     acc -= TICK;
+    climb.tick(0);
     const k = input.tick(TICK);
     if (input.menu && k.go && tools.usingPad()) input.resume();
     for (const b of balls) fly(b);
@@ -293,8 +296,8 @@ export function arena(ctx: GameContext, tools: Tools, say: (text: string | null,
     if (c.b & K.FIRE && m.reload > 0 && !dry) { tell(S.empty); dry = 1; } else if (!(c.b & K.FIRE) || !m.reload) dry = 0;
     // Steps are climbed smoothly.
     const rise = m.y - y;
-    if (m.ground && wasGround && Math.abs(rise) > 0.12 && Math.abs(rise) < 0.7) stepUp -= rise;
-    if (!wasGround && m.ground && fallV < -5) { tell(S.land); if (!still) stepUp -= Math.min(0.16, -fallV * 0.012); }
+    if (m.ground && wasGround && Math.abs(rise) > 0.12 && Math.abs(rise) < 0.7) climb.tick(rise);
+    if (!wasGround && m.ground && fallV < -5) { tell(S.land); if (!still) dip -= Math.min(0.16, -fallV * 0.012); }
     if (!m.ground) fallV = vy;
     wasGround = m.ground;
     const v = Math.hypot(m.vx, m.vz);
@@ -361,12 +364,12 @@ export function arena(ctx: GameContext, tools: Tools, say: (text: string | null,
   function camera(now: number, dt: number) {
     const m = ahead.me, w = world!, c = cam;
     field.cam.fov = input.prefs.fov;
-    stepUp *= Math.exp(-dt * 13); kick = Math.max(0, kick - dt * 8); draw = Math.max(0, draw - dt * 3.2);
+    climb.fade(dt); dip *= Math.exp(-dt * 13); kick = Math.max(0, kick - dt * 8); draw = Math.max(0, draw - dt * 3.2);
     if (m && !spectating) {
       eyeY += ((m.crouch ? G.EYE_LOW : G.EYE) - eyeY) * Math.min(1, dt * 16);
       const v = m.ground && snap!.phase === 'play' ? Math.hypot(m.vx, m.vz) : 0;
       bob += v * dt * 1.55;
-      c.x = me.x; c.y = me.y + eyeY + Math.max(-0.7, Math.min(0.7, stepUp)); c.z = me.z; c.yaw = input.yaw; c.pitch = input.pitch;
+      c.x = me.x; c.y = me.y + eyeY + climb.at(Math.max(0, Math.min(1, acc / TICK))) + dip; c.z = me.z; c.yaw = input.yaw; c.pitch = input.pitch;
     } else if (!spectating && dead && bodies.get(myId)) {
       // Drawn back from where you fell, free to look around.
       const b = bodies.get(myId)!, back = Math.min(2.6, (now - diedAt) * 6), up = 1.55, s = Math.sin(input.yaw), q = Math.cos(input.yaw);
