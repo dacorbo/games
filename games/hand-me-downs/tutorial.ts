@@ -42,7 +42,7 @@ function chase(def: T.TrackDef, loop: number, starts: Start[], plans: Plan[], st
     g.save(); g.beginPath(); g.rect(0, 0, W, H); g.clip();
     const e = makeEye(g, W, H, c.x - Math.sin(yaw) * 9, c.y - Math.cos(yaw) * 9, z + 4.3, yaw, H * 1.15, H * 0.36), shot = { e, land: l, now, time: now, still: false };
     paintSky(shot);
-    const items: Item[] = f.cars.map((q, i) => ({ d: (q.x - e.x) * e.sin + (q.y - e.y) * e.cos - 0.3, draw: () => {
+    const items: Item[] = f.cars.map((q, i) => ({ x: q.x, y: q.y, h: q.h, w: RIDES[q.ride].w / 2, l: RIDES[q.ride].l / 2, draw: () => {
       if ((q.x - e.x) * e.sin + (q.y - e.y) * e.cos < 3) return;
       drawRide(e, l.t, { ride: q.ride, cond: q.cond, color: i, x: q.x, y: q.y, z: l.t.height(q.x, q.y) + q.z, h: q.h, pitch: q.z > 0.1 ? q.vz * 0.03 : 0, roll: 0, steer: q.steer, now, drift: q.drift, stun: q.stun, driver: true });
       const p = e.at(q.x - Math.sin(q.h) * 2, q.y - Math.cos(q.h) * 2, l.t.height(q.x, q.y) + 0.3);

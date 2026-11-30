@@ -257,7 +257,7 @@ function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, G.Own> {
       // Whoever is between the camera and us would fill the screen.
       if (s.c.id !== focus?.c.id && d < front - 2.5) continue;
       if (d < 1.2 || d > 230 || Math.abs((s.x - e.x) * e.cos - (s.y - e.y) * e.sin) > d * (w / F) * 0.6 + 8) continue;
-      items.push({ d: d - 0.3, at: [s.x, s.y], draw: () => car(e, s, now, s.c.id !== focus?.c.id && d < front - 0.6) });
+      items.push({ x: s.x, y: s.y, h: s.h, w: RIDES[s.c.ride].w / 2, l: RIDES[s.c.ride].l / 2, draw: () => car(e, s, now, s.c.id !== focus?.c.id && d < front - 0.6) });
       trail(s, dt);
     }
     paintPuffs(e, items, dt);
@@ -313,7 +313,7 @@ function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, G.Own> {
     for (const p of puffs.bits) {
       const s = e.at(p.x, p.y, p.z), { r, a } = Particles.look(p);
       if (s.d < 1.5 || s.d > 120) continue;
-      items.push({ d: s.d - 0.1, at: [p.x, p.y], draw: () => { g.globalAlpha = a; g.fillStyle = p.c; if (p.more?.line) { const q = e.at(p.x + e.sin * 1.6, p.y + e.cos * 1.6, p.z); g.strokeStyle = p.c; g.lineWidth = Math.max(1, s.k * 0.05); g.beginPath(); g.moveTo(s.x, s.y); g.lineTo(q.x, q.y); g.stroke(); } else { g.beginPath(); g.arc(s.x, s.y, Math.max(0.5, s.k * r), 0, 7); g.fill(); } g.globalAlpha = 1; } });
+      items.push({ x: p.x, y: p.y, draw: () => { g.globalAlpha = a; g.fillStyle = p.c; if (p.more?.line) { const q = e.at(p.x + e.sin * 1.6, p.y + e.cos * 1.6, p.z); g.strokeStyle = p.c; g.lineWidth = Math.max(1, s.k * 0.05); g.beginPath(); g.moveTo(s.x, s.y); g.lineTo(q.x, q.y); g.stroke(); } else { g.beginPath(); g.arc(s.x, s.y, Math.max(0.5, s.k * r), 0, 7); g.fill(); } g.globalAlpha = 1; } });
     }
   }
   /** Names, nearest first, so one never covers another. */
