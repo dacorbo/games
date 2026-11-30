@@ -91,3 +91,15 @@ Social deduction in a pigeon post loft, for 4 to 8 players. Get the letters out 
 - The stool pigeon presses F, then does a job or a wipe. That tool ruins the next letter worked on it. Caught letters show whose feather was on each tool beforehand. Wiping leaves none.
 - Keys 1 to 8 stare at a suspect. More than half staring puts them on the stool, where everyone votes by standing on the left (cage) or the right (let go). Enter talks, Z X C V are quick calls, Q hides your role.
 - Rules and the host's options (`SETTINGS`) are in `games/stool-pigeon/rules.ts`. Nothing in `View` may depend on the stool pigeon before `reveal`.
+
+## Pecking Order
+
+<img src="games/pecking-order/icon.svg" width="64" height="64" alt="">
+
+Chickens race downhill. After each lap, last place redraws the hill for the next one.
+
+- A/D or arrows steer, W tucks for speed, S brakes, Space flaps (hold to glide). Run up behind someone to peck them aside, or land on them to squash them.
+- The editor is bottom of the standings, not whoever lost one lap. They drag strokes of hedge, log, mud, ice, gale or ramp, or rake some away. With the builder's pass, their own work doesn't slow them on the next lap. If they idle or leave, the farmer draws instead.
+- An edit that would leave no route down, without climbing, is refused. Finishing above last scores, and the last lap counts double.
+- Each browser runs the race ahead of the server to hide lag (`predict.ts`), so anything that moves a chicken belongs in `physics.ts`.
+- Courses are one data file each. See [adding a course](games/pecking-order/courses/README.md). The host's options (`SETTINGS`) are in `rules.ts`.

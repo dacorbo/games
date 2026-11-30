@@ -5,5 +5,6 @@ import { sealedBid } from './sealed-bid/match.ts';
 import { offBeat } from './off-beat/match.ts';
 import { switchboard } from './switchboard/match.ts';
 import { stoolPigeon } from './stool-pigeon/match.ts';
+import { peckingOrder } from './pecking-order/match.ts';
 
-export const games: ServerGame[] = [boomParty, divotDerby, sealedBid, offBeat, switchboard, stoolPigeon];
+export const games: ServerGame[] = [boomParty, divotDerby, sealedBid, offBeat, switchboard, stoolPigeon, peckingOrder];

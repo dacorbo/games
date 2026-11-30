@@ -5,6 +5,7 @@ import { sealedBid } from './sealed-bid/client.ts';
 import { offBeat } from './off-beat/client.ts';
 import { switchboard } from './switchboard/client.ts';
 import { stoolPigeon } from './stool-pigeon/client.ts';
+import { peckingOrder } from './pecking-order/client.ts';
 
 /** In the order they appear on the game shelf. */
-export const games: ClientGame[] = [boomParty, divotDerby, sealedBid, offBeat, switchboard, stoolPigeon];
+export const games: ClientGame[] = [boomParty, divotDerby, sealedBid, offBeat, switchboard, stoolPigeon, peckingOrder];
