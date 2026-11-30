@@ -9,7 +9,8 @@
     "build": "esbuild shared/client/main.ts --bundle --minify --outdir=dist --loader:.woff2=dataurl --loader:.woff=empty --loader:.svg=text && esbuild games/saturday-field/arena.ts --bundle --minify --format=esm --outfile=dist/saturday-field.js && cp shared/client/index.html dist/",
     "start": "npm run build && node shared/server/main.ts",
     "check": "tsc --noEmit",
-    "test": "node --test shared/test/*.test.ts games/*/*.test.ts"
+    "test": "node --test shared/test/*.test.ts kit/*.test.ts kit/*/*.test.ts games/*/*.test.ts",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@fastify/compress": "^9.3.1",

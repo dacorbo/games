@@ -1,0 +1,13 @@
+/* Touch controls. Everything is inside :where(), so any rule of a game's own wins. */
+:where(.kit-touch,.kit-touch-box){display:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+:where(body.touch:not(.pad,[data-watching])) :where(.kit-touch,.kit-touch-box){display:grid;place-items:center}
+:where(body:not([data-phase=match])) :where(.kit-touch,.kit-touch-box){visibility:hidden}
+:where(.kit-touch){--c:var(--go);--ink:var(--go-ink)}
+:where(.kit-stick,.kit-presses){position:absolute;bottom:0;z-index:1}
+:where(.kit-stick){left:0;width:45%;height:60%}
+:where(.kit-presses){right:1rem;bottom:1rem;grid-auto-flow:column;gap:.8rem;align-items:end}
+:where(.kit-press){width:5.4rem;height:5.4rem;border-radius:50%;border:3px solid var(--text);background:color-mix(in srgb,var(--deep) 65%,#0000);color:var(--text);font:1rem/1 var(--display)}
+:where(.kit-press.held){background:var(--c);color:var(--ink)}
+:where(.kit-touch) :where(.stick){position:absolute;left:min(6rem,50%);bottom:1.2rem;width:6.5rem;height:6.5rem;margin-left:-3.25rem;border-radius:50%;border:3px solid color-mix(in srgb,var(--text) 45%,#0000);background:color-mix(in srgb,var(--deep) 30%,#0000);pointer-events:none}
+:where(.kit-touch.held) :where(.stick){left:50%;bottom:50%;margin-bottom:-3.25rem}
+:where(.kit-touch) :where(.stick b){position:absolute;inset:26%;border-radius:50%;background:color-mix(in srgb,var(--text) 70%,#0000)}

@@ -27,4 +27,5 @@ export interface Match {
   /** The headline once the match is over. */
   readonly result: string | null;
 }
-export type ServerGame = { info: GameInfo; start(ctx: MatchContext): Match };
+/** `parse` turns untrusted input into what the match takes, or null to drop it. */
+export type ServerGame = { info: GameInfo; start(ctx: MatchContext): Match; parse?: (data: unknown) => unknown };

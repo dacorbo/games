@@ -1,0 +1,148 @@
+import { GAMES } from './games.ts';
+import { card, create, drawn, endMatch, expect, hold, join, pad, pick, screen, start, test, told, until, watch } from './kit.ts';
+
+test('every game on the shelf has a row here', async ({ visit }) => {
+  const g = await visit();
+  await create(g);
+  const names = await g.page.locator('#shelf button b').allTextContents();
+  expect(names.sort()).toEqual(GAMES.map(r => r.name).sort());
+  for (const r of GAMES) await expect(card(g, r.name)).toBeEnabled();
+});
+
+test('settings reach everyone, only the host sets them, and they come back in the next room', async ({ visit }) => {
+  const host = await visit('Host'), guest = await visit('Guest');
+  await join(guest, await create(host));
+  await pick(host, 'Boom Party');
+  const lives = (g: typeof host) => g.page.getByLabel('Lives');
+  await expect(lives(guest)).toBeDisabled();
+  await expect(guest.page.locator('#start')).toBeHidden();
+  await expect(host.page.locator('#reset')).toBeDisabled();
+  const before = await lives(host).inputValue(), other = await lives(host).locator('option').evaluateAll((o, was) => o.map(x => (x as HTMLOptionElement).value).find(v => v !== was)!, before);
+  await lives(host).selectOption(other);
+  await expect(lives(guest)).toHaveValue(other);
+  expect(guest.room!.settings.lives).toBe(Number(other));
+  await start(host, [host, guest]);
+  await endMatch(host);
+  await expect(lives(host)).toHaveValue(other);
+  await host.page.locator('#change').click();
+  await pick(host, 'Boom Party');
+  await expect(lives(host)).toHaveValue(other);
+  await host.page.locator('#leave').click();
+  await expect(screen(host)).toHaveAttribute('data-screen', 'join');
+  await create(host);
+  await pick(host, 'Boom Party');
+  await expect(lives(host)).toHaveValue(other);
+  await host.page.locator('#reset').click();
+  await expect(lives(host)).toHaveValue(before);
+});
+
+test('M and N turn music and effects on and off, but not while typing', async ({ visit }) => {
+  const g = await visit('Moaning');
+  await g.page.goto('/');
+  for (const id of ['#music', '#effects']) await expect(g.page.locator(id)).toHaveAttribute('aria-pressed', 'false');
+  await g.page.locator('#name').pressSequentially('nm');
+  await create(g);
+  const both = async (m: boolean, n: boolean) => {
+    await expect(g.page.locator('#music')).toHaveAttribute('aria-pressed', String(m)); await expect(g.page.locator('#effects')).toHaveAttribute('aria-pressed', String(n));
+    await expect(g.page.locator('#music')).toHaveText(m ? 'Music off' : 'Music on'); await expect(g.page.locator('#effects')).toHaveText(n ? 'Effects off' : 'Effects on');
+  };
+  await both(false, false);
+  await g.page.keyboard.press('KeyM'); await both(true, false);
+  await g.page.keyboard.press('KeyN'); await both(true, true);
+  await g.page.keyboard.press('Control+KeyM'); await both(true, true);
+  await pick(g, 'Boom Party'); await start(g);
+  await g.page.keyboard.press('KeyM'); await both(false, true);
+  await g.page.locator('#effects').click(); await both(false, false);
+  await g.page.locator('#effects').click(); await both(false, true);
+  await g.page.reload(); await both(false, true); // a choice that lasts
+});
+
+test('the host can make someone else the host, and it moves on when the host goes for good', async ({ visit }) => {
+  const a = await visit('Ann'), b = await visit('Bea');
+  await join(b, await create(a));
+  await expect(b.page.locator('#handover')).toBeHidden();
+  await a.page.locator('#handover').click();
+  await a.page.locator('#heirs').getByRole('button', { name: 'Bea' }).click();
+  await told(a, () => a.room!.host === b.id, 'Bea is host');
+  await expect(a.page.locator('#notice')).toHaveText('Bea is the host now.');
+  await expect(b.page.locator('#notice')).toHaveText('You are the host now.');
+  await expect(card(a, 'Boom Party')).toBeDisabled();
+  await pick(b, 'Boom Party'); await start(b, [a, b]);
+  await expect(a.page.locator('#endmatch')).toBeHidden();
+  await expect(b.page.locator('#handover')).toBeHidden();
+  await endMatch(b);
+  await b.page.locator('#leave').click();
+  await told(a, () => a.room!.host === a.id && a.room!.players.length === 1, 'Ann is host again');
+  await expect(card(a, 'Boom Party')).toBeHidden(); // still on the settings Bea had open
+  await start(a); await endMatch(a);
+});
+
+test('a match that ends by itself shows the result, and Rematch plays another', async ({ visit }) => {
+  const g = await visit('Solo');
+  await create(g); await pick(g, 'Boom Party'); await start(g);
+  await told(g, () => g.last!.view.phase === 'play', 'under way');
+  // Standing on your own bomb.
+  await until(g, s => s.view.phase === 'over', () => hold(g, ['Space'], 100), 20);
+  await told(g, () => g.room!.phase === 'ended', 'a result');
+  await expect(g.page.locator('#champ')).toHaveText('Practice over');
+  await g.page.locator('#rematch').click();
+  await told(g, () => g.room!.matches === 2 && g.room!.phase === 'match', 'another match');
+  await drawn(g);
+  await endMatch(g);
+});
+
+test('a controller gets around the lobby', async ({ visit }) => {
+  const g = await visit('Pad', { pad: true });
+  await create(g);
+  await pad(g, ['A'], 120); // lands on the first game
+  await expect(card(g, 'Boom Party')).toBeFocused();
+  await pad(g, ['A'], 120);
+  await told(g, () => g.room!.phase === 'setup', 'picked');
+  await pad(g, ['A'], 120);
+  await expect(g.page.locator('#start')).toBeFocused();
+  await pad(g, ['B'], 120);
+  await told(g, () => g.room!.phase === 'pick', 'back on the shelf');
+});
+
+test('a spectator can wait for a room, and takes no seat in it', async ({ visit }) => {
+  const fan = await visit('Fan'), host = await visit('Host'), code = `Z${Math.floor(Math.random() * 36 ** 2).toString(36).padStart(2, '0').toUpperCase()}`;
+  await fan.page.goto('/?watch#' + code);
+  await fan.page.locator('#enter').click();
+  await expect(screen(fan)).toHaveAttribute('data-screen', 'waiting');
+  await join(host, code);
+  await told(fan, () => fan.room, 'let in');
+  await expect(screen(fan)).toHaveAttribute('data-screen', 'lobby');
+  await told(host, () => host.room!.spectators === 1 && host.room!.players.length === 1, 'one watching');
+  await expect(host.page.locator('#crowd')).toHaveText('1 spectating');
+  await expect(fan.page.locator('#shelf button').first()).toBeDisabled();
+  await fan.page.locator('#leave').click();
+  await told(host, () => host.room!.spectators === 0, 'nobody watching');
+});
+
+test('a dropped connection picks the match up where it was', async ({ visit }) => {
+  const g = await visit('Wifi'), other = await visit('Other');
+  await join(other, await create(g));
+  await pick(g, 'Last Cage Up'); await start(g, [g, other]);
+  await told(g, () => g.last!.view.phase === 'play', 'under way');
+  const id = g.id;
+  // Closing the socket from inside, as a network would.
+  await g.page.evaluate(() => (window as any).dropAll());
+  await told(other, () => other.room!.players.some(p => p.id === id && !p.connected), 'seen to be away');
+  g.last = null;
+  await told(g, () => g.last, 'back');
+  expect(g.id).toBe(id);
+  await told(other, () => other.room!.players.every(p => p.connected), 'seen to be back');
+  const was: { x?: number } = {};
+  await until(g, s => { was.x ??= s.own.body.x; return s.own.ack > 5 && Math.abs(s.own.body.x - was.x!) > 0.3; }, () => hold(g, [Math.random() < 0.5 ? 'KeyA' : 'KeyD'], 400));
+});
+
+test('someone who arrives mid-match is shown it', async ({ visit }) => {
+  const host = await visit('Host'), late = await visit('Late');
+  await create(host); await pick(host, 'Boom Party'); await start(host);
+  await told(host, () => host.last!.view.phase === 'play', 'under way');
+  await join(late, host.code);
+  await told(late, () => late.last, 'shown the match');
+  await drawn(late);
+  await watch(await visit('Fan'), host.code);
+  await told(host, () => host.room!.players.length === 2 && host.room!.spectators === 1, 'both there');
+});

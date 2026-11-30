@@ -1,0 +1,16 @@
+/* Looks for the kit's parts. Everything is inside :where(), so any rule of a game's own wins, and colors come from its variables. */
+:where(.kit-dot){display:inline-block;flex:none;width:.8em;height:.8em;border-radius:50%;margin-right:.45em;vertical-align:-.04em}
+:where(.kit-name){display:inline-flex;align-items:center;min-width:0}:where(.kit-name>span){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:where(.kit-icon){display:inline-block}:where(.kit-icon svg){display:block;width:100%;height:100%}
+:where(.kit-card){position:absolute;left:50%;top:50%;translate:-50% -50%;z-index:2;width:max-content;max-width:96%;max-height:100%;overflow:auto;padding:1rem 1.6rem;border-radius:1rem;background:var(--card);color:var(--card-ink);box-shadow:0 8px 0 var(--edge);text-align:center;text-wrap:balance}
+:where(.kit-intro){position:absolute;inset:0;display:grid;place-content:center;text-align:center;pointer-events:none;text-shadow:0 3px 0 var(--deep),0 0 14px var(--deep)}
+:where(.kit-intro b){font:clamp(2rem,7vw,4.6rem)/1 var(--display)}:where(.kit-intro small){font-weight:700;font-size:1rem}:where(.kit-intro p){font-weight:700;font-size:1.1rem;margin-top:.3em}
+:where(.kit-scores){border-collapse:collapse;margin:.5rem auto;font-variant-numeric:tabular-nums}
+:where(.kit-scores td,.kit-scores th){padding:.2rem .65rem;text-align:right}:where(.kit-scores tbody tr+tr){border-top:2px solid color-mix(in srgb,var(--edge) 55%,#0000)}
+:where(.kit-scores th){text-align:left;max-width:12rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}:where(.kit-scores thead th){font-size:.85em;text-align:right}:where(.kit-scores thead .kit-left){text-align:left}
+:where(.kit-scores .me){background:color-mix(in srgb,var(--go) 35%,#0000)}
+:where(.kit-meter){min-width:5rem;font-size:.8rem;font-weight:700;line-height:1.15}:where(.kit-meter i){display:block;height:1rem;padding:1px;border:2px solid var(--text);border-radius:.35rem;background:var(--deep)}
+:where(.kit-meter b){display:block;height:100%;border-radius:.15rem;background:var(--c,var(--go))}
+:where(.kit-count){position:absolute;inset:0;display:grid;place-content:center;pointer-events:none;font:clamp(4rem,16vw,11rem)/1 var(--display);text-shadow:0 .05em 0 var(--deep)}
+:where(.kit-count b){font-weight:400;animation:kit-count .35s cubic-bezier(.3,1.5,.5,1)}@keyframes kit-count{from{scale:1.5;opacity:0}}
+@media(prefers-reduced-motion:reduce){:where(.kit-count b){animation:none}}

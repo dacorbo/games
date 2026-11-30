@@ -1,6 +1,7 @@
 import { MAX_PLAYERS, MAX_SPECTATORS, SPECTATOR, TICK, allowed, cleanSettings, defaultsOf, type Person, type Phase, type ServerMsg, type Settings } from '../protocol.ts';
 import type { Match, ServerGame } from './match.ts';
 import { Music, clock } from './music.ts';
+import { deliver } from '../../kit/game.ts';
 
 export type Player = Person & { token: string; send: ((s: string) => void) | null; gone: number };
 export type Spectator = { send: (s: string) => void; close: () => void };
@@ -102,7 +103,7 @@ export class Room {
     this.dirty = true;
   }
 
-  input(p: Player, data: unknown) { if (this.phase === 'match') this.match!.input(p.id, data); }
+  input(p: Player, data: unknown) { if (this.phase === 'match') deliver(this.game!, this.match!, p.id, data); }
 
   tick() {
     this.empty = this.players.some(p => p.connected) ? 0 : this.empty + TICK;
