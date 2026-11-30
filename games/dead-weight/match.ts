@@ -29,10 +29,11 @@ export class HaulMatch implements Match {
   private events: G.View['events'] = [];
   private ctx: MatchContext;
 
-  constructor(ctx: MatchContext) {
+  /** Tests choose the jobs themselves. */
+  constructor(ctx: MatchContext, jobs?: number[]) {
     this.ctx = ctx;
     this.settings = ctx.settings as G.Settings;
-    this.jobs = G.jobsFor(this.settings);
+    this.jobs = jobs ?? G.jobsFor(this.settings);
     this.retries = this.settings.retries;
     // Those here to play get the places before anyone who is away.
     for (const p of [...ctx.players()].sort((a, b) => +b.connected - +a.connected)) this.join(p.id, p.color);

@@ -10,7 +10,7 @@ import { Room, type Player } from '../../shared/server/room.ts';
 
 function setup(n: number, change: Partial<G.Settings> = {}) {
   const people: Person[] = COLORS.slice(0, n).map((_, i) => ({ id: i + 1, name: 'p' + i, color: i, connected: true }));
-  const m = new HaulMatch({ players: () => people, settings: { ...G.defaults(), ...change }, music: new Music() });
+  const m = new HaulMatch({ players: () => people, settings: { ...G.defaults(), ...change }, music: new Music() }, [0, 1, 2]);
   const run = (s: number) => { for (let i = 0; i < Math.round(s * 60); i++) m.tick(); };
   const until = (phase: G.Phase) => { for (let i = 0; i < 60 * 400 && m.phase !== phase; i++) m.tick(); assert.equal(m.phase, phase); };
   let seq = 0;
@@ -33,12 +33,18 @@ function setup(n: number, change: Partial<G.Settings> = {}) {
   return { m, people, run, until, press, deliver, smash, mover: (id: number) => m.world.movers.find(q => q.id === id)! };
 }
 
-test('matches have the jobs asked for, without repeats', () => {
-  const jobs = (j: number, order = 0) => G.jobsFor({ ...G.defaults(), jobs: j, order });
-  assert.deepEqual(jobs(3), [0, 1, 2]);
-  assert.deepEqual(jobs(G.SINGLE + 4), [4]);
-  assert.equal(new Set(jobs(0, 1)).size, levels.length);
-  assert.equal(new Set(jobs(5, 1)).size, 5);
+test('jobs are drawn at random, from easier to harder', () => {
+  const build = (jobs: number, random?: () => number) => G.jobsFor({ ...G.defaults(), jobs }, random);
+  for (let i = 0; i < 200; i++) {
+    for (const n of [3, 5, 10]) {
+      const j = build(n);
+      assert.ok(j.length === n && j.every((v, k) => Math.floor(k * levels.length / n) <= v && v < Math.floor((k + 1) * levels.length / n)), String(j));
+    }
+    const all = build(0);
+    assert.deepEqual([...all].sort((a, b) => a - b), levels.map((_, k) => k));
+    assert.ok(all.every((v, k) => Math.abs(v - k) < 4), 'nothing strays far from its place');
+  }
+  for (const n of [3, 5, 10, 0]) assert.notDeepEqual(build(n, () => 0), build(n, () => 0.99));
 });
 test('nothing moves until the job starts, and untrusted inputs are ignored', () => {
   const { m, press, run, until, mover } = setup(2);

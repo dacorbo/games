@@ -131,7 +131,7 @@ export class Crew {
   }
   /** A spot to wait at while something is about to drive across the way ahead. */
   private hold(w: P.World): Spot | null {
-    const { c } = this, l = w.load, next = this.path.slice(this.at, this.at + 9);
+    const { c } = this, l = w.load, next = this.path.slice(this.at, this.at + 5);
     for (const p of c.parts) {
       if (p.kind !== 'cart') continue;
       const lane = (x: number, y: number) => {

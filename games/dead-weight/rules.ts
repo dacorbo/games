@@ -3,11 +3,10 @@ import { LOADS } from './loads.ts';
 import { levels } from './levels/index.ts';
 import { FREE_BUMP, type Course, type Event, type World } from './physics.ts';
 
-export const SINGLE = 1000; // job settings from here up mean one particular level
 export const FOREVER = 99, CREW = 6;
+const TIER = 4; // playing every job, how many neighbors in difficulty are mixed up together
 export const SETTINGS = {
-  jobs: { label: 'Jobs', value: 3, options: [[3, '3 jobs'], [5, '5 jobs'], [0, `All ${levels.length} jobs`], ...levels.map((l, i): [number, string] => [SINGLE + i, l.name])] },
-  order: { label: 'Job order', value: 0, options: [[0, 'In order'], [1, 'Shuffled']] },
+  jobs: { label: 'Jobs', value: 3, options: [[3, '3 jobs'], [5, '5 jobs'], [10, '10 jobs'], [0, `All ${levels.length} jobs`]] },
   retries: { label: 'Second chances', value: 2, options: [[0, 'None'], [2, '2'], [5, '5'], [FOREVER, 'Endless']] },
   time: { label: 'Time limit', value: 100, options: [[150, 'Relaxed'], [100, 'Normal'], [75, 'Tight']] },
   packing: { label: 'Packing', value: 100, options: [[50, 'Bubble wrap'], [100, 'Normal'], [200, 'Eggshell']] },
@@ -20,12 +19,16 @@ export const INFO: GameInfo = {
   about: 'Everyone is roped to the same ridiculous thing. Haul it round corners, over ice and past the forklifts to the drop-off before time runs out. Every bump costs you. Win or lose together.',
 };
 
-/** Which levels a match plays, by index. */
+/** Which levels a match plays, by index. They are listed easiest first, so it draws from further along each time. */
 export function jobsFor(s: Settings, random = Math.random): number[] {
-  if (s.jobs >= SINGLE) return [s.jobs - SINGLE];
   const all = levels.map((_, i) => i);
-  if (s.order) for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
-  return s.jobs ? all.slice(0, s.jobs) : all;
+  if (!s.jobs) return Array.from({ length: Math.ceil(all.length / TIER) }, (_, k) => shuffle(all.slice(k * TIER, (k + 1) * TIER), random)).flat();
+  const at = (k: number) => Math.floor(k * all.length / s.jobs);
+  return Array.from({ length: s.jobs }, (_, k) => at(k) + Math.floor(random() * (at(k + 1) - at(k))));
+}
+function shuffle<T>(a: T[], random: () => number): T[] {
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
 }
 
 export const INTRO = 4, CARD = 5, OVER = 4, SETTLE = 0.5, HURRY = 20;

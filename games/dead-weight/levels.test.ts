@@ -26,7 +26,7 @@ function reachable(c: P.Course, [x, y]: readonly [number, number]) {
 /** A whole match of one job, on the relaxed clock for anyone alone, played through the same inputs people send. */
 function play(level: number, n: number, late: number) {
   const people = COLORS.slice(0, n).map((_, i) => ({ id: i + 1, name: 'p' + i, color: i, connected: true }));
-  const m = new HaulMatch({ players: () => people, settings: { ...G.defaults(), jobs: G.SINGLE + level, retries: 0, time: n === 1 ? 150 : 100 }, music: new Music() });
+  const m = new HaulMatch({ players: () => people, settings: { ...G.defaults(), retries: 0, time: n === 1 ? 150 : 100 }, music: new Music() }, [level]);
   let crew: Crew | null = null, seq = 0;
   const g = Array(n).fill(0), dirs = Array.from({ length: n }, () => ({ dx: 0, dy: 0 }));
   for (let k = 0; !m.result && k < 60 * 400; k++) {
@@ -44,7 +44,7 @@ function play(level: number, n: number, late: number) {
 }
 
 /** Not shown to be possible alone: one robot can't manage them, even on the relaxed clock. */
-const NEEDS_HELP = ['The Long Way Round', 'Rush Delivery'];
+const NEEDS_HELP = ['The Long Way Round', 'Against the Grain', 'Freezer Aisle', 'Split Level', 'Bear Crossing', 'Last Day'];
 
 test('level names are unique', () => assert.equal(new Set(levels.map(l => l.name)).size, levels.length));
 

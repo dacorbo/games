@@ -1,9 +1,9 @@
 # Adding a level
 
 1. Create `levels/my-level.ts` (below).
-2. Import it in `levels/index.ts` and put it in the list. It joins the host's Jobs menu by itself.
+2. Import it in `levels/index.ts` and put it in the list, which goes from easiest to hardest. Matches draw from it by themselves.
 3. Run `npm test`. Every level is checked: the map is closed and tidy, and simulated crews of two and six can deliver it, and one mover alone on the relaxed clock unless the level is listed in `NEEDS_HELP`.
-4. To play just that job, choose it under Jobs.
+4. To play just that job, pass its index to the match for now: `new HaulMatch(ctx, [8])` at the end of `match.ts`.
 
 ```ts
 import { cart, defineLevel } from '../level.ts';
