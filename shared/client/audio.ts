@@ -81,7 +81,6 @@ function build(c: AudioContext) {
 export const isMuted = (ch: Channel) => muted[ch];
 export function toggleMute(ch: Channel) {
   muted[ch] = !muted[ch];
-  if (ch === 'effects' && muted.effects) hush();
   try { localStorage.setItem('muted:' + ch, muted[ch] ? '1' : '0'); } catch { /* private mode */ }
   if (ctx) gates[ch].gain.setTargetAtTime(muted[ch] ? 0 : 1, ctx.currentTime, 0.02);
 }
@@ -239,46 +238,6 @@ export function effect(sound: (k: Kit) => void, clock: number, x = 0) {
   setTimeout(() => out.disconnect(), 3000);
   const duck = () => { music.gain.cancelScheduledValues(t); music.gain.setTargetAtTime(0.26, t, 0.01); music.gain.setTargetAtTime(0.5, t + 0.12, 0.12); };
   sound({ t, out, n: i => hz(M.chordTone(cue, at, i)), tone, hiss, noise, crunch, duck });
-}
-
-// ---- speech ----
-const synth = (globalThis as { speechSynthesis?: SpeechSynthesis }).speechSynthesis;
-let saying: SpeechSynthesisUtterance | null = null, primed = false; // held on to, or Chrome may collect it before it ends
-let voice: SpeechSynthesisVoice | null = null;
-function chooseVoice() {
-  // Only voices on this device: ones fetched over the network are too slow to be of use.
-  const list = synth!.getVoices().filter(v => v.localService && /^en\b/i.test(v.lang));
-  voice = list.find(v => v.default) ?? list.find(v => /^en[-_](US|GB)/i.test(v.lang)) ?? list[0] ?? null;
-}
-if (synth) {
-  chooseVoice();
-  synth.addEventListener?.('voiceschanged', chooseVoice);
-  // Like sound, iOS only lets speech start once a touch or key has started some.
-  for (const e of ['pointerup', 'keydown']) addEventListener(e, () => {
-    if (primed) return;
-    primed = true;
-    const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u);
-  });
-}
-/** Says something aloud at once, cutting off anything being said. `failed` is called if this device can't. */
-export function speak(text: string, failed: () => void) {
-  if (muted.effects) return;
-  if (!synth || !voice) return failed();
-  hush();
-  const u = saying = new SpeechSynthesisUtterance(text);
-  u.voice = voice; u.lang = voice.lang; u.rate = 1.1;
-  u.onerror = e => { if (saying === u && e.error !== 'interrupted' && e.error !== 'canceled') failed(); };
-  u.onend = () => { if (saying === u) saying = null; };
-  if (synth.paused) synth.resume();
-  synth.speak(u);
-  if (!ctx) return;
-  const t = ctx.currentTime;
-  music.gain.cancelScheduledValues(t); music.gain.setTargetAtTime(0.18, t, 0.03); music.gain.setTargetAtTime(0.5, t + 1.2, 0.15);
-}
-/** Stops whatever is being said. */
-export function hush() {
-  saying = null;
-  if (synth && (synth.speaking || synth.pending)) synth.cancel();
 }
 export const joinSound = ({ t, out, n, tone }: Kit) => [0, 1, 2, 3].forEach(i => tone({ wave: 'p25', from: n(i + 3), t: t + i * 0.07, len: 0.12, vol: 0.2, out }));
 /** Button blip: only the person who clicked hears it. */
