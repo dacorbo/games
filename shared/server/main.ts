@@ -128,6 +128,7 @@ wss.on('connection', (ws, req) => {
       else if (m.t === 'set') room.configure(me, m.key, m.value);
       else if (m.t === 'reset') room.reset(me);
       else if (m.t === 'setup') room.toSetup(me);
+      else if (m.t === 'host') room.handOver(me, m.id);
       else if (m.t === 'input') room.input(me, m.data);
       else if (m.t === 'leave') { sockets.delete(me); room.leave(me, true); me = undefined; ws.close(); }
     }

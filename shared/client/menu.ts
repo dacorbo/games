@@ -11,12 +11,14 @@ export function menu(now: number) {
   const step = !!want && (want !== dir || now >= again);
   if (step) again = now + (want === dir ? NEXT : FIRST);
   dir = want;
-  const spots = [...document.querySelectorAll<HTMLButtonElement | HTMLSelectElement>('#shelf button, #setup button, #setup select, #endbtns button')]
+  const dialog = document.querySelector<HTMLDialogElement>('dialog[open]');
+  const spots = [...document.querySelectorAll<HTMLButtonElement | HTMLSelectElement>(dialog ? 'dialog[open] button' : '#handover, #shelf button, #setup button, #setup select, #endbtns button')]
     .filter(e => !e.disabled && e.getClientRects().length);
   const at = spots.find(e => e === document.activeElement);
+  if (dialog && p.hit('B')) { dialog.close(); return; }
   if (p.hit('B')) { const back = document.getElementById('change'); if (spots.some(e => e === back)) back!.click(); return; }
   if (!at) {
-    if (step || p.hit('A')) (spots.find(e => e.classList.contains('go')) ?? spots[0])?.focus();
+    if (step || p.hit('A')) (spots.find(e => e.classList.contains('go')) ?? spots.find(e => e.id !== 'handover'))?.focus();
     return;
   }
   if (step) {

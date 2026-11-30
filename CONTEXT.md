@@ -21,5 +21,5 @@ One play-through of a game in a room, from start to result. A rematch is a new m
 _Avoid_: Round, session, game
 
 **Host**:
-The one player in a room who chooses the game and its settings, and starts or ends each match.
+The one player in a room who chooses the game and its settings, and starts or ends each match. They can make anyone else in the room the host instead.
 _Avoid_: Admin, owner

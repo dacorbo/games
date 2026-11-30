@@ -69,6 +69,7 @@ function connect() {
 function exit(message: string) {
   A.stopMusic(); closeGame();
   joined = false; ws = null; room = null;
+  dialog.close();
   $('error').textContent = message;
   document.body.dataset.screen = 'join';
   document.title = 'Game Night'; text($('mark'), 'Game Night');
@@ -120,7 +121,11 @@ function update(next: RoomView) {
   document.title = playing ? g.info.name : 'Game Night';
   $('endmatch').hidden = !isHost() || next.phase !== 'match';
   if ($('endmatch').hidden) armEnd(false);
-  seats(); shelf(); setup(); roster();
+  seats(); shelf(); setup(); roster(); heirs();
+  if (was && was.host !== next.host) {
+    const news = isHost() ? 'You are the host now.' : `${host()} is the host now.`;
+    text($('notice'), news); feed(news);
+  }
   text($('champ'), next.result ?? '');
   $('endbtns').hidden = !isHost(); $('endwait').hidden = isHost();
   $<HTMLButtonElement>('rematch').disabled = !!blocked(g);
@@ -147,6 +152,32 @@ function seats() {
     return li;
   }));
 }
+
+// ---- changing the host ----
+const dialog = $<HTMLDialogElement>('heirs');
+let heirsKey = '';
+function heirs() {
+  const others = room!.players.filter(p => p.id !== myId);
+  $('handover').hidden = !isHost() || !others.some(p => p.connected);
+  if ($('handover').hidden) dialog.close();
+  const key = JSON.stringify(others);
+  if (key === heirsKey) return;
+  heirsKey = key;
+  const at = (document.activeElement as HTMLElement | null)?.dataset.heir;
+  $('heirlist').replaceChildren(...others.map(p => {
+    const b = el('button', '', el('i', ''), el('span', '', p.name), el('small', '', p.connected ? '' : 'Away')) as HTMLButtonElement;
+    b.style.setProperty('--c', COLORS[p.color]);
+    b.dataset.heir = String(p.id); b.disabled = !p.connected;
+    b.onclick = () => { send({ t: 'host', id: p.id }); dialog.close(); };
+    return el('li', '', b);
+  }));
+  // Redrawing keeps the keyboard or controller on the same person.
+  if (at) (dialog.querySelector<HTMLElement>(`[data-heir="${at}"]:enabled`) ?? $('keephost')).focus();
+}
+$('handover').onclick = () => dialog.showModal();
+$('keephost').onclick = () => dialog.close();
+dialog.onclose = () => $('handover').blur(); // so Space goes to the game
+dialog.addEventListener('keydown', e => e.stopPropagation()); // a match going on behind it shouldn't react
 
 function cover(g: ClientGame) {
   const art = el('div', 'art');
@@ -217,6 +248,7 @@ function closeGame() {
   $('stage').replaceChildren(); $('feed').replaceChildren();
   for (const id of ['clock', 'hint', 'banner']) text($(id), '');
 }
+function feed(s: string) { $('feed').prepend(el('p', '', s)); while ($('feed').children.length > 6) $('feed').lastChild!.remove(); }
 function openGame(g: ClientGame) {
   closeGame();
   closing = new AbortController();
@@ -225,7 +257,7 @@ function openGame(g: ClientGame) {
     players: () => room?.players ?? [],
     send: data => send({ t: 'input', data }),
     clock: s => text($('clock'), s), hint: s => text($('hint'), s), banner: s => text($('banner'), s),
-    feed: s => { $('feed').prepend(el('p', '', s)); while ($('feed').children.length > 6) $('feed').lastChild!.remove(); },
+    feed,
     marks: m => { marks = m; roster(); },
   });
 }

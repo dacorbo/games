@@ -85,6 +85,22 @@ test('a disconnected player returns with their token; the host passes on only on
   assert.deepEqual(match().calls, [['leave', 1], ['join', 1], ['leave', 1], ['remove', 1]]);
 });
 
+test('only the host hands over the role, and only to someone else who is here', () => {
+  const { room, ps: [a, b, c], run, seen } = setup(3);
+  room.handOver(b, b.id);
+  room.leave(c);
+  for (const id of [c.id, 99, String(b.id), null, undefined, {}]) room.handOver(a, id);
+  assert.equal(room.host, a.id);
+  room.pick(a, 'one'); room.start(a); run(0.1);
+  const match = room.match;
+  room.handOver(a, b.id); run(0.1);
+  assert.equal(seen(0).host, b.id);
+  assert.equal(room.match, match);
+  room.toSetup(a); assert.equal(room.phase, 'match');
+  room.toSetup(b); assert.equal(room.phase, 'setup');
+  room.handOver(b, a.id); assert.equal(room.host, a.id);
+});
+
 test('a room holds eight players, each with their own color', () => {
   const { room, ps } = setup(8);
   assert.equal(new Set(ps.map(p => p.color)).size, 8);

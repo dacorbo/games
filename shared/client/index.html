@@ -4,7 +4,7 @@
 <body data-screen="join">
 <header id="bar">
   <b id="mark">Game Night</b><div id="clock" aria-label="Time left"></div>
-  <div id="tools"><button id="endmatch" hidden>End match</button><button id="mute" title="Mute or unmute (M)"></button><button id="share" title="Copy invite link">Code <b id="code"></b></button><button id="leave">Leave room</button></div>
+  <div id="tools"><button id="handover" hidden>Change host</button><button id="endmatch" hidden>End match</button><button id="mute" title="Mute or unmute (M)"></button><button id="share" title="Copy invite link">Code <b id="code"></b></button><button id="leave">Leave room</button></div>
 </header>
 
 <section id="join">
@@ -49,4 +49,5 @@
   <aside><ol id="roster"></ol><div id="feed" aria-live="polite"></div></aside>
   <p id="hint"></p>
 </main>
+<dialog id="heirs" aria-labelledby="heirshead"><h2 id="heirshead">Who should be host?</h2><p>They’ll choose games and settings, and start and end matches.</p><ul id="heirlist"></ul><button id="keephost">Cancel</button></dialog>
 <script type="module" src="main.js"></script></body></html>
