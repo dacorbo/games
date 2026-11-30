@@ -45,6 +45,18 @@ function newCode(): string {
   }
 }
 
+/** Closes a room whose game broke, so the others carry on. */
+function shut(r: Room, why: unknown) {
+  console.error(`Room ${r.code} closed:`, why);
+  if (rooms.get(r.code) === r) rooms.delete(r.code);
+  creator.delete(r);
+  for (const p of r.players) {
+    const ws = sockets.get(p);
+    sockets.delete(p); // first, so closing doesn't call back into the broken room
+    ws?.close(1011);
+  }
+}
+
 const wss = new WebSocketServer({ server: http, maxPayload: 1024 });
 wss.on('connection', (ws, req) => {
   const ip = visitor(req), open = online.get(ip) ?? 0;
@@ -69,7 +81,10 @@ wss.on('connection', (ws, req) => {
     const left = online.get(ip)! - 1;
     if (left) online.set(ip, left); else online.delete(ip);
     clearInterval(refill); clearInterval(beat);
-    if (me && sockets.get(me) === ws) { sockets.delete(me); room!.leave(me); }
+    if (me && sockets.get(me) === ws) {
+      sockets.delete(me);
+      try { room!.leave(me); } catch (e) { shut(room!, e); }
+    }
   });
   ws.on('message', data => {
     // One visitor's bad message must never take the server down for everyone.
@@ -125,7 +140,10 @@ setInterval(() => {
   owed = Math.min(0.1, owed + (now - last) / 1000);
   last = now;
   for (; owed >= TICK; owed -= TICK)
-    for (const r of rooms.values()) { r.tick(); if (r.empty > 60) { rooms.delete(r.code); creator.delete(r); } }
+    for (const r of rooms.values()) {
+      try { r.tick(); } catch (e) { shut(r, e); continue; }
+      if (r.empty > 60) { rooms.delete(r.code); creator.delete(r); }
+    }
 }, 4);
 
 http.listen(port, () => {

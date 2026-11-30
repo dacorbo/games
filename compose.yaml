@@ -6,8 +6,9 @@ services:
     restart: unless-stopped
     environment:
       # Trust the visitor addresses Caddy and the Cloudflare Tunnel report, so limits are per
-      # person. Set TRUST_PROXY=0 if you open the port directly with HOST_BIND.
-      TRUST_PROXY: "${TRUST_PROXY:-1}"
+      # person. Unless TRUST_PROXY is set, that holds only while HOST_BIND is local.
+      TRUST_PROXY: "${TRUST_PROXY:-}"
+      HOST_BIND: "${HOST_BIND:-127.0.0.1}"
       TUNNEL_HOST: games.lukebouch.com
     ports:
       # Local only by default. HOST_BIND=0.0.0.0 opens it to the network.

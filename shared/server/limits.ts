@@ -22,13 +22,14 @@ export class Window {
 }
 
 /**
- * The visitor's address. Headers count only when TRUST_PROXY=1. The tunnel's header is believed
+ * The visitor's address. Headers count when TRUST_PROXY=1, or when it is unset and
+ * compose publishes the port on loopback only, where just a local proxy can reach it. The tunnel's header is believed
  * only for the tunnel's hostname, which Caddy doesn't route, so LAN visitors can't forge it.
  */
 export function visitor(req: Pick<IncomingMessage, 'headers' | 'socket'>, env: Record<string, string | undefined> = process.env): string {
   const h = req.headers;
   let ip = req.socket.remoteAddress ?? 'unknown';
-  if (env.TRUST_PROXY === '1') {
+  if (env.TRUST_PROXY ? env.TRUST_PROXY === '1' : /^(127\.\d+\.\d+\.\d+|\[?::1\]?|localhost)$/.test(env.HOST_BIND ?? '')) {
     const tunnel = env.TUNNEL_HOST && (h.host ?? '').toLowerCase() === env.TUNNEL_HOST;
     const v = tunnel ? h['cf-connecting-ip'] : h['x-forwarded-for'];
     const last = String(v ?? '').split(',').at(-1)!.trim();
