@@ -139,7 +139,7 @@ test('a draw ends the game too', () => {
   assert.equal(room.result, 'Draw!');
 });
 
-test('a blast reaches tanks further away but only breaks the bricks touching the bomb', () => {
+test('a blast reaches tanks further away but only breaks the bricks near the bomb', () => {
   const { room, ps, go } = setup(3);
   room.settings.blast = 3;
   const { W } = room.grid;
@@ -151,8 +151,8 @@ test('a blast reaches tanks further away but only breaks the bricks touching the
   go(ps[0], 0, 0, true);
   run(room, G.defaults().fuse + 0.1);
   assert.deepEqual(ps.map(p => p.life), ['dying', 'dying', 'alive']);
-  assert.equal(room.map[W + 1], G.FLOOR);
-  for (const c of [0, 2, 3, 4, 5]) assert.equal(room.map[W + c], G.BOX);
+  for (const c of [0, 1, 2]) assert.equal(room.map[W + c], G.FLOOR);
+  for (const c of [3, 4, 5]) assert.equal(room.map[W + c], G.BOX);
 });
 
 test('gas closes in stages, always leaves a connected safe area, and ends up everywhere', () => {

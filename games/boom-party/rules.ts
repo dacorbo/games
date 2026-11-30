@@ -4,7 +4,7 @@ import { TICK, defaultsOf, type GameInfo, type Setting } from '../../shared/prot
 export const FLOOR = 0, BOX = 1, FIXED = 2;
 export const GHOST_SPEED = 6, HALF = 0.36;
 export const LOB_FLIGHT = 0.9, LOB_FUSE = 1.2, LOB_BLAST = 1, LOB_CHARGE = 1;
-export const DIG = 1; // how far from a bomb bricks break; the blast itself reaches further
+export const DIG = 2; // how far from a bomb bricks break; the blast itself can reach further
 export const RIM = 1; // how far outside the map ghosts ride
 export const MAX_PLAYERS = 8;
 
