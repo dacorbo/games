@@ -12,8 +12,8 @@ import type { Person } from '../../shared/protocol.ts';
 
 const css = (e: HTMLElement, k: string, v: string) => { if (e.style.getPropertyValue(k) !== v) e.style.setProperty(k, v); };
 /** A team's badge, as on its vests: a square for red, two bars for blue. */
-const badge = (team: number) => el('i', `sf-badge t${team}`);
-const Badge = ({ team }: { team: number }) => (team < 0 ? null : h('i', { class: `sf-badge t${team}` }));
+const badge = (team: number) => el('i', `pb-badge t${team}`);
+const Badge = ({ team }: { team: number }) => (team < 0 ? null : h('i', { class: `pb-badge t${team}` }));
 /** Someone as they were written, so a line stays as it was when they change or go. */
 type Who = { name: string; team: number; color: string };
 const Who = ({ name, team, color }: Who) => h('b', { style: { color: tint(color) } }, h(Badge, { team }), name);
@@ -22,6 +22,8 @@ type Line = { key: number; me: boolean; by: Who; on: Who | null; x: number };
 type Score = { score: number; team: number; color: string };
 const Score = ({ cls, side: s }: { cls: string; side: Score | null }) =>
   s && h('span', { class: cls, style: { background: s.color, color: s.team < 0 ? (dark(s.color) ? '#fff' : '#20283a') : undefined }, 'aria-label': G.TEAM_NAMES[s.team] }, h(Badge, { team: s.team }), s.team < 0 ? s.score : h('em', null, s.score));
+type Slot = { name: string; n: number | null; on: boolean };
+type Bar = { slots: Slot[]; streak: number };
 type Board = { groups: { label: string; color?: string; rows: (Who & { id: number; me: boolean; away: boolean; nums: (string | number)[] })[] }[]; hill: boolean };
 /** Both teams in one table, so that their columns line up. */
 const Table = ({ groups, hill }: Board) => h('table', null, groups.map((g, i) => h('tbody', { key: i },
@@ -31,7 +33,7 @@ const Table = ({ groups, hill }: Board) => h('table', null, groups.map((g, i) =>
     p.nums.map(n => h('td', null, n)))))));
 export type State = {
   v: K.View; own: K.Own; now: number; myId: number; spectating: boolean;
-  ammo: number; reload: number; alive: boolean;
+  gun: G.Gun; item: G.Item; scoped: boolean; ammo: number; reload: number; alive: boolean;
   /** Who is being watched, by a spectator. 0 is the whole field. */
   watching: number; auto: boolean;
   scores: boolean;
@@ -39,14 +41,15 @@ export type State = {
 };
 
 export class Hud {
-  readonly root = el('div', 'sf-hud');
-  private cross = el('div', 'sf-cross', el('i', ''), el('b', ''));
+  readonly root = el('div', 'pb-hud');
+  private cross = el('div', 'pb-cross', el('i', ''), el('b', ''));
   private cells = Array.from({ length: G.HOPPER }, () => el('i', ''));
   private count = el('span', '');
-  private ammo = el('div', 'sf-ammo', el('div', '', ...this.cells), this.count);
-  private mark = el('div', 'sf-mark', el('i', ''), el('span', ''));
+  private ammo = el('div', 'pb-ammo', el('div', '', ...this.cells), this.count);
+  private scope = el('div', 'pb-scope');
+  private mark = el('div', 'pb-mark', el('i', ''), el('span', ''));
   private tags = new Map<number, HTMLElement>();
-  private tagBox = el('div', 'sf-tags');
+  private tagBox = el('div', 'pb-tags');
   private splash = document.createElement('canvas');
   private lines: Line[] = [];
   private made = 0; private noteAt = -9;
@@ -55,24 +58,28 @@ export class Hud {
   private signal: AbortSignal;
   private myId: number;
   /** In the order they are drawn over each other. */
-  private top; private status; private feed; private health; private big; private sub; private note; private board;
+  private top; private status; private feed; private health; private bar; private big; private sub; private note; private board;
   constructor(stage: HTMLElement, signal: AbortSignal, people: () => readonly Person[], myId: number) {
     this.people = people; this.myId = myId; this.signal = signal;
-    this.splash.className = 'sf-splash'; this.splash.hidden = true;
-    for (const e of [this.splash, this.cross, this.tagBox, this.mark]) e.ariaHidden = 'true';
+    this.splash.className = 'pb-splash'; this.splash.hidden = true;
+    for (const e of [this.scope, this.splash, this.cross, this.tagBox, this.mark]) e.ariaHidden = 'true';
     stage.append(this.root);
-    this.root.append(this.tagBox, this.mark, this.splash, this.cross);
-    this.top = this.part<{ left: Score | null; right: Score | null; time: string; hurry: boolean }>('sf-top', m => [
+    this.root.append(this.scope, this.tagBox, this.mark, this.splash, this.cross);
+    this.top = this.part<{ left: Score | null; right: Score | null; time: string; hurry: boolean }>('pb-top', m => [
       h(Score, { cls: 'l', side: m.left }), h('b', { class: m.hurry ? 'hurry' : '' }, m.time), h(Score, { cls: 'r', side: m.right }),
     ]);
-    this.status = this.part<string>('sf-status', s => s);
-    this.feed = this.part<Line[]>('sf-feed', lines => lines.map(l => h('p', { key: l.key, class: l.me ? 'me' : '' }, h(Who, l.by), l.on ? [' splatted ', h(Who, l.on)] : ' splatted themselves')));
+    this.status = this.part<string>('pb-status', s => s);
+    this.feed = this.part<Line[]>('pb-feed', lines => lines.map(l => h('p', { key: l.key, class: l.me ? 'me' : '' }, h(Who, l.by), l.on ? [' splatted ', h(Who, l.on)] : ' splatted themselves')));
     this.root.append(this.ammo);
-    this.health = this.part<{ left: number; of: number }>('sf-health', m => Array.from({ length: m.of }, (_, i) => h('i', { class: i < m.left ? '' : 'e' })));
-    this.big = this.part<string>('sf-big', s => s);
-    this.sub = this.part<{ words: string; by?: Who }>('sf-sub', m => [m.words, m.by && h(Who, m.by)]);
-    this.note = this.part<string>('sf-note', s => s);
-    this.board = this.part<Board>('sf-board', m => h(Table, m));
+    this.health = this.part<{ left: number; of: number }>('pb-health', m => Array.from({ length: m.of }, (_, i) => h('i', { class: i < m.left ? '' : 'e' })));
+    this.bar = this.part<Bar>('pb-bar', m => [
+      m.slots.map((s, i) => h('div', { key: i, class: `${s.on ? 'on ' : ''}${s.n === 0 ? 'none' : ''}` }, h('kbd', null, i + 1), s.name, s.n ? h('b', null, `×${s.n}`) : null)),
+      h('p', { key: 'streak' }, m.streak ? `${m.streak} in a row` : ''),
+    ]);
+    this.big = this.part<string>('pb-big', s => s);
+    this.sub = this.part<{ words: string; by?: Who }>('pb-sub', m => [m.words, m.by && h(Who, m.by)]);
+    this.note = this.part<string>('pb-note', s => s);
+    this.board = this.part<Board>('pb-board', m => h(Table, m));
     this.status.root.role = 'status'; this.feed.root.ariaLive = 'off';
   }
   private part<D>(cls: string, draw: (data: D) => ComponentChild) { const m = mount<D>(this.root, this.signal, draw, { cls }); m.root.hidden = true; return m; }
@@ -89,7 +96,7 @@ export class Hud {
     if (this.lines.length > 5) this.lines.shift();
   }
   clearFeed() { this.lines = []; }
-  hit(kind: 'hit' | 'out' | 'safe') { this.cross.className = 'sf-cross'; replay(this.cross, kind); }
+  hit(kind: 'hit' | 'out' | 'safe') { this.cross.className = 'pb-cross'; replay(this.cross, kind); }
   say(s: string, now: number) { this.note.show(s); this.noteAt = now; }
   /** Paint all over your mask. */
   mask(c: string, seed: number, full: boolean) {
@@ -106,10 +113,10 @@ export class Hud {
       if (full) for (let k = 0; k < 2; k++) { const dx = (rnd() - 0.5) * R, l = R + rnd() * 8; for (let q = 0; q < l; q++) dot(x + dx, y + q); }
     }
     g.putImageData(img, 0, 0);
-    cv.className = 'sf-splash'; show(cv, true); void cv.offsetWidth;
+    cv.className = 'pb-splash'; show(cv, true); void cv.offsetWidth;
     cv.classList.add(full ? 'full' : 'part');
   }
-  wipe() { if (!this.splash.hidden) { this.splash.className = 'sf-splash off'; } }
+  wipe() { if (!this.splash.hidden) { this.splash.className = 'pb-splash off'; } }
 
   update(s: State) {
     const { v, own, now } = s, me = v.players.find(p => p.id === s.myId), teams = G.isTeams(v.mode), hill = G.isHill(v.mode);
@@ -126,13 +133,16 @@ export class Hud {
     const mine = !s.spectating && s.alive && v.phase !== 'over';
     show(this.cross, mine);
     show(this.ammo, mine);
+    show(this.scope, mine && s.scoped); this.root.classList.toggle('scoped', mine && s.scoped);
     if (mine) {
       css(this.ammo, '--c', colorOf(me));
-      const n = s.reload > 0 ? Math.floor((1 - s.reload / G.RELOAD_TICKS) * G.HOPPER) : s.ammo;
-      this.cells.forEach((e, i) => { const on = i < n; if ((e.className === 'e') === on) e.className = on ? '' : 'e'; });
+      const g = G.GUNS[s.gun], n = s.reload > 0 ? Math.floor((1 - s.reload / g.reload) * g.hopper) : s.ammo;
+      this.cells.forEach((e, i) => { show(e, i < g.hopper); const on = i < n; if ((e.className === 'e') === on) e.className = on ? '' : 'e'; });
       text(this.count, s.reload > 0 ? '…' : String(s.ammo));
-      this.ammo.classList.toggle('low', s.ammo <= 4 || s.reload > 0);
+      this.ammo.classList.toggle('low', s.ammo <= g.hopper / 5 || s.reload > 0);
     }
+    const kit = own.kit ?? { streak: 0, grenades: 0, sentries: 0 }, count = [null, null, kit.grenades, kit.sentries];
+    this.bar.show(mine ? { slots: G.ITEMS.map((name, i) => ({ name, n: count[i], on: i === s.item })), streak: kit.streak } : null);
     const health = { left: s.settings.hits - (me?.hurt ?? 0), of: s.settings.hits };
     if (this.health.show(mine && health.of > 1 ? health : null)) this.health.root.ariaLabel = `${health.left} of ${health.of} hits left`;
     // The middle of the screen.
@@ -145,7 +155,7 @@ export class Hud {
       sub = own.by === s.myId ? { words: 'Your own paint!' } : { words: 'Splatted by ', by: this.who(v, own.by!) };
     } else if (v.left > s.settings.minutes * 60 - 0.9) big = 'Go!';
     this.big.show(big || null);
-    this.big.root.className = `sf-big ${v.phase}${!s.alive && v.phase === 'play' ? ' back' : ''}`;
+    this.big.root.className = `pb-big ${v.phase}${!s.alive && v.phase === 'play' ? ' back' : ''}`;
     this.sub.show(sub.words ? sub : null);
     this.board.show(s.scores || v.phase === 'over' ? this.rows(s) : null);
     this.root.classList.toggle('over', v.phase === 'over');

@@ -59,4 +59,4 @@ For moving about buttons with a controller, as the lobby does.
 - Controls for a finger anywhere on a canvas are `touch: areas(cv, signal, () => 'x')('x')`. `mouse` ignores fingers.
 - The kit's stylesheet already has `display`, `touch-action`, `position` and round sticks. Hide controls under a card with `input.show(on)`, not `:has()`.
 - Hide the page's `#title` on a phone, not `#mark`: an empty `#title` still takes up a place in `#bar`.
-- A module loaded on its own, such as Saturday Field's arena, can import this like any other: Vite shares the one copy.
+- A module loaded on its own, such as Paintball's arena, can import this like any other: Vite shares the one copy.

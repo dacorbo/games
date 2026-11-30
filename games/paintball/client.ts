@@ -13,13 +13,13 @@ import { Button, h } from '../../kit/ui/parts.ts';
 
 type Arena = typeof import('./arena.ts');
 
-const field = part('games/saturday-field/arena.ts', (): Promise<Arena> => import('./arena.ts'));
+const field = part('games/paintball/arena.ts', (): Promise<Arena> => import('./arena.ts'));
 field.prefetch(); // this game has been picked, so it will be wanted soon
 
 function open(ctx: Context<Settings, Input>): Screen<View, Own> {
   const card = mount<{ words: string; retry?: boolean }>(ctx.stage, ctx.signal, m => [
     h('p', null, m.words), m.retry && h(Button, { act: () => void start(), children: 'Try again' }),
-  ], { cls: 'sf-load' });
+  ], { cls: 'pb-load' });
   card.root.role = 'status';
   let screen: Screen<View, Own> | null = null, waiting: [View, Own][] = [], gone = false;
   ctx.signal.addEventListener('abort', () => { gone = true; waiting = []; });
@@ -55,4 +55,4 @@ function open(ctx: Context<Settings, Input>): Screen<View, Own> {
   };
 }
 
-export const saturdayField = GAME.client({ art, tutorial, open });
+export const paintball = GAME.client({ art, tutorial, open });

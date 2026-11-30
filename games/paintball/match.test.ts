@@ -4,7 +4,7 @@ import * as G from './rules.ts';
 import * as K from './protocol.ts';
 import * as P from './physics.ts';
 import { BURST, Inbox, SLACK } from './inbox.ts';
-import { FieldMatch, REWIND, saturdayField } from './match.ts';
+import { PaintballMatch, REWIND, paintball } from './match.ts';
 import { Bot } from './bot.ts';
 import { Kit } from './kit.ts';
 import { buildNav } from './nav.ts';
@@ -22,7 +22,7 @@ const field = (f: (k: Kit) => void = () => {}): World => {
 };
 const seeded = (s: number) => () => (s = s * 16807 % 2147483647) / 2147483647;
 function setup(n: number, change: Partial<G.Settings> = {}, w = field(), skip = true) {
-  const t = testMatch({ ...saturdayField, start: ctx => new FieldMatch({ ...ctx, settings: ctx.settings as G.Settings }, w, seeded(5)) }, n, { map: 0, ...change }), { m, people } = t;
+  const t = testMatch({ ...paintball, start: ctx => new PaintballMatch({ ...ctx, settings: ctx.settings as G.Settings }, w, seeded(5)) }, n, { map: 0, ...change }), { m, people } = t;
   while (skip && m.phase.is('ready')) t.tick();
   const seq = new Map<number, number>();
   /** One tick with these controls for some, and nothing pressed for the rest. */
@@ -45,7 +45,7 @@ function setup(n: number, change: Partial<G.Settings> = {}, w = field(), skip = 
   const end = () => { t.tick(400); return m.result; };
   return { m, people, go, put, splat, leave: t.leave, join, remove: t.remove, end, seq, input: t.input };
 }
-const ids = (m: FieldMatch, t: number) => m.players.filter(p => p.team === t).map(p => p.id);
+const ids = (m: PaintballMatch, t: number) => m.players.filter(p => p.team === t).map(p => p.id);
 
 // ---- Pacing and untrusted input
 
@@ -99,7 +99,7 @@ test('a lag spike: a little is made up for, the rest is dropped, and nothing is 
 test('nonsense is ignored', () => {
   const { m, go, input } = setup(2);
   const bad: unknown[] = [null, 1, 'x', [], {}, { a: 'run' }, { a: 'run', k: 5 }, { a: 'run', k: 'abc' }, { a: 'run', k: [null] }, { a: 'run', k: [[1, 0, 0, 0, 0]] }, { a: 'run', k: [[1, 0, 0, 0, 0, 0, 0]] },
-    { a: 'run', k: [[NaN, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[1e9, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[Number.MAX_SAFE_INTEGER, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[-1, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[1, 99, 0, 0, 0, 0]] }, { a: 'run', k: [[1, 0, 101, 0, 0, 0]] },
+    { a: 'run', k: [[NaN, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[1e9, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[Number.MAX_SAFE_INTEGER, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[-1, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[1, 199, 0, 0, 0, 0]] }, { a: 'run', k: [[1, 0, 101, 0, 0, 0]] },
     { a: 'run', k: [[1, 0, 0, 0, NaN, 0]] }, { a: 'run', k: [[1, 0, 0, 0, 0, 99999]] }, { a: 'run', k: [['1', 0, 0, 0, 0, 0]] }, { a: 'run', k: [[1, 0, 0.5, 0, 0, 0]] }, { a: 'run', k: Array(13).fill([1, 0, 0, 0, 0, 0]) }, { a: 'run', k: { length: 1, 0: [1, 0, 0, 0, 0, 0] } }];
   const was = JSON.stringify(m.players[0].body);
   for (const b of bad) for (const id of [1, 77, SPECTATOR]) input(id, b);
@@ -148,7 +148,7 @@ test('what the browser predicts is exactly what the server does, through jitter'
 test('teams are balanced and shuffled, everyone starts on their own side out of the way', () => {
   for (let n = 2; n <= 8; n++) { const { m } = setup(n); assert.ok(Math.abs(ids(m, 0).length - ids(m, 1).length) <= 1); for (const p of m.players) assert.equal(Math.sign(p.body.x), p.team === 0 ? -1 : 1); assert.equal(new Set(m.players.map(p => p.body.x + ' ' + p.body.z)).size, n); }
   const splits = new Set<string>();
-  for (let i = 0; i < 40; i++) splits.add(String(testMatch(saturdayField, 4, { map: 0 }, { seed: i }).m.players.map(p => p.team)));
+  for (let i = 0; i < 40; i++) splits.add(String(testMatch(paintball, 4, { map: 0 }, { seed: i }).m.players.map(p => p.team)));
   assert.ok(splits.size > 2);
 });
 
@@ -269,7 +269,7 @@ test('two can splat each other, and reaching the limit together is shared', () =
   go({ 1: { b: K.FIRE, yaw: -Math.PI / 2 }, 2: { b: K.FIRE, yaw: Math.PI / 2 } }); go({}, 14);
   assert.deepEqual(m.players.map(p => p.alive), [false, false]);
   assert.equal(m.phase.name, 'over');
-  assert.equal(end(), 'p1 and p2 share Saturday!');
+  assert.equal(end(), 'p1 and p2 share the win at Paintball!');
 });
 
 test('a team wins at the limit, with a moment to see the scores', () => {
@@ -281,11 +281,11 @@ test('a team wins at the limit, with a moment to see the scores', () => {
   const at = JSON.stringify(m.find(a)!.body);
   go({ [a]: { fwd: 1, b: K.FIRE } }, 30);
   assert.equal(JSON.stringify(m.find(a)!.body), at); assert.equal(m.balls.length, 0); assert.equal(m.result, null);
-  assert.equal(end(), 'Red owns Saturday!');
+  assert.equal(end(), 'Red wins at Paintball!');
 });
 
 test('time runs out: the highest score, or a tie', () => {
-  for (const [scores, text] of [[[3, 1, 2], 'p1 owns Saturday!'], [[2, 2, 1], 'p1 and p2 share Saturday!'], [[0, 0, 0], '3-way tie!']] as const) {
+  for (const [scores, text] of [[[3, 1, 2], 'p1 wins at Paintball!'], [[2, 2, 1], 'p1 and p2 share the win at Paintball!'], [[0, 0, 0], '3-way tie!']] as const) {
     const { m, end } = setup(3, { mode: G.FREE_FOR_ALL });
     m.players.forEach((p, i) => { p.splats = scores[i]; });
     m.phase.left = 1; m.tick();
@@ -358,7 +358,7 @@ test('taking over in another tab restarts the numbering and nothing else', () =>
 
 test('leaving and coming back mid-life changes nothing, so a refresh is no use', () => {
   const { m, go, put, leave, join } = setup(2, { hits: 3 }), p = put(2, 5, 5);
-  Object.assign(p, { hurt: 2, shield: 30 }); p.marker = { ammo: 3, cool: 0, reload: 40 };
+  Object.assign(p, { hurt: 2, shield: 30 }); p.marker = { ...P.newMarker(), ammo: 3, reload: 40 };
   const was = structuredClone({ body: p.body, marker: p.marker });
   leave(2); go({}, 300); m.view();
   assert.ok(!p.alive && !m.viewFor(2).me);
@@ -435,14 +435,14 @@ test('a team that is gone ends the match for those still here, one only disconne
   join(red[0]); go(); assert.ok(m.find(red[0])!.alive);
   remove(red[1]); assert.equal(m.phase.name, 'play');
   remove(red[0]); assert.equal(m.phase.name, 'over');
-  assert.equal(end(), 'Blue owns Saturday!');
+  assert.equal(end(), 'Blue wins at Paintball!');
 });
 
 test('the last one left alone wins, even during the countdown, and an empty field still ends', () => {
   const s = setup(3, { mode: G.FREE_FOR_ALL });
   s.remove(1); assert.equal(s.m.phase.name, 'play');
   s.remove(3); assert.equal(s.m.phase.name, 'over'); s.remove(2);
-  assert.equal(s.end(), 'p2 owns Saturday!');
+  assert.equal(s.end(), 'p2 wins at Paintball!');
   const t = setup(2, {}, field(), false);
   t.remove(1); assert.equal(t.m.phase.name, 'over'); t.join(5); t.m.view(); t.m.viewFor(5);
   assert.ok(t.end());
@@ -451,13 +451,13 @@ test('the last one left alone wins, even during the countdown, and an empty fiel
 test('the winner leaving over the final scores still won', () => {
   const s = setup(2, { mode: G.FREE_FOR_ALL });
   s.m.players[0].splats = 2; s.m.phase.left = 1; s.m.tick(); s.remove(1);
-  assert.equal(s.end(), 'p1 owns Saturday!');
+  assert.equal(s.end(), 'p1 wins at Paintball!');
 });
 
 test('every setting starts, on every map', () => {
   for (const mode of [0, 1, 2, 3]) for (const map of [-1, 0, 1, 2, 3]) {
     // The third is in the room, but their connection is down.
-    const t = testMatch({ ...saturdayField, start: ctx => { ctx.players()[2].connected = false; return saturdayField.start(ctx); } }, 3, { mode, map }), { m } = t;
+    const t = testMatch({ ...paintball, start: ctx => { ctx.players()[2].connected = false; return paintball.start(ctx); } }, 3, { mode, map }), { m } = t;
     t.tick(240);
     const v = m.view();
     assert.equal(v.players.length, 2); assert.equal(!!v.teams, G.isTeams(mode)); assert.equal(!!v.hill, G.isHill(mode));

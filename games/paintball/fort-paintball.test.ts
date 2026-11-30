@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import * as N from './nav.ts';
 import * as P from './physics.ts';
 import { groundAt, sees } from './world.ts';
-import { fortSaturday } from './maps/fort-saturday.ts';
+import { fortPaintball } from './maps/fort-paintball.ts';
 
-const w = fortSaturday(), n = N.buildNav(w), at = (x: number, y: number, z: number) => N.nodeAt(n, x, y, z), hill = at(w.zone.x, w.zone.y, w.zone.z);
+const w = fortPaintball(), n = N.buildNav(w), at = (x: number, y: number, z: number) => N.nodeAt(n, x, y, z), hill = at(w.zone.x, w.zone.y, w.zone.z);
 const PLACES: [name: string, x: number, y: number, z: number][] = [['the west tunnel', -18, -3, -4], ['the east tunnel', 18, -3, 4], ['the west cellar', -12, -3, -9], ['the east cellar', 12, -3, 9], ['the guard room', 19, -3, 7], ['the dungeon', 0, -3, -2.5], ['a cell', 4.2, -3, 6], ['the south wall', 0, 4.3, 14.2], ['the north wall', 0, 4.3, -14.2], ['a turret', 17.4, 7.2, 14.2], ['the other turrets', -17.4, 7.2, 14.2]];
 const far = (s: { x: number; y: number; z: number }) => {
   const p = N.path(n, at(s.x, s.y, s.z), hill);
@@ -15,13 +15,13 @@ const far = (s: { x: number; y: number; z: number }) => {
   return d;
 };
 
-test('Fort Saturday: everywhere can be reached and left', () => {
+test('Fort Paintball: everywhere can be reached and left', () => {
   const r = N.check(w, { nav: n });
   assert.deepEqual(N.problems(r), []);
   assert.equal(r.fraction, 1);
 });
 
-test('Fort Saturday: both sides have eight spawns above ground, about as far from the hill, and out of sight of each other', () => {
+test('Fort Paintball: both sides have eight spawns above ground, about as far from the hill, and out of sight of each other', () => {
   const [red, blue] = [0, 1].map(s => w.spawns.filter(q => q.side === s));
   assert.deepEqual([red.length, blue.length], [8, 8]);
   for (const s of w.spawns) assert.ok(s.y >= 0 && groundAt(w, s.x, s.z) >= 0);
@@ -31,7 +31,7 @@ test('Fort Saturday: both sides have eight spawns above ground, about as far fro
   for (const p of red) for (const q of blue) for (const h of [P.eyeOf({ y: 0, crouch: false }), 1]) assert.ok(!sees(w, p.x, p.y + 1.65, p.z, q.x, q.y + h, q.z) && !sees(w, q.x, q.y + 1.65, q.z, p.x, p.y + h, p.z), `${p.x}, ${p.z} sees ${q.x}, ${q.z}`);
 });
 
-test('Fort Saturday: every spawn and the hill can get to every place, and back', () => {
+test('Fort Paintball: every spawn and the hill can get to every place, and back', () => {
   const ends = [hill, ...w.spawns.map(s => at(s.x, s.y, s.z))];
   for (const [name, x, y, z] of PLACES) {
     const i = at(x, y, z);
@@ -41,7 +41,7 @@ test('Fort Saturday: every spawn and the hill can get to every place, and back',
   }
 });
 
-test('Fort Saturday: a walker gets through it all with real physics', () => {
+test('Fort Paintball: a walker gets through it all with real physics', () => {
   const b = P.newBody(w.spawns[0].x, w.spawns[0].y, w.spawns[0].z), k = new N.Walker(n);
   for (const [name, x, y, z] of [...PLACES, ['the hill', w.zone.x, w.zone.y, w.zone.z]] as const) {
     assert.ok(k.go(b, x, y, z), name);

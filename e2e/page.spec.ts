@@ -204,7 +204,7 @@ test('a field that isn’t drawn is taken for a blank screen', async ({ visit })
     const draw = WebGL2RenderingContext.prototype;
     for (const f of ['drawElements', 'drawElementsInstanced', 'drawArrays'] as const) { const real = draw[f] as any; (draw as any)[f] = function (...a: unknown[]) { if (!(window as any).blank) real.apply(this, a); }; }
   });
-  await create(g); await pick(g, 'Saturday Field'); await start(g); await drawn(g);
+  await create(g); await pick(g, 'Paintball'); await start(g); await drawn(g);
   await g.page.evaluate(() => { (window as any).blank = true; });
   await expect.poll(() => painted(g), { timeout: 30_000 }).toBeLessThan(4);
   await g.page.evaluate(() => { (window as any).blank = false; document.querySelector<HTMLElement>('#stage canvas')!.style.opacity = '0'; });

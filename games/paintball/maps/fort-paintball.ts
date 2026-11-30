@@ -5,9 +5,9 @@ const STONE = C.stone2, MORTAR = '#c7c0b0', CELLAR = '#8f8c88';
 const X = 18, Z = 15, WALK = 4.3, ROOF = 3.5, T = 2.3;
 
 /** A castle to storm from either end. It is the same turned half round, but for its colours, so neither side is better off. */
-export function fortSaturday() {
+export function fortPaintball() {
   const k = new Kit({
-    name: 'Fort Saturday', w: 66, d: 58,
+    name: 'Fort Paintball', w: 66, d: 58,
     paint: (x, z) => { const a = Math.abs(x + 0.5), b = Math.abs(z + 0.5); return a > X - T && a < X + T && b > Z - T && b < Z + T ? CELLAR : a < X && b < Z ? ((x >> 1) + (z >> 1) & 1 ? '#d6c8a6' : '#cebf9b') : (a < 2.2 && b >= Z) || (b < 2 && a >= X) ? '#d9bf85' : 0; },
   });
   dungeon(k);

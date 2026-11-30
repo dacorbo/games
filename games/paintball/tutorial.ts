@@ -1,6 +1,6 @@
 import * as G from './rules.ts';
 import { C } from './look.ts';
-import { POSE, cloth, fighter, hands, type Hold, type Pose } from './models.ts';
+import { POSE, cloth, fighter, grenade, hands, sentry, type Hold, type Pose } from './models.ts';
 import { Sketch } from './sketch.ts';
 import { chance } from './chance.ts';
 import { ramp, type Kit, type Picture, type Step, type Tutorial } from '../../shared/client/tutorial.ts';
@@ -22,7 +22,7 @@ const crate = (s: Sketch, x: number, z: number, w = 1.4) => { s.rig.reset().up(w
 const cover = (s: Sketch, x: number, z: number, w: number, d: number, c: string, h = 1.3) => { s.rig.reset().up(w, h, d, c, x, 0, z).up(w + 0.12, 0.14, d + 0.12, C.cream, x, h - 0.02, z); };
 const tree = (s: Sketch, x: number, z: number, k = 1) => { s.rig.reset().up(0.7 * k, 2.4 * k, 0.7 * k, '#8c5a35', x, 0, z).up(3 * k, 1.6 * k, 3 * k, '#3f9148', x, 2 * k, z).up(2.1 * k, 1.3 * k, 2.1 * k, '#4faa52', x, 3.5 * k, z).up(k, 0.8 * k, k, '#66bd5c', x, 4.8 * k, z); };
 const fence = (s: Sketch, z: number) => { for (let x = -14; x <= 14; x += 2.5) s.rig.reset().up(0.25, 1.5, 0.25, C.cream, x, 0, z); for (const y of [0.5, 1.1]) s.rig.reset().up(28, 0.2, 0.1, C.cream, 0, y, z); };
-const HOLD: Hold = { c: BLUE, ammo: 20, reload: -1, kick: 0, bobX: 0, bobY: 0, lagX: 0, lagY: 0, tall: false, draw: 0 };
+const HOLD: Hold = { c: BLUE, ammo: 20, reload: -1, kick: 0, bobX: 0, bobY: 0, lagX: 0, lagY: 0, tall: false, draw: 0, item: G.MARKER, aim: 0 };
 /** Your own hands, drawn over everything painted so far. */
 const mine = (s: Sketch, h: Partial<Hold>) => { s.paint(); s.eye(0, 0, 0, 0, 0, 62); s.stacked = true; hands(s.rig.reset(), { ...HOLD, ...h }); s.paint(); };
 const cross = (k: Kit, hit = false) => {
@@ -61,6 +61,44 @@ const reload = pic(3.2, 1.9, (k, t) => {
   const u = t < 0.8 ? -1 : t < 2.6 ? (t - 0.8) / 1.8 : -1, n = t < 0.8 ? 4 - Math.floor(t * 6) : t < 2.6 ? 0 : 20;
   field(k, s => { s.eye(0, 1.65, 6, 0, 0, 62); ground(s); fence(s, -13); cover(s, 1, -4, 4, 0.8, BLUE); tree(s, -6, -10, 1.3); mine(s, { ammo: Math.max(0, n), reload: u, kick: t < 0.66 ? 1 - (t * 6) % 1 : 0 }); });
   cross(k); ammoBar(k, u >= 0 ? Math.floor(u * 20) : Math.max(0, n), BLUE); k.key('R', 120, 420, t > 0.7 && t < 1.1);
+});
+const snipe = pic(4, 2, (k, t) => {
+  const up = ramp(t, 1, 1.15) - ramp(t, 3.3, 3.45), n = t < 2.4 ? 5 : 4, hit = t > 2.5;
+  field(k, s => {
+    s.eye(0, 1.65, 6, 0, 0, up > 0.5 ? 18 : 62);
+    ground(s); fence(s, -13); tree(s, -7, -11, 1.4); tree(s, 8, -11, 1.2); cover(s, 2.2, -8, 2, 0.8, RED);
+    man(s, 0, 0, -11, 0.2, hit ? { c: RED, team: 0, out: Math.min(1.1, t - 2.5), paint: BLUE } : { c: RED, team: 0 });
+    if (up > 0.5) s.paint(); else mine(s, { item: G.SNIPER, ammo: n });
+  });
+  if (up > 0.5) {
+    const { g } = k;
+    g.fillStyle = '#0b0f18'; g.beginPath(); g.rect(0, 0, W, H); g.arc(W / 2, H / 2, H * 0.46, 0, 7, true); g.fill();
+    k.line(W / 2 - H * 0.46, H / 2, W / 2 + H * 0.46, H / 2, '#0b0f18', 3); k.line(W / 2, H * 0.04, W / 2, H * 0.96, '#0b0f18', 3);
+  } else cross(k);
+  k.key('2', 120, 420, t < 0.5); k.key('F', 120, 500, t > 0.9 && t < 1.2 || t > 3.2 && t < 3.5);
+});
+const throwing = pic(3.4, 2, (k, t) => {
+  const gone = t > 0.9, u = Math.min(1, Math.max(0, t - 0.9) / 1.1), boom = t - 2;
+  field(k, s => {
+    s.eye(0, 1.65, 6, 0, 0, 62);
+    ground(s); fence(s, -13); tree(s, -7, -11, 1.4); cover(s, 0, -1.6, 4, 0.8, RED, 1.1);
+    for (const x of [-0.9, 0.9]) man(s, x, 0, -3.4, 0.2, boom > 0 ? { c: RED, team: 0, out: Math.min(1.1, boom), paint: BLUE } : { c: RED, team: 0 });
+    if (gone && boom < 0) grenade(s.rig.reset().move(0.3 * (1 - u), 1.5 + Math.sin(u * 2.6) * 1.2 - u, 5 - u * 8.2).rx(t * 9), BLUE);
+    if (boom > 0 && boom < 0.4) for (let i = 0; i < 16; i++) s.rig.reset().box(0.2, 0.2, 0.2, BLUE, Math.cos(i * 2.4) * boom * 6, 0.6 + (i % 4) * boom * 1.6, -3 + Math.sin(i * 2.4) * boom * 3);
+    mine(s, { item: gone ? G.MARKER : G.GRENADE });
+  });
+  cross(k); k.key('3', 120, 490, t < 0.5);
+});
+const guard = pic(4, 1.6, (k, t) => {
+  const hit = t > 1.7;
+  field(k, s => {
+    s.look(5.4, 4.2, 6.4, -0.2, 0.7, -0.8, 42); ground(s); fence(s, -13); tree(s, -8, -8, 1.4);
+    s.layer = 1; for (const a of [-1, 1]) s.rig.reset().move(0, 0.03, 2.4).ry(a * G.SENTRY_ARC).box(0.1, 0.03, 8, C.yellow, 0, 0, -4);
+    s.layer = 2; man(s, Math.min(0.2, -2.4 + t * 1.6), 0, -4, -Math.PI / 2, hit ? { c: RED, team: 0, out: Math.min(1.1, t - 1.7), paint: BLUE } : { c: RED, team: 0, stride: t * 9, pace: 0.8 });
+    s.layer = 3; const u = (t - 1.45) / 0.25; if (u > 0 && u < 1) s.rig.reset().box(0.16, 0.16, 0.16, BLUE, 0, 0.9, 1.8 - u * 5.6);
+    s.layer = 4; sentry(s.rig.reset().move(0, 0, 2.4), BLUE, 0, Math.sin(t) * 0.08, 0);
+    s.paint();
+  });
 });
 const duck = pic(3.6, 1.6, (k, t) => {
   const d = ramp(t, 0.8, 1) - ramp(t, 2.6, 2.8);
@@ -134,12 +172,15 @@ export function tutorial(all: Settings): Tutorial {
   ];
   return {
     goal: hills ? `Hold the hill for as many seconds as you can. ${team ? 'Every second one team has it alone scores a point' : 'Every second you have it alone is a point'}. ${goal ? `First to **${goal}**, or the most` : 'The most'} after ${s.minutes} minutes wins.` : `Splat ${team ? 'the other team' : 'everyone'} with paintballs. ${goal ? `First to **${goal}** splats, or the most` : 'The most splats'} after ${s.minutes} minutes wins.`,
-    controls: [['Move', '[W] [A] [S] [D] or arrows'], ['Look and fire', 'Mouse, click'], ['Jump, crouch', '[Space], and [C] or [Shift]'], ['Reload', '[R]. It also happens when you run out'], ['Scores, menu', 'Hold [Tab], and [Esc]'], ['Controller', 'Sticks move and look, RT fires, A jumps, B or LT crouches, X reloads, Y shows scores'], ['Touch', 'Drag on the left to move and on the right to look, with buttons for the rest']],
+    controls: [['Move', '[W] [A] [S] [D] or arrows'], ['Look and fire', 'Mouse, click'], ['Jump, crouch', '[Space], and [C] or [Shift]'], ['Reload', '[R]. It also happens when you run out'], ['Zoom, throw or place', 'Right-click, or [F]'], ['Hotbar', '[1] to [4], or [Q] for the next'], ['Scores, menu', 'Hold [Tab], and [Esc]'], ['Controller', 'Sticks move and look, RT fires, A jumps, B crouches, X reloads, LT zooms, throws or places, LB picks the next item, Y shows scores'], ['Touch', 'Drag on the left to move and on the right to look, with buttons for the rest']],
     chapters: [
       { title: 'Playing', steps: [
         { title: 'Get about', text: 'Click the game and the mouse looks around. Walk with [W] [A] [S] [D]. Press [Esc] to get your mouse back and to change how fast you look.', picture: walk },
         { title: 'Splat someone', text: 'Hold the mouse button to fire. Paintballs take time to arrive and drop a little on the way, so aim ahead of someone running and a touch high far away.', picture: shoot },
         { title: 'Watch your hopper', text: `It holds ${G.HOPPER}. You can see the paint left in it. Press [R] behind cover, since filling it takes over a second.`, picture: reload },
+        { title: 'Zoom in and snipe', text: `Hold the right mouse button or press [F] to zoom in. The marker zooms a little. Press [2] or [Q] for the **sniper**, which zooms in **${G.GUNS[G.SNIPER].zoom} times**. Its paint flies faster, farther and straighter, but it holds ${G.GUNS[G.SNIPER].hopper} and fires about once a second.`, picture: snipe },
+        { title: 'Earn grenades', text: `Every **${G.GRENADE_STREAK}** splats without being splatted earn a grenade, and you can save them up. Press [3], then right-click or fire to throw one. It goes off after a moment and splats any enemy near it who isn’t behind something. You keep your grenades when you’re splatted, but your streak starts again.`, picture: throwing },
+        { title: 'Earn a sentry', text: `**${G.SENTRY_STREAK}** in a row earn a sentry. Press [4], look where it should guard, and right-click or fire to put it down. It shoots enemies up to ${G.SENTRY_RANGE} metres in front of it, but only turns 40 degrees. It stays until the match ends or you leave, and its splats add to your streak while you’re in play.`, picture: guard },
         { title: 'Keep your head down', text: 'Crouch with [C] or [Shift] and most cover hides you. You move slower and make no footsteps.', picture: duck },
       ] },
       { title: 'The field', steps: [

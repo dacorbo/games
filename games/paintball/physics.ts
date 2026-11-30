@@ -6,10 +6,12 @@ import { groundAt, ladderAt, overlaps, segment, slide, wadeDepth, type World } f
 
 /** x, y, z is the middle of the feet. Plain numbers, so JSON carries it exactly and `{ ...body }` copies it. */
 export type Body = { x: number; y: number; z: number; vx: number; vy: number; vz: number; crouch: boolean; ground: boolean; climb: boolean; wade: boolean };
-/** Ticks until it can fire again, and until the hopper is full. */
-export type Marker = { ammo: number; cool: number; reload: number };
+/** The gun in hand: ticks until it can fire again, and until its hopper is full. `spare` and `rest` are the other gun's ammo and cool. */
+export type Marker = { gun: G.Gun; ammo: number; cool: number; reload: number; spare: number; rest: number };
 export const newBody = (x: number, y: number, z: number): Body => ({ x, y, z, vx: 0, vy: 0, vz: 0, crouch: false, ground: false, climb: false, wade: false });
-export const newMarker = (): Marker => ({ ammo: G.HOPPER, cool: 0, reload: 0 });
+export const newMarker = (gun: G.Gun = G.MARKER): Marker => ({ gun, ammo: G.GUNS[gun].hopper, cool: 0, reload: 0, spare: G.GUNS[1 - gun].hopper, rest: 0 });
+/** Whether something is a gun, rather than thrown or placed. */
+export const isGun = (i: G.Item): i is G.Gun => i <= G.SNIPER;
 export const heightOf = (b: { crouch: boolean }) => (b.crouch ? G.LOW : G.TALL);
 export const eyeOf = (b: { y: number; crouch: boolean }) => b.y + (b.crouch ? G.EYE_LOW : G.EYE);
 const R = G.HALF;
@@ -103,21 +105,35 @@ const WAYS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -
 /** Runs the marker for one tick. True if a ball leaves it now, and then `fire` makes the ball. Call after step(). */
 export function trigger(m: Marker, k: K.Control): boolean {
   if (m.cool > 0) m.cool--;
-  if (m.reload > 0 && --m.reload === 0) m.ammo = G.HOPPER;
-  if (!m.reload && m.ammo < G.HOPPER && (m.ammo === 0 || k.b & K.RELOAD)) m.reload = G.RELOAD_TICKS;
-  if (!(k.b & K.FIRE) || m.cool || m.reload || !m.ammo) return false;
-  m.cool = G.FIRE_TICKS;
-  if (--m.ammo === 0) m.reload = G.RELOAD_TICKS;
+  if (m.rest > 0) m.rest--;
+  const item = K.itemOf(k);
+  if (isGun(item) && item !== m.gun) {
+    // Each gun keeps its own ammo and wait, so swapping is no way round either. A reload is given up.
+    m.gun = item; m.reload = 0;
+    [m.ammo, m.spare] = [m.spare, m.ammo];
+    [m.cool, m.rest] = [Math.max(m.rest, G.SWAP_TICKS), m.cool];
+  }
+  const g = G.GUNS[m.gun];
+  if (m.reload > 0 && --m.reload === 0) m.ammo = g.hopper;
+  if (!m.reload && m.ammo < g.hopper && (m.ammo === 0 || k.b & K.RELOAD)) m.reload = g.reload;
+  if (!(k.b & K.FIRE) || !isGun(item) || m.cool || m.reload || !m.ammo) return false;
+  m.cool = g.fire;
+  if (--m.ammo === 0) m.reload = g.reload;
   return true;
 }
 
-/** `t` is ticks left to fly. */
-export type Ball = { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number };
+/** `t` is ticks left to fly, and `g` how hard it is pulled down. */
+export type Ball = { g: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number };
 /** A ball from a player's eye. The spread depends only on who fired it and on which control, so the browser guesses it exactly. */
-export function fire(b: Body, k: K.Control, id: number, seq: number): Ball {
+export function fire(b: Body, k: K.Control, id: number, seq: number, gun: G.Gun = G.MARKER): Ball {
+  return shot(b.x, eyeOf(b), b.z, k.yaw, k.pitch, id, seq, gun);
+}
+/** A ball from anywhere, spread by `id` and `seq`. */
+export function shot(x: number, y: number, z: number, yaw0: number, pitch0: number, id: number, seq: number, gun: G.Gun): Ball {
+  const { speed, gravity, spread, life } = G.GUNS[gun];
   const n = Math.imul(Math.imul(id + 77, 0x9e3779b1) ^ seq, 0x85ebca6b), m = Math.imul(n ^ n >>> 15, 0xc2b2ae35), r = (m ^ m >>> 13) >>> 0;
-  const yaw = k.yaw + ((r & 0xffff) / 0xffff - 0.5) * 2 * G.SPREAD, pitch = k.pitch + ((r >>> 16) / 0xffff - 0.5) * 2 * G.SPREAD, c = Math.cos(pitch) * G.BALL_SPEED;
-  return { x: b.x, y: eyeOf(b), z: b.z, vx: -Math.sin(yaw) * c, vy: Math.sin(pitch) * G.BALL_SPEED, vz: -Math.cos(yaw) * c, t: G.BALL_TICKS };
+  const yaw = yaw0 + ((r & 0xffff) / 0xffff - 0.5) * 2 * spread, pitch = pitch0 + ((r >>> 16) / 0xffff - 0.5) * 2 * spread, c = Math.cos(pitch) * speed;
+  return { x, y, z, vx: -Math.sin(yaw) * c, vy: Math.sin(pitch) * speed, vz: -Math.cos(yaw) * c, t: life, g: gravity };
 }
 export type Target = { id: number; x: number; y: number; z: number; crouch: boolean };
 /** `on` is who it hit, or null for the world. `box` as in world.ts Hit. For a player the normal faces back along the flight. */
@@ -125,7 +141,7 @@ export type Impact = { x: number; y: number; z: number; nx: number; ny: number; 
 /** Flies a ball one tick. 'gone' once its time is up. Pass only targets it may hit, so never whoever fired it. */
 export function stepBall(w: World, b: Ball, targets: Iterable<Target> = []): Impact | 'gone' | null {
   const ox = b.x, oy = b.y, oz = b.z;
-  b.vy -= G.BALL_GRAVITY * TICK;
+  b.vy -= b.g * TICK;
   b.x += b.vx * TICK; b.y += b.vy * TICK; b.z += b.vz * TICK;
   const dx = b.x - ox, dy = b.y - oy, dz = b.z - oz, l = Math.sqrt(dx * dx + dy * dy + dz * dz), hit = segment(w, ox, oy, oz, b.x, b.y, b.z);
   let best = hit ? hit.dist / l : 1, on: number | null = null;

@@ -15,6 +15,6 @@ export const games: ServerGame[] = [
   (await import('./short-circuit/match.ts')).shortCircuit,
   (await import('./hand-me-downs/match.ts')).handMeDowns,
   (await import('./chess-club/match.ts')).chessClub,
-  (await import('./saturday-field/match.ts')).saturdayField,
+  (await import('./paintball/match.ts')).paintball,
   (await import('./last-cage-up/match.ts')).lastCageUp,
 ];

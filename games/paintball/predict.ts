@@ -47,7 +47,7 @@ export class Predictor {
     // Too far behind to guess any further. The server will catch us up.
     if (full || !me || !play) return null;
     P.step(w, me, k);
-    return P.trigger(me, k) ? P.fire(me, k, id, seq) : null;
+    return P.trigger(me, k) ? P.fire(me, k, id, seq, me.gun) : null;
   }
   private hold() { if (this.me) { this.was.x = this.me.x; this.was.y = this.me.y; this.was.z = this.me.z; } }
   /** Controls to send now. */

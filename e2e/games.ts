@@ -15,7 +15,7 @@
 //  short-circuit   WASD/arrows, Space drift, Shift/E boost, H    steer, drift and boost thumbs           yes
 //  hand-me-downs   WASD/arrows, Space drift, H, Enter picks      steer, drift, brake and honk thumbs     yes
 //  chess-club      arrows, Enter/Space, 1-5, Shift 1-5, ZXCVB    tap or drag                             yes
-//  saturday-field  WASD, Space, C/Shift, R, Tab, [ ], Esc        move and look drags, four buttons       yes
+//  paintball       WASD, Space, C/Shift, R, F, Q, 1-4, Tab, [ ], Esc  move and look drags, six buttons  yes
 //  last-cage-up    WASD/arrows, Space ram, E dump, Q dynamite    move drag, ram, dump and dynamite       yes
 import { expect, finger, hold, pad, type Guest } from './kit.ts';
 
@@ -162,7 +162,7 @@ export const GAMES: Row[] = [
     heard: s => s.own?.heard > 0 && s.view.boards.some((b: any) => b.ply > 0),
   },
   {
-    id: 'saturday-field', name: 'Saturday Field', play: 'play', wait: 20, small: { width: 640, height: 420 },
+    id: 'paintball', name: 'Paintball', play: 'play', wait: 20, small: { width: 640, height: 420 },
     ready: async (g, how) => {
       const b = g.page.locator('#stage').getByRole('button', { name: /to play$/ });
       // A finger plays straight away. A mouse has to be captured first.

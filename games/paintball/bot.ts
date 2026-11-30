@@ -4,7 +4,7 @@ import * as K from './protocol.ts';
 import { eyeOf } from './physics.ts';
 import { sees } from './world.ts';
 import { nodeAt, Walker, type Nav } from './nav.ts';
-import type { FieldMatch, Player } from './match.ts';
+import type { PaintballMatch, Player } from './match.ts';
 
 /** Call tick() once before each tick of the match. */
 export class Bot {
@@ -14,8 +14,8 @@ export class Bot {
   aware = 0; sightings = 0;
   private walker: Walker; private life = -1; private foe = 0;
   private wild = 0; private tall = 0; private strafe = 0; private think = 0; private until = 0;
-  private match: FieldMatch; private rnd: () => number; private skill: number;
-  constructor(match: FieldMatch, id: number, nav: Nav, rnd: () => number = Math.random, skill = 0.5) {
+  private match: PaintballMatch; private rnd: () => number; private skill: number;
+  constructor(match: PaintballMatch, id: number, nav: Nav, rnd: () => number = Math.random, skill = 0.5) {
     this.match = match; this.id = id; this.walker = new Walker(nav); this.rnd = rnd; this.skill = skill;
   }
   tick() { const k = this.decide(); this.match.input(this.id, { a: 'run', k: [K.pack(++this.seq, k)] }); }

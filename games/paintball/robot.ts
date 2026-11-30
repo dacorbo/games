@@ -4,7 +4,7 @@ import * as K from './protocol.ts';
 import { fits, eyeOf, type Body } from './physics.ts';
 import { guideOf, nodeAt, pathSteps, scratch, Walker, type Guide, type Scratch, type Way } from './nav.ts';
 import { sees } from './world.ts';
-import type { FieldMatch, Player } from './match.ts';
+import type { PaintballMatch, Player } from './match.ts';
 import type { Step } from './inbox.ts';
 import { angle as spin, clamp } from '../../kit/math.ts';
 import { isRobot } from '../../kit/robots.ts';
@@ -18,9 +18,9 @@ type Skill = {
   dodge: number; far: number;
 };
 export const SKILLS: Skill[] = [
-  { notice: 0.85, turn: 2.6, wild: 0.12, burst: [1, 3], rest: [0.8, 1.5], dodge: 0.25, far: 26 },
-  { notice: 0.45, turn: 4.4, wild: 0.06, burst: [2, 4], rest: [0.4, 0.8], dodge: 0.6, far: 36 },
-  { notice: 0.24, turn: 7, wild: 0.025, burst: [4, 7], rest: [0.15, 0.35], dodge: 0.95, far: 50 },
+  { notice: 0.98, turn: 2.2, wild: 0.138, burst: [1, 3], rest: [0.92, 1.72], dodge: 0.21, far: 22 },
+  { notice: 0.52, turn: 3.75, wild: 0.069, burst: [2, 4], rest: [0.46, 0.92], dodge: 0.51, far: 31 },
+  { notice: 0.28, turn: 6, wild: 0.029, burst: [4, 7], rest: [0.17, 0.4], dodge: 0.81, far: 43 },
 ];
 /** Half of how wide they see, and how far a marker is heard. */
 const VIEW = 1, EARSHOT = 24;
@@ -29,7 +29,7 @@ const LEARN = 4, SEEK = 1;
 type Spot = { x: number; y: number; z: number };
 
 /** Whether someone is in plain sight, whichever way they are facing. */
-export const plain = (m: FieldMatch, p: Player, o: Player) => [1.5, 0.9].some(h => sees(m.world, p.body.x, eyeOf(p.body), p.body.z, o.body.x, o.body.y + (o.body.crouch ? h * 0.66 : h), o.body.z));
+export const plain = (m: PaintballMatch, p: Player, o: Player) => [1.5, 0.9].some(h => sees(m.world, p.body.x, eyeOf(p.body), p.body.z, o.body.x, o.body.y + (o.body.crouch ? h * 0.66 : h), o.body.z));
 
 /** Finds ways a bit at a time, in turn with the rest of the crew. */
 class Feet extends Walker {
@@ -169,7 +169,7 @@ class Robot {
 
 /** Every robot in a match, and what they share. */
 export class Crew {
-  readonly m: FieldMatch;
+  readonly m: PaintballMatch;
   readonly rnd: () => number;
   readonly skill: Skill;
   guide: Guide | null = null;
@@ -177,7 +177,7 @@ export class Crew {
   private search: { it: Generator<void, Way[] | null>; r: Robot; node: number; life: number } | null = null;
   private space: Scratch | null = null;
   private turn = 0;
-  constructor(m: FieldMatch, rnd: () => number) { this.m = m; this.rnd = rnd; this.skill = SKILLS[m.settings.skill] ?? SKILLS[1]; }
+  constructor(m: PaintballMatch, rnd: () => number) { this.m = m; this.rnd = rnd; this.skill = SKILLS[m.settings.skill] ?? SKILLS[1]; }
   private robot(p: Player) { let r = this.robots.get(p.id); if (!r) this.robots.set(p.id, r = new Robot(this, p.id)); return r; }
   steps(p: Player): Step[] { const r = this.robot(p), k = r.tick(p); return [{ seq: ++r.seq, k }]; }
   hear(o: Player) {

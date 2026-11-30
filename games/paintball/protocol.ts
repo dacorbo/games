@@ -1,13 +1,17 @@
 // What the match and the browser say to each other. Positions are metres, y up, `y` of a player is their feet.
 // Yaw 0 looks along -z and grows to the left, pitch grows upward, like a three.js camera with rotation order YXZ.
 import type { Body, Marker } from './physics.ts';
+import type { Gun, Item } from './rules.ts';
 
 // ---- Browser to server
 
-export const JUMP = 1, CROUCH = 2, FIRE = 4, RELOAD = 8;
+/** USE throws or places what is in hand, once for each control that has it. ITEM is two bits that say what that is: not a press, so that a lost control can't lose a swap. */
+export const JUMP = 1, CROUCH = 2, FIRE = 4, RELOAD = 8, ITEM = 48, USE = 64, BUTTONS = 127;
+export const holding = (item: Item) => item << 4;
+export const itemOf = (k: { b: number }) => (k.b & ITEM) >> 4 as Item;
 /** What a player does in one 60 Hz tick. Both sides must run physics on a `tidy` one, so they agree exactly. */
 export type Control = {
-  /** Held buttons: JUMP | CROUCH | FIRE | RELOAD. */
+  /** Held buttons: JUMP | CROUCH | FIRE | RELOAD | ITEM | USE. */
   b: number;
   /** -1 to 1: right of, and ahead of, where they look. */
   side: number; fwd: number;
@@ -18,7 +22,7 @@ export const MAX_PITCH = 1.55;
 /** Rounds and limits a control. The browser does this before predicting with it. */
 export function tidy(k: Control): Control {
   const r = (n: number) => Math.round(Math.max(-1, Math.min(1, n)) * 100) / 100, a = (n: number) => Math.round(n * 1e4) / 1e4;
-  return { b: k.b & 15, side: r(k.side), fwd: r(k.fwd), yaw: a(Math.atan2(Math.sin(k.yaw), Math.cos(k.yaw))), pitch: a(Math.max(-MAX_PITCH, Math.min(MAX_PITCH, k.pitch))) };
+  return { b: k.b & BUTTONS, side: r(k.side), fwd: r(k.fwd), yaw: a(Math.atan2(Math.sin(k.yaw), Math.cos(k.yaw))), pitch: a(Math.max(-MAX_PITCH, Math.min(MAX_PITCH, k.pitch))) };
 }
 /** [seq, buttons, side * 100, fwd * 100, yaw * 1e4, pitch * 1e4], all whole numbers. */
 export type Packed = [seq: number, b: number, side: number, fwd: number, yaw: number, pitch: number];
@@ -31,7 +35,7 @@ export const pack = (seq: number, k: Control): Packed => [seq, k.b, Math.round(k
 export function unpack(p: unknown): { seq: number; k: Control } | null {
   if (!Array.isArray(p) || p.length !== 6 || !p.every(n => Number.isSafeInteger(n)) || p[0] < 1) return null;
   const [seq, b, side, fwd, yaw, pitch] = p as Packed;
-  if (b < 0 || b > 15 || Math.abs(side) > 100 || Math.abs(fwd) > 100 || Math.abs(yaw) > 31416 || Math.abs(pitch) > MAX_PITCH * 1e4) return null;
+  if (b < 0 || b > BUTTONS || Math.abs(side) > 100 || Math.abs(fwd) > 100 || Math.abs(yaw) > 31416 || Math.abs(pitch) > MAX_PITCH * 1e4) return null;
   return { seq, k: { b, side: side / 100, fwd: fwd / 100, yaw: yaw / 1e4, pitch: pitch / 1e4 } };
 }
 
@@ -45,7 +49,7 @@ export const mm = (n: number) => Math.round(n * 1000) / 1000;
 export type Phase = 'ready' | 'play' | 'over';
 
 /** Bits of PlayerView.f. FIRING is set for views in which they fired. */
-export const ALIVE = 1, CROUCHED = 2, RELOADING = 4, SHIELDED = 8, GROUNDED = 16, CLIMBING = 32, AWAY = 64, FIRING = 128, WADING = 256;
+export const ALIVE = 1, CROUCHED = 2, RELOADING = 4, SHIELDED = 8, GROUNDED = 16, CLIMBING = 32, AWAY = 64, FIRING = 128, WADING = 256, SNIPING = 512;
 export type PlayerView = {
   /** Below 0 for a robot, which also has its name here. */
   id: number; bot?: string;
@@ -65,7 +69,7 @@ export type PlayerView = {
 };
 
 /** A paintball in flight. `at` and `v` are as fired, at the end of server tick `tick`. It flies exactly as physics.ts stepBall does. */
-export type BallView = { b: number; by: number; seq: number; tick: number; at: Vec; v: Vec };
+export type BallView = { b: number; by: number; seq: number; tick: number; at: Vec; v: Vec; gun: Gun; /** A sentry's of theirs fired it, so no control of theirs did. */ sentry?: 1 };
 /** A mark left on the world. `by` gives the colour, and `c` is that colour's index: team in team modes, else room colour, so it outlives a player who left. */
 export type Paint = { b: number; by: number; c: number; at: Vec; n: Vec };
 export type Splat = { by: number; on: number };
@@ -75,7 +79,11 @@ export type GameEvent = { id: number } & (
   /** A ball was fired by the control numbered `seq` of player `by`. Their own browser has already drawn it: match it up by `seq` and take on its id `b`. */
   | ({ e: 'shot' } & BallView)
   /** Ball `b` hit the world and left paint. `n` is the face's normal. Draw it here even if your own copy of the ball hit something else. */
-  | ({ e: 'paint' } & Paint)
+  | ({ e: 'paint'; /** Part of a blast, which makes its own noise. */ quiet?: 1 } & Paint)
+  | { e: 'toss'; by: number; at: Vec }
+  /** A grenade went off. What it painted and hit have events of their own. */
+  | { e: 'boom'; by: number; at: Vec }
+  | { e: 'placed'; by: number; at: Vec }
   /** Ball `b` hit a player. `n` faces back along its flight. `left` is how many more hits they can take (0: splatted, and an `out` follows). `safe`: their shield or friendly fire rules stopped it counting. */
   | { e: 'hit'; b: number; by: number; on: number; at: Vec; n: Vec; left: number; safe?: 1 }
   /** Ball `b` vanished without hitting anything. */
@@ -123,6 +131,10 @@ export type View = {
   teams?: [number, number];
   /** On hill modes. */
   hill?: Hill;
+  /** Grenades in the air. Left out if there are none. */
+  nades?: { id: number; by: number; p: Vec }[];
+  /** `yaw` is the middle of its arc, and `aim` and `pitch` are where it points. Left out if there are none. */
+  sentries?: { id: number; by: number; p: Vec; yaw: number; aim: number; pitch: number }[];
   /** Since the last view, in order. */
   events: GameEvent[];
   full?: Full;
@@ -140,6 +152,8 @@ export type Own = {
   me?: Body & Marker;
   /** Matches PlayerView.life. When it changes, take `me` as it is and forget any smoothing. */
   life?: number;
+  /** Splats since they were last out, and what they carry. */
+  kit?: { streak: number; grenades: number; sentries: number };
   /** Ticks of protection left. */
   shield?: number;
   /** Ticks until they come back, and who splatted them. Only while out. */

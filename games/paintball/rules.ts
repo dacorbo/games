@@ -4,7 +4,7 @@ import type { Input } from './wire.ts';
 import { TICK, defaultsOf, type GameInfo, type Setting } from '../../shared/protocol.ts';
 
 /** In the order of MAPS in maps/index.ts. */
-export const MAP_NAMES = ['Old Town', 'Red Rock Quarry', 'Fort Saturday', 'Mill Creek'];
+export const MAP_NAMES = ['Old Town', 'Red Rock Quarry', 'Fort Paintball', 'Mill Creek'];
 export const SETTINGS = {
   mode: { label: 'Mode', value: 0, options: [[0, 'Team Battle'], [1, 'Free-for-All'], [2, 'Capture the Hill'], [3, 'King of the Hill']] },
   map: { label: 'Map', value: -1, options: [[-1, 'Surprise me'], ...MAP_NAMES.map((n, i): [number, string] => [i, n])] },
@@ -19,7 +19,7 @@ export const SETTINGS = {
 export type Settings = Record<keyof typeof SETTINGS, number>;
 export const defaults = () => defaultsOf(SETTINGS) as Settings;
 export const INFO: GameInfo = {
-  id: 'saturday-field', name: 'Saturday Field', players: [1, 8], settings: SETTINGS,
+  id: 'paintball', name: 'Paintball', players: [1, 8], settings: SETTINGS,
   tagline: 'Blocky paintball on a sunny day.',
   about: 'First-person paintball over four blocky maps full of tunnels, rooftops and ladders. Splat the other side, or hold the hill. Teams or everyone for themselves, and alone you can practice against robots or just look around.',
 };
@@ -56,6 +56,28 @@ export const EDGE = 0.5;
 // The marker and its balls.
 export const HOPPER = 20, FIRE_TICKS = 10, RELOAD_TICKS = ticks(1.3);
 export const BALL_SPEED = 45, BALL_GRAVITY = 6, BALL_TICKS = ticks(2), BALL_R = 0.07, SPREAD = 0.008;
+/** What anyone carries. `zoom` is how many times nearer it brings things, and changes nothing but the view. */
+export const GUNS = [
+  { name: 'Marker', hopper: HOPPER, fire: FIRE_TICKS, reload: RELOAD_TICKS, speed: BALL_SPEED, gravity: BALL_GRAVITY, life: BALL_TICKS, spread: SPREAD, zoom: 1.4 },
+  { name: 'Sniper', hopper: 5, fire: ticks(1.25), reload: ticks(1.6), speed: 110, gravity: 2, life: ticks(2.5), spread: 0, zoom: 4 },
+] as const;
+export const MARKER = 0, SNIPER = 1;
+export type Gun = typeof MARKER | typeof SNIPER;
+/** How long changing guns takes. */
+export const SWAP_TICKS = ticks(0.4);
+
+// The hotbar, in the order of its number keys. The guns come first, so a Gun is an item too.
+export const GRENADE = 2, SENTRY = 3;
+export type Item = Gun | typeof GRENADE | typeof SENTRY;
+export const ITEMS = ['Marker', 'Sniper', 'Grenade', 'Sentry'] as const;
+/** Splats in a row, without being splatted, that earn one of each. Every time, so twice as many earn two. */
+export const GRENADE_STREAK = 5, SENTRY_STREAK = 40;
+/** Ticks between two uses. */
+export const USE_TICKS = ticks(0.6);
+export const TOSS = 17, NADE_GRAVITY = 16, FUSE = ticks(1.6), BLAST = 5;
+/** How far a sentry sees, how far it turns to either side (so 40 degrees in all), and how fast. It lasts until the match ends or its owner leaves. */
+export const SENTRY_RANGE = 20, SENTRY_ARC = 20 * Math.PI / 180, SENTRY_TURN = 2.5, SENTRY_FIRE = ticks(0.4);
+
 /** How many old paint marks the server remembers for newcomers. Browsers may keep more. */
 export const PAINT_KEPT = 300, FEED_KEPT = 5;
 export const GAME = defineGame<Settings, View, Own, Input>(INFO);

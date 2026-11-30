@@ -104,8 +104,8 @@ test('half of a game that did not arrive can be tried again too', async ({ visit
   const g = await visit('Field', { viewport: { width: 500, height: 350 } });
   await create(g);
   await g.page.route(/arena-/, r => r.abort());
-  await pick(g, 'Saturday Field');
-  await expect(g.page.locator('#howto')).toContainText('How to play Saturday Field');
+  await pick(g, 'Paintball');
+  await expect(g.page.locator('#howto')).toContainText('How to play Paintball');
   await start(g);
   await expect(g.page.locator('#stage')).toContainText('The field didn’t load. Check your connection.');
   await g.page.unroute(/arena-/);

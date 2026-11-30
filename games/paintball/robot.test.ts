@@ -2,7 +2,7 @@ import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import * as G from './rules.ts';
 import * as K from './protocol.ts';
-import { FieldMatch, saturdayField } from './match.ts';
+import { PaintballMatch, paintball } from './match.ts';
 import { plain, SKILLS } from './robot.ts';
 import { guideOf } from './nav.ts';
 import { MAPS, worldOf } from './maps/index.ts';
@@ -16,7 +16,7 @@ const seeded = (s: number) => () => (s = s * 16807 % 2147483647) / 2147483647;
 /** Outside a real match nothing gives it time to learn the map. */
 const learn = async (w: typeof yard) => { while (!guideOf(w, 200)) await new Promise(f => setTimeout(f, 11)); };
 function setup(n: number, change: Partial<G.Settings> = {}, w = yard, seed = 3) {
-  const t = testMatch({ ...saturdayField, start: ctx => new FieldMatch({ ...ctx, settings: ctx.settings as G.Settings }, w, seeded(seed)) }, n, { map: 0, ...change }), { m } = t;
+  const t = testMatch({ ...paintball, start: ctx => new PaintballMatch({ ...ctx, settings: ctx.settings as G.Settings }, w, seeded(seed)) }, n, { map: 0, ...change }), { m } = t;
   while (m.phase.is('ready')) t.tick();
   const go = (n: number) => { for (let i = 0; i < n && !m.phase.is('over'); i++) { t.tick(); if (i % 2) m.view(); } };
   const come = (id: number) => t.join(id, id - 1);
@@ -26,7 +26,7 @@ function setup(n: number, change: Partial<G.Settings> = {}, w = yard, seed = 3) 
 
 test('how many robots play', () => {
   const s = G.defaults();
-  assert.equal(saturdayField.info.players[0], 1);
+  assert.equal(paintball.info.players[0], 1);
   for (const [robots, n, want] of [[-1, 1, 3], [-1, 2, 0], [0, 1, 0], [2, 1, 2], [5, 4, 4], [7, 1, 7], [7, 8, 0]]) {
     assert.equal(G.robotsFor({ ...s, robots }, n), want);
     const t = setup(n, { robots });
@@ -101,7 +101,7 @@ test('three minutes of robots on every map: never stuck, never firing at someone
     const { m } = setup(1, { map, mode: map % 2 ? G.TEAM_BATTLE : G.FREE_FOR_ALL, robots: 7, minutes: 3 }, w, map + 2), crew = (m as unknown as { crew: { steps(p: unknown): { k: K.Control }[]; robots: Map<number, { foe: number }> } }).crew, steps = crew.steps.bind(crew);
     const yaws = new Map<number, [number, number]>();
     crew.steps = p0 => {
-      const p = p0 as FieldMatch['players'][number], s = steps(p), k = s[0].k, was = yaws.get(p.id);
+      const p = p0 as PaintballMatch['players'][number], s = steps(p), k = s[0].k, was = yaws.get(p.id);
       if (m.phase.is('play') && p.alive) {
         if (k.b & K.FIRE) assert.ok(m.players.some(o => o !== p && o.alive && (!m.teams || o.team !== p.team) && plain(m, p, o)), `${p.bot} fired blind`);
         if (was && was[1] === p.life) assert.ok(Math.abs(Math.atan2(Math.sin(k.yaw - was[0]), Math.cos(k.yaw - was[0]))) < SKILLS[1].turn / 60 + 1e-3);

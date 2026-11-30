@@ -197,14 +197,15 @@ Chess for up to eight at once, or Bughouse: two against two, where every piece y
 - Browsers check moves with the server's own rules (`chess.ts`), so moves show at once. `layout.ts` fits the boards to the screen, and `board.ts` has the pieces.
 - Seating, clocks and the host's options (`SETTINGS`) are in `rules.ts`.
 
-## Saturday Field
+## Paintball
 
-<img src="games/saturday-field/icon.svg" width="64" height="64" alt="">
+<img src="games/paintball/icon.svg" width="64" height="64" alt="">
 
 First-person paintball over four blocky maps full of tunnels, rooftops and ladders. Splat the other side, or hold the hill. Play it alone against robots for practice.
 
-- Click the game to play. WASD moves, the mouse looks, click fires, Space jumps, C or Shift crouches, R reloads, hold Tab for scores while playing. Esc opens the menu, which has look speed and field of view; `[` and `]` change look speed while playing.
-- Controller: sticks move and look, RT fires, A jumps, B or LT crouches, X reloads, Y shows scores. Touch: drag on the left to move and on the right to look, with buttons for the rest.
+- Click the game to play. WASD moves, the mouse looks, click fires, Space jumps, C or Shift crouches, R reloads, 1 to 4 or Q select from the hotbar, right-click or F uses it (guns zoom in, grenades are thrown, sentries are placed), hold Tab for scores while playing. Esc opens the menu, which has look speed and field of view; `[` and `]` change look speed while playing.
+- Controller: sticks move and look, RT fires, A jumps, B crouches, LT uses the selected item, LB selects the next, X reloads, Y shows scores. Touch: drag on the left to move and on the right to look, with buttons for the rest.
+- Everyone carries the marker and the sniper (`GUNS` in `rules.ts`). Zooming only changes the view, so the server never hears of it. Every 5 splats in a row earn a grenade and every 40 a sentry (`gear.ts`), which the server alone runs. Robots only use the marker.
 - Balls are real and take time to arrive. The server tests them against where everyone was 0.1 seconds earlier, because that is where browsers draw them: keep `REWIND` in `match.ts` and `BEHIND` in `arena.ts` the same.
 - Each browser runs its own player ahead of the server (`predict.ts`), so anything that moves a player or a ball belongs in `physics.ts`. What the two say to each other is in `protocol.ts`.
 - It draws with three.js, the only game that does. `client.ts` loads `arena.ts` and all it imports the first time the game is opened. Nothing else may import `arena.ts`, `scene.ts` or three.js, or everyone would download them.

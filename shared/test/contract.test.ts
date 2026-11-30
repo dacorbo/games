@@ -79,7 +79,7 @@ const PROFILES: Record<string, Omit<K.Profile, 'game'>> = {
     ],
     watching: own => assert.equal(own, null),
   },
-  'saturday-field': {
+  'paintball': {
     play: 'play', roster: players, ack, robots: { robots: 7 }, colors: true,
     inputs: (_v, _o, id, seq) => [{ a: 'run', k: [[seq, seq % 30 ? 0 : 1, way(seq, id) * 100, 100, seq * 100, 0]] }],
     watching: own => assert.deepEqual(own, { ack: 0 }),

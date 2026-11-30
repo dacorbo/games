@@ -9,12 +9,12 @@ export function menu(now: number) {
   // Every other button plays the game, where there is one.
   if (p?.hit('menu')) document.getElementById('reload')?.click();
   // A game that didn't load has nothing to play, only a button to try again.
-  const stuck = screen === 'game' && phase === 'match' && !!document.querySelector('#stage :is(.loading, .sf-load) button');
+  const stuck = screen === 'game' && phase === 'match' && !!document.querySelector('#stage :is(.loading, .pb-load) button');
   if (!p || (screen !== 'lobby' && phase !== 'ended' && !stuck)) { stepped(0, 0, now); return; }
   if (screen === 'lobby' && p.right.y) document.getElementById('lobby')!.scrollTop += p.right.y * 18;
   const { dx, dy } = steps(p), step = stepped(dx, dy, now);
   const dialog = document.querySelector<HTMLDialogElement>('dialog[open]');
-  const spots = reachable(document.querySelectorAll<HTMLButtonElement | HTMLSelectElement>(dialog ? 'dialog[open] button' : stuck ? '#stage :is(.loading, .sf-load) button' : '#update button, #handover, #shelf button, #setup button, #setup select, #endbtns button'));
+  const spots = reachable(document.querySelectorAll<HTMLButtonElement | HTMLSelectElement>(dialog ? 'dialog[open] button' : stuck ? '#stage :is(.loading, .pb-load) button' : '#update button, #handover, #shelf button, #setup button, #setup select, #endbtns button'));
   const at = spots.find(e => e === document.activeElement);
   if (dialog && p.hit('B')) { dialog.close(); return; }
   if (p.hit('B')) { const back = document.getElementById('change'); if (spots.some(e => e === back)) back!.click(); return; }

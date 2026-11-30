@@ -1,5 +1,7 @@
 // Mouse, keys, controller and touch, as one held state and a place to look.
-import { CROUCH, FIRE, JUMP, MAX_PITCH, RELOAD, type Control } from './protocol.ts';
+import { CROUCH, FIRE, JUMP, MAX_PITCH, RELOAD, USE, holding, type Control } from './protocol.ts';
+import { GRENADE, ITEMS, MARKER, SENTRY, type Gun, type Item } from './rules.ts';
+import { isGun } from './physics.ts';
 import { MOVE, heldOf } from './held.ts';
 import { padReader } from '../../shared/client/pad.ts';
 import { touchButton, touchStick } from '../../shared/client/touch.ts';
@@ -9,7 +11,7 @@ import { preference } from '../../kit/input/store.ts';
 import { clamp } from '../../kit/math.ts';
 
 export type Prefs = { sens: number; invert: boolean; fov: number };
-const KEY = 'saturday-field:prefs', BASE = 0.0022;
+const KEY = 'paintball:prefs', BASE = 0.0022;
 export const SENS: [min: number, max: number] = [0.1, 4], FOV: [min: number, max: number] = [60, 100];
 const lim = (n: number, [a, b]: [number, number]) => clamp(n, a, b);
 const kept = preference<Prefs>(KEY, { sens: 1, invert: false, fov: 74 }, v => {
@@ -30,21 +32,31 @@ export class Input {
   turned = { x: 0, y: 0 };
   /** Slows a controller's aim when someone is under it. */
   drag = 1;
+  /** What is selected, and the gun to go back to from something that isn't one. */
+  item: Item = MARKER;
+  gun: Gun = MARKER;
+  /** How many of each item there are. Guns never run out. */
+  stock = [1, 1, 0, 0];
+  /** Whether they want to look down the gun. */
+  zoom = false;
+  /** Slows all aim while zoomed in, so the view turns as far across the screen as ever. */
+  scale = 1;
+  private zoomed = false; private sighting = false; private sighted = false; private wasSight = false; private wasFire = false; private spent = false; private touchedZoom = false; private touchedSwap = false;
   private keys = new Set<string>();
   private tapped = new Set<string>();
   private mouse = false; private clicked = false; private asking = false; private asleep = false; private moved = 0; private movedAt = 0; private ducked = false; private at = 0;
   private read = padReader();
   private stick: () => { x: number; y: number };
-  private buttons: Record<'fire' | 'jump' | 'duck' | 'reload', () => boolean>;
+  private buttons: Record<'fire' | 'jump' | 'duck' | 'reload' | 'zoom' | 'swap', () => boolean>;
   private canvas: HTMLElement;
   private changed: () => void;
   /** Whether a match is on, so there is something to play. */
   on: () => boolean;
 
-  constructor(canvas: HTMLElement, zones: Record<'move' | 'look' | 'fire' | 'jump' | 'duck' | 'reload', HTMLElement>, on: () => boolean, changed: () => void, signal: AbortSignal) {
+  constructor(canvas: HTMLElement, zones: Record<'move' | 'look' | 'fire' | 'jump' | 'duck' | 'reload' | 'zoom' | 'swap', HTMLElement>, on: () => boolean, changed: () => void, signal: AbortSignal) {
     this.canvas = canvas; this.on = on; this.changed = changed;
     this.stick = touchStick(zones.move, signal);
-    this.buttons = { fire: touchButton(zones.fire, signal), jump: touchButton(zones.jump, signal), duck: touchButton(zones.duck, signal), reload: touchButton(zones.reload, signal) };
+    this.buttons = { fire: touchButton(zones.fire, signal), jump: touchButton(zones.jump, signal), duck: touchButton(zones.duck, signal), reload: touchButton(zones.reload, signal), zoom: touchButton(zones.zoom, signal), swap: touchButton(zones.swap, signal) };
     // The right side of the screen and the fire button both turn the view.
     for (const z of [zones.look, zones.fire]) {
       let finger: number | null = null, x = 0, y = 0;
@@ -63,8 +75,8 @@ export class Input {
       this.moved = Math.min(n, most); this.movedAt = now;
       if (n <= most) this.turn(e.movementX, e.movementY);
     }, { signal });
-    document.addEventListener('mousedown', e => { if (e.button === 0 && (this.locked || this.mousing && e.target === canvas)) { this.mouse = this.clicked = true; if (this.locked) e.preventDefault(); } }, { signal });
-    document.addEventListener('mouseup', e => { if (e.button === 0) this.mouse = false; }, { signal });
+    document.addEventListener('mousedown', e => { if (e.button === 0 && (this.locked || this.mousing && e.target === canvas)) { this.mouse = this.clicked = true; if (this.locked) e.preventDefault(); } else if (e.button === 2 && (this.locked || this.mousing && e.target === canvas)) { this.sighting = this.sighted = true; e.preventDefault(); } }, { signal });
+    document.addEventListener('mouseup', e => { if (e.button === 0) this.mouse = false; else if (e.button === 2) this.sighting = false; }, { signal });
     canvas.addEventListener('contextmenu', e => e.preventDefault(), { signal });
     addEventListener('keydown', e => {
       const k = MOVE[e.code];
@@ -90,7 +102,7 @@ export class Input {
   /** Whether what you do reaches the game. */
   get active() { return !this.menu && !this.asleep && this.on() && (this.locked || this.loose || device() !== 'keys'); }
   set(p: Partial<Prefs>) { Object.assign(this.prefs, p); kept.set(this.prefs); this.changed(); }
-  release() { this.keys.clear(); this.scores = this.ducked = false; this.tapped.clear(); this.mouse = this.clicked = false; }
+  release() { this.keys.clear(); this.lower(); this.scores = this.ducked = false; this.tapped.clear(); this.mouse = this.clicked = false; }
   unlock() { this.release(); if (this.locked) document.exitPointerLock(); }
   openMenu() { this.menu = true; this.unlock(); this.changed(); }
   /** Call from a click. */
@@ -127,7 +139,7 @@ export class Input {
   get waiting() { return this.asking; }
   private turn(x: number, y: number) {
     if (!this.active) return;
-    const k = BASE * this.prefs.sens;
+    const k = BASE * this.prefs.sens * this.scale;
     this.yaw -= x * k; this.pitch = clamp(this.pitch - y * k * (this.prefs.invert ? -1 : 1), -MAX_PITCH, MAX_PITCH);
     this.turned.x += x * k; this.turned.y += y * k;
   }
@@ -137,30 +149,61 @@ export class Input {
     let side = +has('r') - +has('l'), fwd = +has('u') - +has('d'), b = (has('jump') ? JUMP : 0) | (has('crouch') ? CROUCH : 0) | (has('reload') ? RELOAD : 0) | (this.mouse || this.clicked ? FIRE : 0);
     let go = this.tapped.has('jump') || this.clicked, dx = +this.tapped.has('r') - +this.tapped.has('l');
     this.scores = down.has('scores');
+    let press = this.tapped.has('zoom');
+    if (this.tapped.has('swap')) this.swap();
+    ITEMS.forEach((_, i) => { if (this.tapped.has(`item${i}`)) this.pick(i as Item); });
+    let sight = this.sighting || this.sighted;
+    this.sighted = false;
     this.tapped.clear(); this.clicked = false;
     if (pad) {
       if (pad.left.x || pad.left.y) { side = pad.left.x; fwd = -pad.left.y; }
       if (this.active) {
         // Gentle near the middle of the stick, for fine aim.
-        const n = Math.hypot(pad.right.x, pad.right.y), s = n * 3.4 * this.prefs.sens * this.drag * dt;
+        const n = Math.hypot(pad.right.x, pad.right.y), s = n * 3.4 * this.prefs.sens * this.scale * this.drag * dt;
         if (n > 0) { this.yaw -= pad.right.x * s; this.pitch = clamp(this.pitch - pad.right.y * s * 0.72 * (this.prefs.invert ? -1 : 1), -MAX_PITCH, MAX_PITCH); this.turned.x += pad.right.x * s; }
       }
-      b |= (pad.held('A') ? JUMP : 0) | (pad.held('B', 'LT') ? CROUCH : 0) | (pad.held('RT', 'RB') ? FIRE : 0) | (pad.held('X') ? RELOAD : 0);
-      if (pad.held('Y', 'LB')) this.scores = true;
+      b |= (pad.held('A') ? JUMP : 0) | (pad.held('B') ? CROUCH : 0) | (pad.held('RT', 'RB') ? FIRE : 0) | (pad.held('X') ? RELOAD : 0);
+      if (pad.held('Y')) this.scores = true;
+      if (this.active) { sight ||= pad.held('LT'); if (pad.hit('LB')) this.swap(); }
       go ||= pad.hit('A'); dx ||= +pad.hit('right', 'RB') - +pad.hit('left', 'LB');
     }
-    const ts = this.stick(), t = { fire: this.buttons.fire(), jump: this.buttons.jump(), duck: this.buttons.duck(), reload: this.buttons.reload() };
+    const ts = this.stick(), t = { fire: this.buttons.fire(), jump: this.buttons.jump(), duck: this.buttons.duck(), reload: this.buttons.reload(), zoom: this.buttons.zoom(), swap: this.buttons.swap() };
     if (touch) {
       if (ts.x || ts.y) { side = ts.x; fwd = -ts.y; }
       if (t.duck && !this.touchedDuck) this.ducked = !this.ducked;
       this.touchedDuck = t.duck;
       b |= (t.fire ? FIRE : 0) | (t.jump ? JUMP : 0) | (t.reload ? RELOAD : 0) | (this.ducked ? CROUCH : 0);
+      if (t.zoom && !this.touchedZoom) press = true;
+      if (t.swap && !this.touchedSwap) this.swap();
+      this.touchedZoom = t.zoom; this.touchedSwap = t.swap;
       if (t.jump && this.ducked) this.ducked = false;
     }
     if (!this.active) { side = fwd = b = 0; }
+    // Right-click does whatever the selected item does: a gun zooms in, and the rest are thrown or placed, which firing does too.
+    const fire = !!(b & FIRE);
+    if (!fire && !sight) this.spent = false;
+    if (this.active) {
+      if (isGun(this.item)) { if (press) this.zoomed = !this.zoomed; }
+      else {
+        if (!this.spent && (press || sight && !this.wasSight || fire && !this.wasFire)) { b |= USE; this.spent = fire || sight; }
+        b &= ~FIRE;
+      }
+      // Until it is let go, so that throwing the last grenade doesn't go on to fire the gun.
+      if (this.spent) b &= ~FIRE;
+    }
+    this.wasFire = fire; this.wasSight = sight;
+    this.zoom = this.active && isGun(this.item) && !this.spent && (this.zoomed || sight);
+    b |= holding(this.item);
     return { b, side, fwd, yaw: this.yaw, pitch: this.pitch, dx, go };
   }
+  /** Selects something, if they have it. The sights come down. */
+  pick(i: Item) { if (!this.stock[i]) return; if (this.item !== i) this.zoomed = false; this.item = i; if (isGun(i)) this.gun = i; }
+  /** The next thing they have. */
+  private swap() { let i = this.item; do i = (i + 1) % ITEMS.length as Item; while (!this.stock[i]); this.pick(i); }
+  /** What they carry now. Back to the gun when the last of something is gone. */
+  carry(grenades: number, sentries: number) { this.stock[GRENADE] = grenades; this.stock[SENTRY] = sentries; if (!this.stock[this.item]) this.pick(this.gun); }
+  lower() { this.zoomed = this.sighting = this.sighted = this.zoom = false; }
   private touchedDuck = false;
   get ducking() { return this.ducked; }
-  stand() { this.ducked = false; }
+  stand() { this.ducked = false; this.lower(); }
 }

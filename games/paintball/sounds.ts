@@ -5,6 +5,22 @@ export const shot = (vol: number) => ({ t, out, tone, hiss, noise }: Kit) => {
   tone({ wave: 'triangle', from: 620, to: 150, t, len: 0.07, vol: vol * 0.34, out }); tone({ wave: 'sine', from: 210, to: 90, t, len: 0.09, vol: vol * 0.4, out });
   hiss(noise, t, 0.06, vol * 0.2, out, ['bandpass', 2400, 900]);
 };
+/** The sniper's: a sharper crack, and a longer tail. */
+export const snipe = (vol: number) => ({ t, out, tone, hiss, noise }: Kit) => {
+  tone({ wave: 'triangle', from: 1100, to: 110, t, len: 0.13, vol: vol * 0.4, out }); tone({ wave: 'sine', from: 150, to: 50, t, len: 0.18, vol: vol * 0.5, out });
+  hiss(noise, t, 0.2, vol * 0.26, out, ['bandpass', 3200, 500]);
+};
+/** A grenade leaves the hand, and goes off. */
+export const toss = (vol: number) => ({ t, out, hiss, noise }: Kit) => { hiss(noise, t, 0.16, vol * 0.2, out, ['bandpass', 500, 1500]); };
+export const boom = (vol: number) => ({ t, out, tone, hiss, noise, crunch }: Kit) => {
+  tone({ wave: 'sine', from: 170, to: 32, t, len: 0.45, vol: vol * 0.7, out }); hiss(crunch, t, 0.4, vol * 0.5, out, ['lowpass', 1600, 160]); hiss(noise, t, 0.12, vol * 0.3, out, ['bandpass', 2600, 700]);
+};
+/** A sentry is put down. */
+export const placed = (vol: number) => ({ t, out, tone }: Kit) => { tone({ wave: 'triangle', from: 120, to: 60, t, len: 0.1, vol: vol * 0.4, out }); for (const i of [1, 2]) tone({ wave: 'p25', from: 440 * i, t: t + 0.1 + i * 0.1, len: 0.06, vol: vol * 0.16, out }); };
+/** A streak has paid. */
+export const earn = ({ t, out, n, tone }: Kit) => { [2, 4, 6, 9].forEach((k, i) => tone({ wave: 'p25', from: n(k), t: t + i * 0.07, len: 0.14, vol: 0.2, out })); };
+/** Changing guns. */
+export const swap = ({ t, out, tone }: Kit) => { tone({ wave: 'p50', from: 170, to: 260, t, len: 0.04, vol: 0.16, out }); tone({ wave: 'p50', from: 260, to: 190, t: t + 0.2, len: 0.05, vol: 0.2, out }); };
 export const splat = (vol: number) => ({ t, out, tone, hiss, crunch }: Kit) => {
   hiss(crunch, t, 0.09, vol * 0.28, out, ['lowpass', 1500, 300]); tone({ wave: 'sine', from: 260, to: 70, t, len: 0.1, vol: vol * 0.34, out });
 };

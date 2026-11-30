@@ -81,7 +81,7 @@ for (const [name, kind] of Object.entries(kinds)) test(`predicting and smoothing
   assert.ok(held > 20 && jumps > 20);
 });
 
-test('Saturday Field: a control too many is kept but not run, and the correction alone decides a jump', () => {
+test('Paintball: a control too many is kept but not run, and the correction alone decides a jump', () => {
   const p = new Predictor<{ n: number }>(), ran: number[] = [];
   for (let n = 1; n <= 60; n++) { const late = p.full; p.send({ n }); if (!late) ran.push(n); }
   assert.equal(ran.length, AHEAD);

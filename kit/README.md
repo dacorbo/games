@@ -79,11 +79,11 @@ class Ahead<B, K, H>({ step(bodies, mine, t): H[], smooth, shown? })   // Predic
 
 - Pecking-order, repo-derby, short-circuit and hand-me-downs: `predict.ts` is one function that makes an Ahead. The rest use the Predictor itself.
 - Spectators are never answered: `ahead.send(k, !ctx.spectating)`. `off.get(id)` is never undefined.
-- Order for racers: `sent = p.send(k)`, then `if (!p.full) step(sent)`. Saturday Field reads `full` before `send`. Last Cage Up doesn't send at all when full. Dead Weight (60), Boom Party, Night Shift and Stool Pigeon (120) never look, and call `clear()` when nothing moves.
+- Order for racers: `sent = p.send(k)`, then `if (!p.full) step(sent)`. Paintball reads `full` before `send`. Last Cage Up doesn't send at all when full. Dead Weight (60), Boom Party, Night Shift and Stool Pigeon (120) never look, and call `clear()` when nothing moves.
 - Where an original wrote `pending = []` it must still `clear()`. The racers never do.
 - Repo Derby: `new Inbox(P.IDLE, (next, skipped) => ({ ...next, f: next.f || skipped.f }))`.
-- Smooth by game: short-circuit wraps as it comes. repo-derby (`across: ['x', 'y', 'z']`) gives `angle: (o, w, c) => angle(o + w - c)`, hand-me-downs `angle: (o, w, c) => o + angle(w - c)`. saturday-field judges a jump by the correction alone, `far: (_, moved) => ...`. last-cage-up forgets its offset while riding. Things fading at different speeds, or with different axes, get a Smooth each. A repo-derby wreck is another body, with an id of its own.
-- `saturday-field/inbox.ts` and Last Cage Up's Inbox stay as they are.
+- Smooth by game: short-circuit wraps as it comes. repo-derby (`across: ['x', 'y', 'z']`) gives `angle: (o, w, c) => angle(o + w - c)`, hand-me-downs `angle: (o, w, c) => o + angle(w - c)`. paintball judges a jump by the correction alone, `far: (_, moved) => ...`. last-cage-up forgets its offset while riding. Things fading at different speeds, or with different axes, get a Smooth each. A repo-derby wreck is another body, with an id of its own.
+- `paintball/inbox.ts` and Last Cage Up's Inbox stay as they are.
 
 ### `kit/robots.ts`, `kit/match`
 
@@ -118,7 +118,7 @@ class Events<E>(most = 80): add(e)  must(...e)  latest(e)  take(): E[]  size
 - Make Seats in the constructor, after whatever its `make` reads.
 - `connected(id)` is false for robots, so `!connected(id)` is "a robot drives". `here(id)` counts robots in.
 - A race that restarts the same song at once is not `shift`, which waits for the bar line.
-- Seats decides nothing about when. Policies: take over at once (short-circuit, last-cage-up: give `take`), wait (hand-me-downs: call `newcomer` when the waiting is over), or replace (saturday-field, repo-derby: `drop` then `add`).
+- Seats decides nothing about when. Policies: take over at once (short-circuit, last-cage-up: give `take`), wait (hand-me-downs: call `newcomer` when the waiting is over), or replace (paintball, repo-derby: `drop` then `add`).
 - `hand` runs after the seat has its new id and color. Move whatever else is filed under the old id there. `newcomer` trades colors with the robot taken over.
 - A dropped player keeps their seat: run the bot when `!isRobot(id) && !connected(id)`.
 - A headline with special cases (alone, nobody scored) checks those before calling `outcome`. Map names first if the game says 'Someone'.
