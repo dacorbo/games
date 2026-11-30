@@ -115,3 +115,15 @@ One badger guards a dark museum with a flashlight. Everyone else is a raccoon wh
 - The server sends the guard, and anyone watching, only what the light touches. Alarms and the loot count reach them late.
 - The night manager, a robot, guards in practice and covers for a guard who leaves.
 - Museums are one data file each. See [adding a museum](games/night-shift/maps/README.md). Rules and the host's options (`SETTINGS`) are in `games/night-shift/rules.ts`.
+
+## Dead Weight
+
+<img src="games/dead-weight/icon.svg" width="64" height="64" alt="">
+
+Co-op furniture moving for 2 to 6, or practice alone. Everyone is roped to one ridiculous thing and wins or loses together.
+
+- Walk with WASD or arrows. Space ties your rope to the nearest bit of the load, or lets go. Ropes only pull; stand still on a taut one to brake.
+- Bumps cost condition. At 0%, or out of time, the job is lost and uses up a second chance. A job's score is its seconds plus its percent damage.
+- Each browser runs the same physics ahead on its own player's keys, then settles with the server, so pulling feels immediate.
+- Levels are one data file each. See [adding a level](games/dead-weight/levels/README.md).
+- Rules and the host's options (`SETTINGS`) are in `games/dead-weight/rules.ts`; ropes and the load in `physics.ts`; loads in `loads.ts`.
