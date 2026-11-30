@@ -6,6 +6,7 @@ import type { GameContext } from '../../shared/client/game.ts';
 import { device, type Device } from './device.ts';
 import { onLeave, playable } from './guard.ts';
 import { Keys } from './keys.ts';
+import { firstOf, type Push } from './push.ts';
 import { cursor, type Point } from './pointer.ts';
 
 export type PadButton = keyof typeof B;
@@ -153,14 +154,13 @@ export function actions<M extends Record<string, Spec>>(ctx: Pick<GameContext, '
       const readTouch = spectating || !s.touch ? () => ZERO : typeof s.touch === 'function' ? s.touch : touchStick(widget(name, s.touch, 'stick'), signal, s.release);
       const get = (pad: Pad | null): Omit<Stick, 'hit'> => {
         const x = keys.axis(k.left, k.right), y = keys.axis(k.up, k.down), t = readTouch();
-        if (x || y) return { x, y, dx: x, dy: y, from: 'keys' };
+        const all: Push[] = [{ x, y, dx: x, dy: y, from: 'keys' }];
         if (pad) {
           const px = dpad ? +pad.held('right') - +pad.held('left') : 0, py = dpad && !s.across ? +pad.held('down') - +pad.held('up') : 0;
           const p = typeof src === 'function' ? src(pad) : src === 'none' ? ZERO : pad[src];
-          if (px || py) return { x: px, y: s.across ? p.y : py, dx: px, dy: py, from: 'pad' };
-          if (p.x || p.y) return { ...p, ...slant(p), from: 'pad' };
+          all.push({ x: px, y: py, dx: px, dy: py, from: 'pad' }, { ...p, ...slant(p), from: 'pad' });
         }
-        return t.x || t.y ? { ...t, ...slant(t), from: 'touch' } : { x: 0, y: 0, dx: 0, dy: 0, from: null };
+        return firstOf(...all, { ...t, ...slant(t), from: 'touch' });
       };
       let was = 0;
       return (pad): Stick => { const v = get(pad), n = v.dx + v.dy * 3, hit = !!n && n !== was; was = n; return { ...v, hit }; };
@@ -183,7 +183,9 @@ export function actions<M extends Record<string, Spec>>(ctx: Pick<GameContext, '
   addEventListener('keydown', e => {
     if (!wanted.has(e.code) || !playable(e)) return;
     e.preventDefault();
-    if (!e.repeat && keys.press(e.code, now())) runs.get(e.code)?.forEach(run => run());
+    // One held since before the match, or while a field had the keys, is only known by its repeats.
+    if (e.repeat) keys.hold(e.code);
+    else if (keys.press(e.code, now())) runs.get(e.code)?.forEach(run => run());
   }, { signal });
   addEventListener('keyup', e => keys.release(e.code), { signal });
   onLeave(() => keys.clear(), signal);

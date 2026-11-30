@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { web } from '../server/web.ts';
+import { buildOf, web } from '../server/web.ts';
 
 /** fetch() would tidy the path first. */
 const get = (port: number, path: string, headers: Record<string, string> = {}, method = 'GET') => new Promise<{ code: number; headers: Record<string, any>; body: Buffer }>((done, no) => {
@@ -45,6 +45,11 @@ test('serves what was built and nothing else', async () => {
     const gone = await get(port, '/assets/b.js');
     assert.deepEqual([gone.code, gone.headers['cache-control']], [404, 'no-store']); // or an old page's miss would outlive the next version
     assert.equal((await get(port, '/', {}, 'POST')).code, 404);
+    // Fastify turns these away before any handler, and would repeat the path back.
+    for (const path of ['/%', '/%zz<b>', '/assets/%E0%A4%A', '/assets/%c0%ae.js', '/%?x=1', '/' + '%'.repeat(300)]) for (const method of ['GET', 'HEAD', 'POST']) {
+      const r = await get(port, path, {}, method);
+      assert.deepEqual([r.code, r.headers['cache-control'], r.headers['content-type'], String(r.body)], [404, 'no-store', 'text/plain; charset=utf-8', method === 'HEAD' ? '' : 'Not found'], `${method} ${path}`);
+    }
   } finally { http.close(); http.closeAllConnections(); rmSync(top, { recursive: true }); }
 });
 test('says so when nothing was built', async () => {
@@ -52,4 +57,12 @@ test('says so when nothing was built', async () => {
   http.listen(0); await once(http, 'listening');
   try { const r = await get((http.address() as AddressInfo).port, '/'); assert.deepEqual([r.code, String(r.body)], [500, 'Run npm run build first']); }
   finally { http.close(); http.closeAllConnections(); }
+});
+test('the server knows which build it serves, if any', () => {
+  const top = mkdtempSync(join(tmpdir(), 'web-')), dist = pathToFileURL(top + '/');
+  try {
+    assert.equal(buildOf(dist), '');
+    writeFileSync(join(top, 'build.txt'), 'abc123\n'); assert.equal(buildOf(dist), 'abc123');
+  } finally { rmSync(top, { recursive: true }); }
+  assert.equal(buildOf(new URL('file:///nowhere/at/all/')), '');
 });

@@ -55,6 +55,14 @@ test('getting in: who is asking, where, and with the key from last time', () => 
   p.wait();
   assert.equal(p.sock().said.filter(m => m.t === 'sync' && m.at === 5).length, 8);
 });
+test('the build the server is on is kept, whichever way in', () => {
+  const p = page(), as = (m: object) => { p.sock().hears(m as ServerMsg); return p.s.build; };
+  p.s.enter({ code: 'ABC', spectating: false, name: 'Ann' }); p.sock().opens();
+  assert.equal(as({ t: 'joined', id: 1, code: 'ABC', token: 'k', created: false, build: 'a1' }), 'a1');
+  assert.equal(as({ t: 'waiting', code: 'ABC', build: 'b2' }), 'b2');
+  assert.equal(as({ t: 'watching', code: 'ABC', build: 'c3' }), 'c3');
+  assert.equal(as({ t: 'watching', code: 'ABC' }), '', 'an older server does not say');
+});
 test('a room whose code was made up is not news', () => {
   const p = page();
   p.s.enter({ code: '', spectating: false, name: 'Ann' });

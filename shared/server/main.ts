@@ -7,10 +7,11 @@ import { clock } from './music.ts';
 import { Room, type Player, type Spectator } from './room.ts';
 import { LIMITS, Window, visitor } from './limits.ts';
 import { read } from './messages.ts';
-import { web } from './web.ts';
+import { buildOf, web } from './web.ts';
 
 const port = Number(process.env.PORT ?? 3000);
 const http = await web();
+const build = buildOf();
 
 const rooms = new Map<string, Room>();
 const creator = new Map<Room, string>();
@@ -85,7 +86,7 @@ wss.on('connection', (ws, req) => {
     const ready = (r: Room) => { unwait = undefined; watch(r); };
     unwait = () => { queue.delete(ready); if (!queue.size && waiting.get(code) === queue) waiting.delete(code); };
     waiting.set(code, queue.add(ready));
-    deliver(JSON.stringify({ t: 'waiting', code } satisfies ServerMsg));
+    deliver(JSON.stringify({ t: 'waiting', code, build } satisfies ServerMsg));
   };
   const watch = (found: Room) => {
     // When the room closes, they wait on the same socket for the next one with its code.
@@ -93,7 +94,7 @@ wss.on('connection', (ws, req) => {
     const s: Spectator = { send: deliver, close }, no = found.watch(s);
     if (no) return fail(no);
     room = found; spectator = s;
-    deliver(JSON.stringify({ t: 'watching', code: found.code } satisfies ServerMsg));
+    deliver(JSON.stringify({ t: 'watching', code: found.code, build } satisfies ServerMsg));
   };
   const receive = (data: string) => {
     if (--budget < 0) { ws.close(4002, 'too many messages'); return; }
@@ -134,7 +135,7 @@ wss.on('connection', (ws, req) => {
       const old = sockets.get(r);
       me = r; sockets.set(me, ws);
       old?.close(4001, 'opened in another tab');
-      ws.send(JSON.stringify({ t: 'joined', id: me.id, code, token, created } satisfies ServerMsg));
+      ws.send(JSON.stringify({ t: 'joined', id: me.id, code, token, created, build } satisfies ServerMsg));
       if (created) {
         const queue = waiting.get(code);
         waiting.delete(code);

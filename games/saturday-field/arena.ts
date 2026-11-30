@@ -14,6 +14,7 @@ import { Field } from './scene.ts';
 import { worldOf } from './maps/index.ts';
 import { cast, groundAt, sees, wadeDepth, type World } from './world.ts';
 import { TICK } from '../../shared/protocol.ts';
+import { replay, replaying } from '../../shared/client/replay.ts';
 import { Timeline } from '../../shared/client/timeline.ts';
 import type { Context, Screen } from '../../kit/game.ts';
 import { onKey } from '../../kit/input/guard.ts';
@@ -142,7 +143,7 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
     const c = Math.max(w0().w, w0().d);
     cam.x = 0; cam.z = c * 0.6; cam.y = c * 0.5;
     const late = queue; queue = [];
-    for (const [v, o] of late) take(v, o);
+    replay(late, ([v, o]) => take(v, o));
     cover();
   }
   const w0 = () => world!;
@@ -218,7 +219,7 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
         break;
       }
       case 'out': {
-        hud.splat(v, e, now);
+        if (!replaying()) hud.splat(v, e, now);
         const b = body(e.on), c = ballColor(e.by);
         b.out = 0; b.paint = c;
         if (e.on === myId) {
@@ -266,6 +267,7 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
     return marks;
   }
   function burst(at: readonly number[], n: readonly number[], c: string, count: number) {
+    if (replaying()) return;
     if (still()) count = Math.min(count, 4);
     for (let i = 0; i < count; i++) {
       const s = 0.04 + Math.random() * 0.07;

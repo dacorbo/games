@@ -126,15 +126,33 @@ export async function colors(at: Locator): Promise<number> {
     return seen.size;
   }, png);
 }
+/**
+ * The same of a game that draws with WebGL, read from its canvas in the very frame it drew. Without a graphics card a screenshot of one
+ * waits for frames that take a second each, half a minute in all. One that has stopped drawing, or is out of sight, reads as blank.
+ */
+export const painted = (g: Guest): Promise<number> => g.page.evaluate(() => new Promise<number>(done => requestAnimationFrame(() => {
+  const cv = document.querySelector<HTMLCanvasElement>('#stage canvas'), r = cv?.getBoundingClientRect(), stage = document.getElementById('stage')!;
+  if (!cv || !r!.width || !r!.height || !cv.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return done(0);
+  const top = document.elementFromPoint(r!.x + r!.width / 2, r!.y + r!.height / 2);
+  if (!top || !stage.contains(top) && !document.getElementById('banner')!.contains(top)) return done(0);
+  const c = new OffscreenCanvas(160, 100).getContext('2d')!;
+  c.drawImage(cv, 0, 0, 160, 100);
+  const d = c.getImageData(0, 0, 160, 100).data, seen = new Set<number>();
+  for (let i = 0; i < d.length; i += 4) seen.add((d[i] >> 4 << 8) | (d[i + 1] >> 4 << 4) | d[i + 2] >> 4);
+  done(seen.size);
+})));
+const WEBGL = ['saturday-field'];
 /** The game is on screen: something drawn on a canvas, or a page with things on it. */
 export async function drawn(g: Guest) {
   const stage = g.page.locator('#stage');
   await expect(screen(g)).toHaveAttribute('data-screen', 'game');
+  // The first frame of one that draws with WebGL can hold the page up for long without a graphics card.
+  const webgl = WEBGL.includes(await screen(g).getAttribute('data-game') ?? ''), timeout = webgl ? 60_000 : 30_000;
   await expect.poll(() => stage.evaluate(s => {
     const all = [...s.querySelectorAll('canvas')].filter(c => c.getClientRects().length);
     return all.length ? all.some(c => c.width > 50 && c.height > 50) : (s.textContent ?? '').trim().length > 40;
-  }), { message: `${g.name} has something to look at` }).toBe(true);
-  await expect.poll(() => colors(stage), { message: `${g.name} sees more than a blank screen`, timeout: 30_000 }).toBeGreaterThan(8);
+  }), { message: `${g.name} has something to look at`, timeout: webgl ? timeout : 15_000 }).toBe(true);
+  await expect.poll(() => (webgl ? painted(g) : colors(stage)), { message: `${g.name} sees more than a blank screen`, timeout }).toBeGreaterThan(8);
 }
 
 // ---- hands ----
@@ -157,7 +175,7 @@ export async function finger(g: Guest, from: Spot, to: Spot, ms: number) {
   await cdp.detach();
 }
 /** Where each button is in the standard layout. */
-export const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, up: 12, down: 13, left: 14, right: 15 };
+export const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, up: 12, down: 13, left: 14, right: 15, menu: 9 };
 export async function pad(g: Guest, held: (keyof typeof PAD)[], ms: number, [x, y]: Spot = [0, 0]) {
   const set = (axes: number[], b: number[]) => g.page.evaluate(([a, b]) => (window as any).fakePad.set(a, b), [axes, b] as const);
   await set([x, y, 0, 0], held.map(b => PAD[b]));

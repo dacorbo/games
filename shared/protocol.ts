@@ -32,13 +32,14 @@ export type RoomView = {
   phase: Phase; game: string; settings: Settings; host: number; players: Person[];
   spectators: number; matches: number; result: string | null; music: Cue[]; clock: number;
 };
+/** `build` is the server's, or '' in development. A page from another build is out of date. */
 export type ServerMsg =
   | { t: 'room'; room: RoomView }
   | { t: 'view'; view: unknown; own: unknown } // 30 times a second while a match is on; only its game knows what is inside
   | { t: 'sync'; at: number; clock: number }
-  | { t: 'joined'; id: number; code: string; token: string; created: boolean }
-  | { t: 'watching'; code: string }
-  | { t: 'waiting'; code: string } // no such room yet, or it closed; `watching` follows once someone creates it
+  | { t: 'joined'; id: number; code: string; token: string; created: boolean; build?: string }
+  | { t: 'watching'; code: string; build?: string }
+  | { t: 'waiting'; code: string; build?: string } // no such room yet, or it closed; `watching` follows once someone creates it
   | { t: 'error'; text: string };
 export type ClientMsg =
   | { t: 'join'; name: string; code: string; token: string; back?: boolean } // no code makes one up; `back` never starts a new room

@@ -1,5 +1,6 @@
 // Plays the shared soundtrack and the sound effects, locked to the server's clock.
 import * as M from '../music.ts';
+import { replaying } from './replay.ts';
 
 const AHEAD = 0.3, HIDDEN_AHEAD = 2.5; // hidden tabs wake about once a second, so they queue further ahead
 let ctx: AudioContext | null = null, music: GainNode, fx: GainNode, room: DelayNode;
@@ -230,7 +231,7 @@ function pump() {
 export type Kit = { t: number; out: AudioNode; n: (i: number) => number; tone: typeof tone; hiss: typeof hiss; noise: AudioBuffer; crunch: AudioBuffer; duck: () => void };
 /** Plays at the same instant everywhere: a moment after server time `clock`. `x` is -1 left to 1 right. */
 export function effect(sound: (k: Kit) => void, clock: number, x = 0) {
-  if (!ctx || ctx.state !== 'running') return;
+  if (!ctx || ctx.state !== 'running' || replaying()) return;
   if (lag === null) measure();
   const at = clock + M.LEAD, t = Math.max(audioTime(at) ?? 0, ctx.currentTime);
   const out = ctx.createStereoPanner(), cue = M.cueAt(cues, at);

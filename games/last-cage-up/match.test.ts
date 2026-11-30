@@ -501,3 +501,13 @@ test('whole bot matches end with ore banked, and nobody stuck or lost', () => {
     for (const o of m.miners) assert.ok(!P.hits(m.mine, o.body.x, o.body.y));
   }
 });
+
+test('bots never share a name, however many people take over from them and leave', () => {
+  const { m, people } = setup(1, { fill: 4 });
+  for (let i = 0, id = 1; i < 30; i++) {
+    people.push({ id: ++id, name: 'late', color: 5, connected: true }); m.join(id, 5);
+    people.pop(); m.remove(id);
+    const bots = m.view().players.filter(p => p.id < 0).map(p => p.name);
+    assert.equal(bots.length, 3); assert.equal(new Set(bots).size, 3, bots.join());
+  }
+});

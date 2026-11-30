@@ -86,8 +86,8 @@ function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, G.Own> {
   function drawRows(list: Row[]): ComponentChild {
     return list.map(({ on, id, label, sub, note, cord, talking, picked, urgent }) =>
       h('div', { key: id, class: `sw-row${cord === null ? '' : ' on'}${picked ? ' picked' : ''}${urgent ? ' urgent' : ''}`, 'data-cord': cord ?? undefined, style: { '--cord': cord === null ? '' : TINT[cord] } },
-        h(Button, { cls: 'sw-main', pressed: picked, disabled: talking, focus: `${on} ${id}`, act: () => pick({ on, id }) }, h('i', { class: 'sw-jack' }), h('div', null, h('b', null, label), h('span', null, sub)), on === 'call' ? h('small', null) : h('small', null, note)),
-        cord === null || talking ? null : h(Button, { cls: 'sw-pull', act: () => send({ a: 'pull', on, id }) }, 'Pull'),
+        h(Button, { keep: true, cls: 'sw-main', pressed: picked, disabled: talking, focus: `${on} ${id}`, act: () => pick({ on, id }) }, h('i', { class: 'sw-jack' }), h('div', null, h('b', null, label), h('span', null, sub)), on === 'call' ? h('small', null) : h('small', null, note)),
+        cord === null || talking ? null : h(Button, { keep: true, cls: 'sw-pull', act: () => send({ a: 'pull', on, id }) }, 'Pull'),
         on === 'call' ? h('i', { class: 'sw-bar' }) : null));
   }
   function drawCords(list: G.Cord[]): ComponentChild {

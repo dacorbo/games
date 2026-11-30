@@ -194,7 +194,7 @@ function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, G.Own> {
       h('div', { class: 'hm-queue' }, turns.map(id => h('span', { key: id, class: id === myId ? 'me' : undefined }, Dot({ color: dot(id) }), who(id)))),
       h('div', { class: 'hm-rides', style: { '--n': n > 6 ? 4 : n > 4 ? 3 : Math.max(2, n) } }, rides.map(({ ride, cond, by }, i) => {
         const r = RIDES[ride], hot = !!at && look === i && !by;
-        return h(Button, {
+        return h(Button, { keep: true,
           key: `${lap}:${ride}`, cls: ['hm-ride', by && 'taken', hot && 'hot'].filter(Boolean).join(' '), color: dot(by || at), disabled: !!by || !mine,
           act: () => { if (device() === 'touch' && snap!.look !== i) lookAt(i); else pick(i); }, over: () => { if (myTurn()) lookAt(i); },
         }, h('canvas', null), h('strong', null, r.name), h('small', null, r.quirk),

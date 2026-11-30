@@ -20,8 +20,8 @@ export function keyed() {
 }
 /** Data as words, to tell whether it changed. Functions and elements don't count. */
 export const same = (data: unknown) => JSON.stringify(data, (_, v) => (v instanceof Map || v instanceof Set ? [...v] : typeof v === 'function' || (typeof Node === 'function' && v instanceof Node) ? undefined : v)) ?? '';
-/** A button gives the keys back to the game once clicked, but not when it was pressed with one or with a controller. */
-export const unfocus = (e: MouseEvent) => { if (e.detail) (e.currentTarget as HTMLElement | null)?.blur(); };
+/** A button gives the keys back to the game once pressed. `keep` is for games that are all menus, where one pressed with a key or a controller keeps them. */
+export const unfocus = (e: MouseEvent, keep = false) => { if (e.detail || !keep) (e.currentTarget as HTMLElement | null)?.blur(); };
 export function button(cls: string, act: () => void, ...kids: Kid[]) {
   const b = el('button', cls, ...kids);
   b.type = 'button';

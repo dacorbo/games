@@ -12,6 +12,7 @@ import { tutorial } from './tutorial.ts';
 import art from './art.svg';
 import { COLORS, TICK } from '../../shared/protocol.ts';
 import * as A from '../../shared/client/audio.ts';
+import { replaying } from '../../shared/client/replay.ts';
 import { Timeline } from '../../shared/client/timeline.ts';
 import { Shake } from '../../kit/canvas/fx.ts';
 import { still } from '../../kit/canvas/motion.ts';
@@ -103,8 +104,8 @@ function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, G.Own> {
     if (!me.changed) { world.set({ ...me.ground, cx: v.mine.cx, stops: v.mine.stops }, me.known); me.changed = new Set(); }
     sheds = v.players.filter(p => p.claim >= 0).map(p => ({ x: p.claim + 0.5, id: p.id }));
     for (const e of v.events) publicly(e, v, now);
-    for (const e of own.events) event(e, v, now);
-    for (const n of own.noise) { noises.push({ ...n, at: now }); if (noises.length > 24) noises.shift(); const x = cam.x + Math.cos(n.dir * Math.PI / 4) * 14; play(S.far(n.k, n.loud), x); if (n.k === 'blast') shake.hit(0.08 * n.loud); }
+    if (!replaying()) for (const e of own.events) event(e, v, now);
+    if (!replaying()) for (const n of own.noise) { noises.push({ ...n, at: now }); if (noises.length > 24) noises.shift(); const x = cam.x + Math.cos(n.dir * Math.PI / 4) * 14; play(S.far(n.k, n.loud), x); if (n.k === 'blast') shake.hit(0.08 * n.loud); }
     if (was?.phase === 'intro' && v.phase === 'play') { play(S.go); hud.call('DIG!', '#ffcf3a', now, 'Ore in your cart, and your cart in the cage'); }
     if (v.phase === 'intro' && Math.ceil(v.left) < beeped && v.left <= 3) { beeped = Math.ceil(v.left); play(S.tick(11 - beeped, false)); }
     const c = v.cage, secs = Math.ceil(v.left);
@@ -125,7 +126,7 @@ function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, G.Own> {
   function publicly(e: G.GameEvent, v: G.View, now: number) {
     const c = v.cage;
     // Payday has the screen to itself first.
-    if (e.e === 'trip' && e.n > 1) { later.push({ at: now + 1.5, run: () => hud.call(e.n === v.trips ? 'LAST TRIP' : `TRIP ${e.n}`, '#ffcf3a', now0(), e.n === v.trips ? 'The mine is flooding. What you leave below is lost.' : `The cage only lifts ${c.limit} now`, 2.4) }); if (e.n === v.trips) { play(S.mother); op('mother'); shake.hit(0.5); } else play(S.go); }
+    if (e.e === 'trip' && e.n > 1) { if (!replaying()) later.push({ at: now + 1.5, run: () => hud.call(e.n === v.trips ? 'LAST TRIP' : `TRIP ${e.n}`, '#ffcf3a', now0(), e.n === v.trips ? 'The mine is flooding. What you leave below is lost.' : `The cage only lifts ${c.limit} now`, 2.4) }); if (e.n === v.trips) { play(S.mother); op('mother'); shake.hit(0.5); } else play(S.go); }
     else if (e.e === 'arrive') { play(S.arrive); op('arrive', { limit: c.limit }); if (!still()) fx.dust(v.mine.cx + 0.5, v.mine.stops[v.trip - 1], 16, '#c9a98a', 6); }
     else if (e.e === 'board') { play(S.board); if (e.id === myId) fx.say(mine.x, mine.y - 2.4, 'Aboard', '#8ef06a', now, 1.4); }
     else if (e.e === 'off') play(S.off);
@@ -141,6 +142,7 @@ function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, G.Own> {
     }
   }
   function snip(id: number, value: number, v: G.View, now: number) {
+    if (replaying()) return;
     const own = id === myId, a = own ? mine : actors.get(id);
     play(S.cut); const who = name(id);
     hud.call(own ? 'SNIP! YOURS.' : 'SNIP!', color(id), now, own ? `${value} of ore, gone. You still ride up.` : `${who}’s cart is gone. ${value} of ore with it.`, 2.4);

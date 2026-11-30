@@ -98,6 +98,9 @@ export class HandMeDownsMatch implements GameMatch<G.View, G.Own, G.Input> {
         r.name = racers.name(id); r.best = null;
       });
       if (!this.order.includes(r)) { r.score = least; this.order.push(r); }
+      // The last driver keeps their seat even if they left for good, but not their color.
+      const clash = racers.list.find(q => q !== r && q.color === color);
+      if (clash) clash.color = Math.max(0, racers.spare({ but: clash }));
     }
     this.waiting = [];
     // One ride each: spares go to the scrapyard worst first, and extra drivers bring something extra.

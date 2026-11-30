@@ -39,7 +39,7 @@ test('robots fill the seats, in colors of their own, and step aside', () => {
   seats.staff(1, { worst: r => r[0], gone: s => gone.push(s.id) });
   assert.deepEqual([gone, seats.robots.map(r => r.id)], [[-1, -2], [-3]]);
   seats.staff(2);
-  assert.equal(seats.robots.at(-1)!.id, -7); // never an id that has been used
+  assert.equal(seats.robots.at(-1)!.id, -8); // never an id that has been used, and -7 would be a second Ann
   seats.staff(99); assert.equal(seats.list.length, 8);
   seats.staff(0); assert.deepEqual(seats.people.map(p => p.id), [1, 2]);
   people.push({ id: 3, name: 'P3', color: 2, connected: false });
@@ -137,4 +137,22 @@ test('nothing comes up twice running in a room, and rooms don’t affect each ot
   assert.equal(songs.pick(musician().ctx, 1), 0);
   songs.note(a, 2); assert.equal(songs.last(a), 2);
   songs.note(b, 0); assert.equal(songs.pick(b, 1), 0); assert.equal(songs.seed(b, 7, 1), 7); // the only one there is
+});
+
+test('robots never share a name while there is one to spare', () => {
+  const people: Person[] = [], names = ['Ann', 'Bob', 'Cy', 'Di'];
+  const seats = new Seats({ players: () => people }, (id, color) => ({ id, color }), names), r = seeded(5), ids = new Set<number>();
+  const seen = () => {
+    const all = seats.robots.map(q => seats.name(q.id));
+    assert.equal(new Set(all).size, Math.min(all.length, names.length), all.join());
+  };
+  seats.staff(4); seen();
+  for (let i = 0, id = 0; i < 400; i++) {
+    const p = seats.people[0];
+    if (r() < 0.5 && seats.robots.length) seats.newcomer(++id, 0, q => q[Math.floor(r() * q.length)]);
+    else if (p) { seats.vacate(p); assert.ok(!ids.has(p.id)); ids.add(p.id); }
+    seen();
+  }
+  // With more robots than names there is no helping it.
+  seats.staff(8); assert.equal(new Set(seats.robots.map(q => q.id)).size, seats.robots.length);
 });

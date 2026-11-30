@@ -2,6 +2,7 @@
 import { BufferAttribute, BufferGeometry, BoxGeometry, Color, DirectionalLight, DoubleSide, DynamicDrawUsage, Fog, HemisphereLight, InstancedBufferAttribute, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, PCFShadowMap, PerspectiveCamera, Scene, WebGLRenderer, type Material } from 'three';
 import { decoNear, rgb, lightAt, sunny, SUN, type Baked } from './bake.ts';
 import { squares } from './splat.ts';
+import { still } from '../../kit/canvas/motion.ts';
 import { Rig, type Frame } from './rig.ts';
 import type { Box, World } from './world.ts';
 
@@ -15,7 +16,6 @@ function lit(m: MeshLambertMaterial) {
   };
   return m;
 }
-const STILL = matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** Lit like everything else, with square glints that drift. They go by place in the world, so one stretch runs on into the next. */
 function water(time: { value: number }) {
   const m = lit(new MeshLambertMaterial({ color: '#ffffff' })), before = m.onBeforeCompile;
@@ -237,7 +237,7 @@ export class Field {
   render(dt: number, showHands: boolean, width: number, height: number) {
     if (this.lost || !this.world || !width || !height) return;
     this.pace(dt);
-    if (!STILL) this.time.value = (this.time.value + dt) % 6400;
+    if (!still()) this.time.value = (this.time.value + dt) % 6400;
     if (width !== this.w || height !== this.h) { this.w = width; this.h = height; this.gl.setPixelRatio(this.ratio); this.gl.setSize(width, height, false); this.cam.aspect = this.nearCam.aspect = width / height; this.nearCam.fov = width < height ? 74 : 62; this.nearCam.updateProjectionMatrix(); }
     this.cam.updateProjectionMatrix();
     this.gl.info.reset(); this.gl.clear();

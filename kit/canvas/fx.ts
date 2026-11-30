@@ -1,4 +1,5 @@
 // Things that happen for a moment and are gone. All times are in seconds.
+import { replaying } from '../../shared/client/replay.ts';
 import { still } from './motion.ts';
 import { BODY, label, type Ink } from './text.ts';
 
@@ -12,7 +13,7 @@ export class Shake {
   private fade: number;
   constructor(fade = 1) { this.fade = fade; }
   /** A harder knock beats a softer one still going. */
-  hit(n: number) { if (!still()) this.left = Math.max(this.left, n); }
+  hit(n: number) { if (!still() && !replaying()) this.left = Math.max(this.left, n); }
   stop() { this.left = 0; }
   /** Call once a frame. Gives back how far to move what is drawn, up to half of `size` each way at full strength. */
   step(dt: number, size = 1) {
@@ -38,6 +39,7 @@ export class Particles<T = unknown> {
   /** `calm` is the most a burst may have for someone who asked for less motion. */
   constructor(o: { max?: number; calm?: number; floor?: boolean; fall?: 'y' | 'z' } = {}) { this.o = { max: 240, calm: 0, floor: false, fall: 'z', ...o }; }
   add(b: Partial<Bit<T>> & { x: number; y: number }) {
+    if (replaying()) return;
     this.bits.push({ z: 0, vx: 0, vy: 0, vz: 0, r: 0.1, grow: 0, a: 1, c: '#fff', age: 0, life: 0.6, gravity: 0, drag: 0, ...b });
     if (this.bits.length > this.o.max) this.bits.splice(0, this.bits.length - this.o.max);
   }
@@ -87,6 +89,7 @@ export class Floats {
   /** `size` and `rise` are in world units, and so is how close two must be to stack (`stack`, 0 for never). */
   constructor(o: { max?: number; secs?: number; rise?: number; size?: number; stack?: number } = {}) { this.o = { max: 24, secs: 1.1, rise: 1, size: 0.6, stack: 0, ...o }; }
   add(text: string, x: number, y: number, o: { z?: number; color?: string; size?: number; secs?: number; at?: number } = {}) {
+    if (replaying()) return;
     let z = o.z ?? 0;
     const at = o.at ?? clock(), size = o.size ?? 1;
     if (this.o.stack) for (const f of this.list) if (at - f.at < 0.5 && Math.abs(f.x - x) < this.o.stack && Math.abs(f.y - y) < this.o.stack && Math.abs(f.z - z) < this.o.size) z = f.z + this.o.size * 1.2;
@@ -113,7 +116,7 @@ export class Floats {
 export class Flash {
   text = ''; sub = ''; color = '#fff';
   private from = -9; private until = -9;
-  say(text: string, sub = '', color = '#fff', secs = 1.6, at = clock()) { this.text = text; this.sub = sub; this.color = color; this.from = at; this.until = at + secs; }
+  say(text: string, sub = '', color = '#fff', secs = 1.6, at = clock()) { if (replaying()) return; this.text = text; this.sub = sub; this.color = color; this.from = at; this.until = at + secs; }
   stop() { this.until = -9; }
   on(now = clock()) { return now < this.until; }
   /** A little bigger as it appears. 1 for anyone who asked for less motion. */

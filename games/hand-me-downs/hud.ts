@@ -66,8 +66,10 @@ export function paintHud(g: CanvasRenderingContext2D, w: number, h: number, s: H
   } else if (s.mine && focus && focus.draft > 0.4 && m.phase === 'race') label(g, 'DRAFTING', W / 2, H - 34, 24, { color: '#c4ecfb' });
   // Headlines.
   const top = tall ? 400 : 48;
+  // A narrow screen gets smaller words rather than half of them.
+  const line = (t: string, y: number, px: number, color: string) => label(g, t, W / 2, y, Math.min(px, px * (W - 24) / widthOf(g, t, px, { font: BODY })), { color, font: BODY });
   if (m.phase === 'grid' && m.left <= 3) { /* the countdown has the screen */ }
-  else if (m.phase === 'grid') { label(g, s.t.def.name, W / 2, top + 14, Math.min(54, W / 14), { color: '#ffd34d' }); if (focus) label(g, s.t.def.tip, W / 2, top + 60, Math.min(22, W / 32), { color: '#fff', font: BODY }); label(g, s.mine && focus ? `You’re in ${RIDES[focus.ride].name}. ${RIDES[focus.ride].quirk}` : '', W / 2, top + 92, Math.min(20, W / 34), { color: '#ffd34d', font: BODY }); }
+  else if (m.phase === 'grid') { label(g, s.t.def.name, W / 2, top + 14, Math.min(54, W / 14), { color: '#ffd34d' }); if (focus) line(s.t.def.tip, top + 60, Math.min(22, W / 32), '#fff'); line(s.mine && focus ? `You’re in ${RIDES[focus.ride].name}. ${RIDES[focus.ride].quirk}` : '', top + 92, Math.min(20, W / 34), '#ffd34d'); }
   else {
     const said = s.headline.on(s.now);
     if (said) s.headline.draw(g, W / 2, top, 38, s.now);

@@ -10,6 +10,7 @@ import { tutorial } from './tutorial.ts';
 import { endText, fate } from './words.ts';
 import art from './art.svg';
 import * as A from '../../shared/client/audio.ts';
+import { replaying } from '../../shared/client/replay.ts';
 import type { Context, Screen } from '../../kit/game.ts';
 import { mmss } from '../../kit/format.ts';
 import { clamp, mod } from '../../kit/math.ts';
@@ -18,7 +19,7 @@ import { actions, button, stick } from '../../kit/input/actions.ts';
 import { device, forDevice } from '../../kit/input/device.ts';
 import { nextSpot, reachable } from '../../kit/input/focus.ts';
 import { onKey } from '../../kit/input/guard.ts';
-import { el, keyed, text } from '../../kit/ui/dom.ts';
+import { el, keyed, show as shown, text } from '../../kit/ui/dom.ts';
 import { mount } from '../../kit/ui/mount.ts';
 import { Button, Dot, h, type ComponentChild } from '../../kit/ui/parts.ts';
 
@@ -541,7 +542,7 @@ function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, G.Own> {
   function drawTabs(list: Tab[]): ComponentChild {
     return list.map(t => Btn({ key: String(t.to), class: (t.on ? 'on' : '') + (t.hot ? ' hot' : ''), 'aria-label': t.aria, 'aria-pressed': String(t.on), act: () => { look = t.to; cancel(); refresh(); }, children: t.label }));
   }
-  const callButtons = (side: G.Side) => G.CALLS.map((label, i) => h(Button, { key: i, cls: i < 5 ? 'cc-ask' : 'cc-phrase', title: `${label} (${CALL_KEYS[i]})`, label: `Tell your partner: ${label}`, act: () => call(i) }, i < 5 ? Pic({ svg: pieceSvg(charOf(G.POCKET[i], side)) }) : SHORT[i]));
+  const callButtons = (side: G.Side) => G.CALLS.map((label, i) => h(Button, { keep: true, key: i, cls: i < 5 ? 'cc-ask' : 'cc-phrase', title: `${label} (${CALL_KEYS[i]})`, label: `Tell your partner: ${label}`, act: () => call(i) }, i < 5 ? Pic({ svg: pieceSvg(charOf(G.POCKET[i], side)) }) : SHORT[i]));
   function drawCallButtons({ side, talking }: { side: G.Side; talking: boolean }): ComponentChild {
     return [...callButtons(side), Btn({ key: 'more', class: 'cc-more', 'aria-label': 'Talk to your partner', 'aria-haspopup': 'true', 'aria-expanded': String(talking), act: () => talk(!talking), children: 'Say…' })];
   }
@@ -632,7 +633,7 @@ function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, G.Own> {
     // Yours goes over your own name, your partner's over the edge of their board.
     const at: Record<string, string> = mine ? { left: `${r.x + 3}px`, top: `${r.y + 2}px`, height: `${Math.min(r.h - 4, 40)}px` }
       : { left: `${cv.x + cv.w / 2}px`, maxWidth: `${cv.w}px`, ...(layout!.kind === 'squat' && rect.height - r.y - r.h > 36 ? { top: `${r.y + r.h + 4}px` } : r.y < cv.y ? { top: `${cv.y + 4}px` } : { bottom: `${rect.height - cv.y - cv.h + 4}px` }) };
-    said = [...said.filter(b => b.seat !== c.seat), { n: c.n, seat: c.seat, call: c.call, mine, small: cv.w < 220, at, until: t + G.CALL }];
+    if (!replaying()) said = [...said.filter(b => b.seat !== c.seat), { n: c.n, seat: c.seat, call: c.call, mine, small: cv.w < 220, at, until: t + G.CALL }];
   }
   function hint() {
     if (ctx.spectating || !m) return '';
@@ -660,8 +661,8 @@ function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, G.Own> {
     const v = m;
     if (!v) return;
     const seats = v.phase === 'seat';
-    chairs.root.hidden = !seats; play.hidden = seats;
-    root.dataset.phase = v.phase;
+    shown(chairs.root, seats); shown(play, !seats);
+    if (root.dataset.phase !== v.phase) root.dataset.phase = v.phase;
     if (seats) { chairs.draw(v, own); ctx.hint(hint()); ctx.banner(''); return; }
     while (units.length < v.boards.length) units.push(unit(units.length));
     units.forEach((u, i) => { if (i >= v.boards.length) { for (const e of [u.cv, u.top.root, u.bot.root]) e.hidden = true; u.result.show(null); } });
@@ -679,7 +680,7 @@ function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, G.Own> {
     moved = false;
     drawPanel(); drawOver();
     const t = inPlay(), b = t ? v.boards[myBoard()] : null, turn = !!b && !pending && b.turn === mySide(), wait = waiting();
-    notice.hidden = !wait || !!sel; if (wait) text(notice, 'Waiting for a piece to block');
+    shown(notice, wait && !sel); if (wait) text(notice, 'Waiting for a piece to block');
     ctx.clock(v.phase === 'count' ? 'Get ready' : v.phase === 'over' ? '' : t ? (turn ? (b!.check ? 'You’re in check' : 'Your move') : 'Their move') : ctx.spectating ? '' : seat() < 0 ? 'Watching' : 'Finished');
     ctx.banner(v.phase === 'count' ? `${Math.max(1, Math.ceil(v.left))}` : '');
     when('marks', [v.seats.map(s => s.id), v.ends, ctx.players().map(p => p.id)], () => ctx.marks(new Map(v.seats.flatMap((s, n) => {
@@ -732,7 +733,7 @@ function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, G.Own> {
   function handed(b: number, captor: G.Side, kind: G.PieceKind, sq: number, t: number) {
     const to = G.partnerOf(b * 2 + captor), u = units[b], p = u.place;
     const mine = to === seat(), shownTo = units[to >> 1]?.place;
-    if (p && shownTo) {
+    if (p && shownTo && !replaying()) {
       const s = p.cv.w / 8, at = turned(sq, u.flip);
       flies.push({ ch: charOf(kind, (to & 1) as G.Side), from: { x: p.cv.x + ((at & 7) + 0.5) * s, y: p.cv.y + ((at >> 3) + 0.5) * s }, seat: to, kind: pocketIndex(kind), at: t, size: s });
     }

@@ -332,3 +332,24 @@ test('a whole room: roles go only to their owner, and a rematch deals again', ()
   assert.match(got[0].findLast(x => x.t === 'room').room.result, /the stool pigeon, wins!/);
   room.start(ps[0]); assert.equal(room.phase, 'match');
 });
+
+test('a short press made during a stall still counts, and the walk catches up', () => {
+  // Half a second in which nothing arrives, then all of it at once.
+  const stall = (ticks: number, press: number) => {
+    const { t, m, seat, run } = setup(4, {}, 4), s = seat(1);
+    run(1); // owed as much as can be
+    s.x = G.SPOTS[G.TRAY][0]; s.y = G.SPOTS[G.TRAY][1] + 1.1;
+    let seq = 0;
+    for (let i = 0; i < ticks; i++) { t.tick(); }
+    for (let i = 0; i < ticks; i++) t.input(1, { a: 'move', seq: ++seq, dx: 0, dy: 0, act: i >= press && i < press + 3, wipe: false });
+    t.tick(); const now = own(m, 1).ack;
+    t.tick(40);
+    return { carry: !!s.carry, now, end: own(m, 1).ack };
+  };
+  for (const ticks of [12, 18, 24, 30]) {
+    const r = stall(ticks, 1);
+    assert.deepEqual(r, { carry: true, now: 10, end: ticks }, `${ticks} ticks`);
+  }
+  // A longer one than is kept loses the end of it, never the beginning.
+  assert.deepEqual(stall(60, 20), { carry: true, now: 10, end: 30 });
+});

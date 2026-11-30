@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -75,11 +76,26 @@ const precompress: Plugin = {
   },
 };
 
+/** The same for the same source, so that a rebuild or a restart without changes reloads nobody. */
+async function buildId() {
+  const all = await Promise.all(['shared', 'kit', 'games'].map(async d => (await readdir(join(root, d), { recursive: true, withFileTypes: true })).filter(f => f.isFile()).map(f => join(f.parentPath, f.name))));
+  const files = [...all.flat(), join(root, 'package-lock.json'), join(root, 'vite.config.ts')].filter(f => !/(\.test\.ts|\.md)$/.test(f)), hash = createHash('sha256');
+  for (const f of files.sort()) hash.update(relative(root, f) + '\0').update(createHash('sha256').update(await readFile(f)).digest());
+  return hash.digest('hex').slice(0, 12);
+}
+let id = '';
+/** Tells the page which build it is, and leaves the same where the server reads it (shared/server/web.ts). Nobody is served that file. */
+const build: Plugin = {
+  name: 'build-id',
+  async config(_config, { command }) { id = command === 'build' ? await buildId() : ''; return { define: { __BUILD__: JSON.stringify(id) } }; },
+  generateBundle() { this.emitFile({ type: 'asset', fileName: 'build.txt', source: id }); },
+};
+
 const server = `http://localhost:${process.env.PORT ?? 3000}`;
 export default defineConfig({
   root: join(root, 'shared/client'),
   base: './', // works wherever the page is served from
-  plugins: [svgText, gameInfo, preact(), chunkList, onlyWoff2, precompress],
+  plugins: [svgText, gameInfo, preact(), chunkList, onlyWoff2, precompress, build],
   build: {
     outDir: join(root, 'dist'), emptyOutDir: true, target: 'esnext', assetsInlineLimit: 0, chunkSizeWarningLimit: 800,
     // Named after the game it is for.

@@ -10,6 +10,7 @@ import { tutorial } from './tutorial.ts';
 import art from './art.svg';
 import { COLORS, TICK } from '../../shared/protocol.ts';
 import * as A from '../../shared/client/audio.ts';
+import { replaying } from '../../shared/client/replay.ts';
 import { Flash, Floats, Particles, Shake } from '../../kit/canvas/fx.ts';
 import { still } from '../../kit/canvas/motion.ts';
 import { Owed, glide } from '../../kit/canvas/smooth.ts';
@@ -158,7 +159,7 @@ function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, G.Own> {
     else if (e.e === 'honk') { honks.set(e.id, now); A.effect(S.honk(color(e.id)), t, p); }
     else if (e.e === 'steal') {
       const by = e.by!, thief = ahead.find(by), mark = ahead.find(e.id), pct = Math.round(e.n! * 100);
-      if (thief && mark) arcs.push({ x: mark.x, y: mark.y, x2: thief.x, y2: thief.y, a: 1, at: now, by, id: e.id });
+      if (thief && mark && !replaying()) arcs.push({ x: mark.x, y: mark.y, x2: thief.x, y2: thief.y, a: 1, at: now, by, id: e.id });
       burst(e.x, e.y, 0.5, ['#fff59a', '#ffffff', GOLD], mine ? 16 : 8, 11, 0.5);
       if (mine) { A.effect(S.steal(by === myId), t, p); word(by === myId ? `+${pct}%` : `-${pct}%`, e.x, e.y + 2, by === myId ? '#9dffa5' : RED); ctx.feed(by === myId ? `You took ${pct}% off ${who(e.id)}` : `${who(by)} took ${pct}% off you`); if (e.id === myId) shake.hit(0.25); }
       else A.effect(S.bump, t, p);

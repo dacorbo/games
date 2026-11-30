@@ -56,7 +56,7 @@ export class PigeonMatch implements GameMatch<G.View, G.Own, G.Input> {
     this.wait = this.settings.cool / 2;
     this.table = new Seats(ctx, (id, color): Seat => ({
       id, color, name: this.table.name(id), x: 0, y: 0, carry: null, job: null,
-      eye: 0, cleared: false, caged: 0, safe: 0, found: null, inbox: new Metered(), quiet: 0,
+      eye: 0, cleared: false, caged: 0, safe: 0, found: null, inbox: new Metered({ queue: 30, credit: 10, perTick: Infinity, cushion: 0, full: 'refuse' }), quiet: 0,
       act: false, wipe: false, press: false, spent: false, called: -9, talked: -9,
     }));
     this.table.addPeople();

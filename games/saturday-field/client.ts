@@ -1,5 +1,6 @@
 // The field itself, with three.js, is fetched once this has loaded, so that the tutorial doesn't wait for it.
 import './style.css';
+import { replay } from '../../shared/client/replay.ts';
 import { Outdated, part } from '../../shared/client/load.ts';
 import { GAME, type Settings } from './rules.ts';
 import type { Own, View } from './protocol.ts';
@@ -33,7 +34,7 @@ function open(ctx: Context<Settings, Input>): Screen<View, Own> {
     if (gone) return;
     try {
       const s = arena.arena(ctx, words => card.show(words === null ? null : { words }));
-      for (const [v, o] of waiting) s.view(v, o);
+      replay(waiting, ([v, o]) => s.view(v, o));
       waiting = []; screen = s;
     } catch (e) {
       console.error(e);

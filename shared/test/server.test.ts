@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer, type AddressInfo } from 'node:net';
 import WebSocket from 'ws';
+import { buildOf } from '../server/web.ts';
 
 /** The real server, with rooms that can be made to break: BAD on every tick, BYE when someone leaves. */
 async function serve() {
@@ -40,7 +41,8 @@ test('bad messages and broken rooms never take the server down', { timeout: 20_0
   const go = async (m: object) => { const r = await say(port, m); opened.push(r.ws); return r; };
   try {
     const safe = await go(join('Safe', 'AAA'));
-    assert.equal(safe.reply.t, 'joined');
+    const build = buildOf(); // whatever is in dist, if anything
+    assert.equal(safe.reply.t, 'joined'); assert.equal(safe.reply.build, build);
     const hostile = { toString: 1, valueOf: 1 };
     assert.equal((await go(join(hostile, 'AAA'))).reply.text, 'Enter a name first.');
     assert.equal((await go(join('Eve', hostile))).reply.t, 'joined');
@@ -62,14 +64,14 @@ test('bad messages and broken rooms never take the server down', { timeout: 20_0
     assert.equal((await watch(hostile)).reply.text, 'Room codes are 3 letters or numbers.');
     assert.equal((await watch('??')).reply.text, 'Room codes are 3 letters or numbers.');
     const gone = await watch('new'), early = await watch('new');
-    assert.deepEqual(gone.reply, { t: 'waiting', code: 'NEW' });
-    assert.deepEqual(early.reply, { t: 'waiting', code: 'NEW' });
+    assert.deepEqual(gone.reply, { t: 'waiting', code: 'NEW', build });
+    assert.deepEqual(early.reply, { t: 'waiting', code: 'NEW', build });
     for (const m of [join('Sneak', 'NEW'), { t: 'watch', code: 'AAA' }]) early.ws.send(JSON.stringify(m)); // ignored while waiting
     gone.ws.send(JSON.stringify({ t: 'leave' })); await gone.closed;
     const heard = new Promise<any[]>(done => { const all: any[] = []; early.ws.on('message', d => { all.push(JSON.parse(String(d))); if (all.length === 2) done(all); }); });
     assert.equal((await go(join('Maker', 'new'))).reply.created, true);
     const [first, second] = await heard;
-    assert.deepEqual(first, { t: 'watching', code: 'NEW' });
+    assert.deepEqual(first, { t: 'watching', code: 'NEW', build });
     assert.deepEqual([second.t, second.room.spectators, second.room.players.length], ['room', 1, 1]);
     // Spectators of a room that closes wait for the next one, without reconnecting.
     const again = await go(join('Bye', 'BYE')), fan = await watch('BYE');
@@ -81,7 +83,7 @@ test('bad messages and broken rooms never take the server down', { timeout: 20_0
     assert.equal((await go(join('Bye', 'BYE'))).reply.created, true);
     await reopened;
     const eye = await watch('aaa');
-    assert.deepEqual(eye.reply, { t: 'watching', code: 'AAA' });
+    assert.deepEqual(eye.reply, { t: 'watching', code: 'AAA', build });
     for (const m of [{ t: 'pick', game: 'boom-party' }, join('Sneak', 'AAA'), { t: 'start' }, { t: 'host', id: 1 }, { t: 'input', data: 1 }]) eye.ws.send(JSON.stringify(m));
     const back = new Promise<any[]>(done => { const all: any[] = []; eye.ws.on('message', d => { const r = JSON.parse(String(d)); all.push(r); if (r.t === 'sync') done(all); }); });
     eye.ws.send(JSON.stringify({ t: 'sync', at: 1 }));

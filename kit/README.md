@@ -57,7 +57,7 @@ oneOf(words), text(most)
 ```ts
 class Inbox<C>(idle: C, merge?: (next: C, skipped: C) => C)      // the five racers
   push(seq: unknown, k: C): void   next(): C   reset(): void   ack: number
-class Metered<C>(most = 12)                                       // boom-party, night-shift
+class Metered<C>({ queue = 12, credit = 12, perTick = 2, cushion = 1, full = 'oldest' })   // boom-party, night-shift, stool-pigeon
   push(seq: unknown, k: C): void   drain(apply: (k: C) => void): void   drop(): void   reset(): void   ack
 class Predictor<C>(limit = AHEAD /* 45 */)
   send(k: C, keep = true): C & { seq }    // numbers it and keeps it

@@ -8,6 +8,7 @@ import { LEAD } from '../../shared/music.ts';
 import { COLORS } from '../../shared/protocol.ts';
 import { BRAWLS } from './music.ts';
 import * as A from '../../shared/client/audio.ts';
+import { replaying } from '../../shared/client/replay.ts';
 import { pen, shade } from '../../shared/client/draw.ts';
 import { Floats, Shake } from '../../kit/canvas/fx.ts';
 import { still } from '../../kit/canvas/motion.ts';
@@ -51,6 +52,7 @@ function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, G.Own> {
   let judged: { text: string; color: string; at: number; off: number } | null = null, passed = -1;
   let errors: number[] = []; // how far off each soundcheck press was, for shifting the beat to fit
   let bursts: { x: number; y: number; at: number; color: string; big: boolean }[] = [];
+  const spark = (b: (typeof bursts)[number]) => { if (!replaying()) bursts.push(b); };
 
   const name = (id: number) => (isRobot(id) ? robotName(G.BOT_NAMES, id) : ctx.players().find(p => p.id === id)?.name ?? 'Someone');
   const me = () => snap?.fighters.find(f => f.id === myId);
@@ -170,7 +172,7 @@ function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, G.Own> {
     for (const f of m.fighters) {
       const l = look(f), old = before?.fighters.find(o => o.id === f.id);
       if (f.life !== 'in') { if (l.gone === Infinity) l.gone = now; continue; }
-      if (l.gone !== Infinity) { Object.assign(l, { gone: Infinity, x: f.x, y: f.y, fx: f.x, fy: f.y, at: -9, act: 'rest' }); bursts.push({ x: f.x, y: f.y, at: now, color: COLORS[f.color], big: false }); }
+      if (l.gone !== Infinity) { Object.assign(l, { gone: Infinity, x: f.x, y: f.y, fx: f.x, fy: f.y, at: -9, act: 'rest' }); spark({ x: f.x, y: f.y, at: now, color: COLORS[f.color], big: false }); }
       // Until the beat a hop was for has settled, the hop stands.
       if (f.id === myId && predicted && predicted.beat >= m.next) continue;
       if (old || f.id === myId) moveTo(l, f.x, f.y, now);
@@ -216,7 +218,7 @@ function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, G.Own> {
       Object.assign(l, { act: e.act, d: e.d, solo: e.solo, actAt: now });
       playInTime(e.act === 'trip' ? S.trip : S.voice(f.color), x);
     } else if (e.e === 'hit') {
-      l.hitAt = now; bursts.push({ x: l.x, y: l.y, at: now, color: '#fff3b0', big: e.solo });
+      l.hitAt = now; spark({ x: l.x, y: l.y, at: now, color: '#fff3b0', big: e.solo });
       if (e.id === myId || e.solo) shake.hit(0.18);
       playInTime(e.by ? S.hit(e.solo) : S.lights, x);
       word(l, e.solo ? 'Solo!' : 'Hit');
@@ -225,7 +227,7 @@ function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, G.Own> {
     else if (e.e === 'shove') { word(l, 'Shove'); playInTime(S.shove, x); }
     else if (e.e === 'out') {
       Object.assign(l, { gone: now, how: e.how });
-      bursts.push({ x: l.x, y: l.y, at: now, color: COLORS[f.color], big: true });
+      spark({ x: l.x, y: l.y, at: now, color: COLORS[f.color], big: true });
       playInTime(S.out(e.id === myId), x);
       ctx.feed(e.by ? `${name(e.by)} ${e.how === 'hit' ? 'knocked out' : 'sent off'} ${name(e.id)}` : e.how === 'lights' ? `The lights got ${name(e.id)}` : `${name(e.id)} fell`);
     }

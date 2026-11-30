@@ -5,6 +5,7 @@ import { onKey } from '../../kit/input/guard.ts';
 import { same, text } from '../../kit/ui/dom.ts';
 import { TICK, type RoomView } from '../protocol.ts';
 import * as A from './audio.ts';
+import { Update, act } from './update.tsx';
 import { crowd, inGame, moved } from './facts.ts';
 import { gameOf } from './games.ts';
 import { drawHeirs, handOver } from './heirs.tsx';
@@ -79,6 +80,8 @@ function draw() {
   put('tools', <Tools s={s} redraw={draw} handOver={handOver} leave={leave} />);
   if (s.waiting) put('waiting', <Waiting s={s} />);
   drawHeirs(s);
+  put('update', <Update s={s} />);
+  act(s);
   if (!room) return;
   const g = gameOf(room.game);
   put('party', <Party s={s} room={room} />);

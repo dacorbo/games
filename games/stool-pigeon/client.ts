@@ -6,6 +6,7 @@ import { tutorial } from './tutorial.ts';
 import art from './art.svg';
 import { COLORS, TICK } from '../../shared/protocol.ts';
 import * as A from '../../shared/client/audio.ts';
+import { replaying } from '../../shared/client/replay.ts';
 import { pen } from '../../shared/client/draw.ts';
 import { Timeline } from '../../shared/client/timeline.ts';
 import { Floats } from '../../kit/canvas/fx.ts';
@@ -240,15 +241,15 @@ function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, G.Own> {
   function onEvent(e: G.GameEvent, m: G.View, now: number) {
     const p = 'id' in e ? m.players.find(q => q.id === e.id) : undefined, pan = p ? (p.x / G.W) * 2 - 1 : 0;
     const play = (s: (k: A.Kit) => void) => A.effect(s, m.clock, pan);
-    const say = (id: number, s: string) => { says.set(id, { text: s, at: now }); ctx.feed(`${who(id)}: ${s}`); play(S.coo(p?.color ?? 0)); };
+    const say = (id: number, s: string) => { if (!replaying()) says.set(id, { text: s, at: now }); ctx.feed(`${who(id)}: ${s}`); play(S.coo(p?.color ?? 0)); };
     switch (e.e) {
       case 'take': play(S.take); break;
       case 'put': play(S.put); break;
       case 'stamp': play(S.stamp); break;
       case 'wiped': play(S.wiped); break;
-      case 'launch': play(S.launch); birds.push({ at: now, y: 5 }); break;
+      case 'launch': play(S.launch); if (!replaying()) birds.push({ at: now, y: 5 }); break;
       case 'home': play(S.home); puffs.add('Delivered!', 16.2, 3.4, { color: '#a9f0c8' }); break;
-      case 'caught': play(S.caught); flash = now; puffs.add('The cat got it!', 15.6, 3.4, { color: '#ff8f7a' }); ctx.feed('The cat caught a letter'); break;
+      case 'caught': play(S.caught); if (!replaying()) flash = now; puffs.add('The cat got it!', 15.6, 3.4, { color: '#ff8f7a' }); ctx.feed('The cat caught a letter'); break;
       case 'call': say(e.id, e.n >= 2 ? `The ${G.TITLES[e.station].toLowerCase()} ${G.CALLS[e.n]}` : G.CALLS[e.n]); break;
       case 'talk': say(e.id, e.text); break;
       case 'grill': play(S.grill); target = null; ctx.feed(`${who(e.id)} is on the stool`); break;

@@ -11,6 +11,8 @@ export class Keys {
     this.held.add(code); this.taps.set(code, at);
     return true;
   }
+  /** Still down, as a key that repeats says it is. Not a tap. */
+  hold(code: string) { this.held.add(code); }
   release(code: string) { this.held.delete(code); }
   clear() { this.held.clear(); this.taps.clear(); this.now.clear(); }
   /** Call once a tick, before asking anything. */

@@ -33,8 +33,13 @@ export class Seats<S extends Seat> {
   addPeople() { for (const p of this.room.players()) if (p.connected) this.add(p.id, p.color); }
   add(id: number, color: number): S { const s = this.make(id, color); this.list.push(s); return s; }
   drop(s: S) { this.list = this.list.filter(q => q !== s); }
-  /** An id no robot in this match has had. */
-  newRobotId() { while (this.find(robotId(this.made))) this.made++; return robotId(this.made++); }
+  /** An id no robot in this match has had, and a name none of them has while there is one to spare. */
+  newRobotId() {
+    const taken = this.robots.map(r => this.name(r.id));
+    const no = (id: number) => this.find(id) || (taken.length < this.names.length && taken.includes(robotName(this.names, id)));
+    while (no(robotId(this.made))) this.made++;
+    return robotId(this.made++);
+  }
   addRobot(color = this.spare()): S { return this.add(this.newRobotId(), Math.max(0, color)); }
   /**
    * Makes there be `want` robots, as far as there are seats and colors. The newest go first, unless `worst` says otherwise.

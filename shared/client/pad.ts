@@ -1,7 +1,7 @@
 // Xbox-style controllers, through the browser's Gamepad API.
 
 /** Where each button sits in the standard layout. */
-export const B = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, up: 12, down: 13, left: 14, right: 15 } as const;
+export const B = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, up: 12, down: 13, left: 14, right: 15, menu: 9 } as const;
 type Button = keyof typeof B;
 type Stick = { x: number; y: number };
 

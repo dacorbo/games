@@ -7,6 +7,7 @@ import art from './art.svg';
 import { COLORS, TICK } from '../../shared/protocol.ts';
 import { LEAD } from '../../shared/music.ts';
 import * as A from '../../shared/client/audio.ts';
+import { replaying } from '../../shared/client/replay.ts';
 import { hash, pen, shade } from '../../shared/client/draw.ts';
 import { Timeline } from '../../shared/client/timeline.ts';
 import { Particles, Shake } from '../../kit/canvas/fx.ts';
@@ -171,7 +172,7 @@ function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, G.Own> {
     }
     else if (e.e === 'bounce') A.effect(S.bounce, clock, pan(e.cell));
     else if (e.e === 'boom') {
-      booms.push({ cells: e.cells, at: now });
+      if (!replaying()) booms.push({ cells: e.cells, at: now });
       shake.hit(0.25);
       A.effect(S.boom(e.boxes.length), clock, pan(e.cells[0]));
       debris(e.boxes, 6);

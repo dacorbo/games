@@ -8,6 +8,7 @@ import { tutorial } from './tutorial.ts';
 import art from './art.svg';
 import { COLORS } from '../../shared/protocol.ts';
 import * as A from '../../shared/client/audio.ts';
+import { asNow, replaying } from '../../shared/client/replay.ts';
 import { pen, shade } from '../../shared/client/draw.ts';
 import { Timeline } from '../../shared/client/timeline.ts';
 import { Floats, Particles } from '../../kit/canvas/fx.ts';
@@ -66,7 +67,7 @@ function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, null> {
     course = P.compile(levels[m.holes[m.hole]]);
     timeline.push(m, now);
     // Effects wait for the balls, which are drawn a moment in the past.
-    for (const e of m.events) { sound(e, m.clock); later.push({ at: now + BEHIND, run: () => show(e, performance.now() / 1000) }); }
+    for (const e of m.events) { sound(e, m.clock); later.push({ at: now + BEHIND, run: asNow(() => show(e, performance.now() / 1000)) }); }
     hud(m);
   }
 
@@ -216,7 +217,7 @@ function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, null> {
       if (p) puff(PERK[e.perk][0] + '!', p.x, p.y, 0.5, '#e8c8ff');
       ctx.feed(e.perk === 'dizzy' ? `${who(e.id)} made everyone dizzy` : `${who(e.id)} got a ${PERK[e.perk][0].toLowerCase()}`);
     } else if (e.e === 'failed') { ctx.feed(`${who(e.id)} gave up`); if (p) puff('Picked up', p.x, p.y, 0.5, '#fff6e0'); }
-    else if (e.e === 'taunt') bubbles.set(e.id, { text: G.TAUNTS[e.n], at: now });
+    else if (e.e === 'taunt' && !replaying()) bubbles.set(e.id, { text: G.TAUNTS[e.n], at: now });
   }
 
   // ---- drawing ----

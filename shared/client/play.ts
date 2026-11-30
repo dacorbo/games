@@ -5,6 +5,7 @@ import { partOf } from './games.ts';
 import { showLoading, trouble } from './load.ts';
 import type { Marks } from './match.tsx';
 import { $ } from './page.ts';
+import { replay, replaying } from './replay.ts';
 import type { Session } from './session.ts';
 
 const HOLD = 300, LINES = 6;
@@ -25,7 +26,7 @@ export class Play {
     $('stage').replaceChildren(); $('feed').replaceChildren();
     for (const id of ['clock', 'hint', 'banner']) text($(id), '');
   }
-  feed(s: string) { $('feed').prepend(el('p', '', s)); while ($('feed').children.length > LINES) $('feed').lastChild!.remove(); }
+  feed(s: string) { if (replaying()) return; $('feed').prepend(el('p', '', s)); while ($('feed').children.length > LINES) $('feed').lastChild!.remove(); }
   banner(s: string) { text($('banner'), s); }
   seen(view: unknown, own: unknown) {
     if (this.screen) this.screen.view(view, own);
@@ -36,12 +37,13 @@ export class Play {
     const c = (this.closing = new AbortController()), it = partOf(g);
     if (it.now) return this.show(g, it.now, c.signal);
     showLoading($('stage'), g.info.name, it, () => this.closing === c, game => {
-      // Too late to catch up from what was held. Coming back in gets everything afresh.
+      // Too late to catch up from what was held, and old ones can't just be left out: some games' views say only what has
+      // changed, and nothing here knows which. Coming back in gets everything afresh.
       if (!this.held) return this.s.reconnect();
       const early = this.held;
       $('stage').replaceChildren();
       this.show(g, game, c.signal);
-      for (const [v, o] of early) this.screen?.view(v, o);
+      replay(early, ([v, o]) => this.screen?.view(v, o));
     });
   }
   private show(g: Manifest, game: ClientGame, signal: AbortSignal) {

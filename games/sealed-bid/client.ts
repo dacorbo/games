@@ -124,15 +124,15 @@ function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, G.Own> {
   function doing(d: Desk): ComponentChild {
     switch (d.k) {
       case 'told': return h('p', { class: 'sb-quote' }, icon(d.claim), `“I saw ${said(d.claim)}.”`);
-      case 'claim': return h('div', { class: 'sb-opts' }, G.KINDS.map(k => h(Button, { key: k, cls: 'sb-opt', act: () => send({ a: 'claim', lot: m!.lot, kind: k }) }, icon(k), h('b', null, LABEL[k]), h('small', null, does(k)))));
+      case 'claim': return h('div', { class: 'sb-opts' }, G.KINDS.map(k => h(Button, { keep: true, key: k, cls: 'sb-opt', act: () => send({ a: 'claim', lot: m!.lot, kind: k }) }, icon(k), h('b', null, LABEL[k]), h('small', null, does(k)))));
       case 'sealed': return h('span', { class: 'sb-seal', 'aria-hidden': 'true', dangerouslySetInnerHTML: { __html: ENVELOPE } });
       case 'bid': return [
-        h('div', { class: 'sb-amount' }, h(Button, { cls: 'sb-step', label: 'Bid less', act: () => bid(amount - G.STEP) }, '−'),
+        h('div', { class: 'sb-amount' }, h(Button, { keep: true, cls: 'sb-step', label: 'Bid less', act: () => bid(amount - G.STEP) }, '−'),
           h('input', { type: 'range', min: G.STEP, max: d.most, step: G.STEP, value: d.amount, 'aria-label': 'Your bid', 'aria-valuetext': `$${d.amount}`, onInput: (e: Event) => bid(Number((e.currentTarget as HTMLInputElement).value)) }),
-          h(Button, { cls: 'sb-step', label: 'Bid more', act: () => bid(amount + G.STEP) }, '+'), h('output', null, `$${d.amount}`)),
-        h('div', { class: 'sb-acts' }, h(Button, { cls: 'go', act: () => send({ a: 'bid', lot: m!.lot, n: amount }) }, `Seal $${d.amount}`), h(Button, { act: () => send({ a: 'bid', lot: m!.lot, n: 0 }) }, 'Pass')),
+          h(Button, { keep: true, cls: 'sb-step', label: 'Bid more', act: () => bid(amount + G.STEP) }, '+'), h('output', null, `$${d.amount}`)),
+        h('div', { class: 'sb-acts' }, h(Button, { keep: true, cls: 'go', act: () => send({ a: 'bid', lot: m!.lot, n: amount }) }, `Seal $${d.amount}`), h(Button, { keep: true, act: () => send({ a: 'bid', lot: m!.lot, n: 0 }) }, 'Pass')),
       ];
-      case 'next': return Button({ cls: 'go', act: () => send({ a: 'ready', lot: m!.lot }), disabled: d.done, children: d.label });
+      case 'next': return Button({ keep: true, cls: 'go', act: () => send({ a: 'ready', lot: m!.lot }), disabled: d.done, children: d.label });
       case 'table': return Scores({ rows: d.rows, id: p => p.id, me: p => p.id === d.mine, color: p => p.color, cls: 'sb-table', columns: [
         { cell: p => placeOf(d.rows, p, q => q.worth) }, { head: 'Bidder', name: true, cell: p => p.name }, { head: 'Money', cell: p => `$${p.cash}` },
         ...['Cloth', 'Metal', 'China'].map((head, i) => ({ head, cell: (p: Row) => `$${p.stock[i]}` })), { head: 'Lies', cell: p => p.fibs }, { head: 'Total', cls: 'sum', cell: p => `$${p.worth}` },

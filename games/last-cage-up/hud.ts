@@ -1,6 +1,7 @@
 // Everything written over the mine: the bell, the cage's scales, who leads, what you carry, and the pay packets.
 import * as G from './rules.ts';
 import { oreSprite, paintMiner, paintOperator } from './folk.ts';
+import { replaying } from '../../shared/client/replay.ts';
 import { COLORS } from '../../shared/protocol.ts';
 import { nth } from '../../kit/format.ts';
 import { placeOf, ranked } from '../../kit/match/standings.ts';
@@ -94,9 +95,10 @@ export class Hud {
   }
 
   /** The operator passes a remark. */
-  say(s: string, now: number, secs = 4.5) { this.opText.textContent = s; this.op.hidden = false; this.opUntil = now + secs; this.talk = now + Math.min(2.2, 0.4 + s.length * 0.035); replay(this.op, 'in'); }
+  say(s: string, now: number, secs = 4.5) { if (replaying()) return; this.opText.textContent = s; this.op.hidden = false; this.opUntil = now + secs; this.talk = now + Math.min(2.2, 0.4 + s.length * 0.035); replay(this.op, 'in'); }
   /** Big words across the middle. */
   call(s: string, color: string, now: number, small = '', secs = 2) {
+    if (replaying()) return;
     this.shout.show({ s, small }); this.shoutUntil = now + secs;
     this.shout.root.style.setProperty('--c', color); replay(this.shout.root, 'in');
   }
@@ -140,6 +142,7 @@ export class Hud {
   }
   /** What each rider got, and what the rest didn't. */
   pay(lines: G.Line[], v: G.View, n: { myId: number; name: (id: number) => string; watching: boolean }, trip: number, now: number) {
+    if (replaying()) return;
     const sum = (l: G.Line) => l.ore + l.bonus + l.split, me = lines.find(l => l.id === n.myId);
     const who = (id: number) => ({ id, color: v.players.find(q => q.id === id)?.color ?? 0, name: n.name(id) }), mine = (id: number) => (id === n.myId ? 'me' : '');
     this.slip.show({

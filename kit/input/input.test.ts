@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Keys } from './keys.ts';
 import { nextSpot, stepping } from './focus.ts';
 import { busy } from './guard.ts';
+import { firstOf } from './push.ts';
 import { numberIn, oneOf, preference } from './store.ts';
 
 test('a tap shorter than a tick counts once, and a stale one not at all', () => {
@@ -31,6 +32,22 @@ test('opposite keys cancel, what is held beats what was tapped, and leaving lets
   k.press('l', 1); k.release('l'); k.read(1); assert.equal(k.axis(['l'], ['r']), 1);
   k.clear(); k.read(1); assert.equal(k.axis(['l'], ['r']), 0);
   k.press('l', 1); k.release('l'); k.read(1); assert.equal(k.axis(['l'], ['r']), -1);
+});
+
+test('a key that only repeats is held, but was not pressed', () => {
+  const k = new Keys();
+  k.hold('a'); k.read(1);
+  assert.ok(k.on(['a']) && k.down(['a']) && !k.hit(['a'])); assert.equal(k.axis([], ['a']), 1);
+  assert.ok(!k.press('a', 1), 'already down');
+  k.release('a'); k.read(1); assert.ok(!k.on(['a']));
+});
+
+test('each way is taken from the first thing that pushes it', () => {
+  const keys = (x: number, y: number) => ({ x, y, dx: x, dy: y, from: 'keys' }) as const, stick = { x: 0.6, y: 0.2, dx: 1, dy: 0, from: 'pad' } as const;
+  assert.deepEqual(firstOf(keys(0, -1), stick), { x: 0.6, dx: 1, y: -1, dy: -1, from: 'pad' });
+  assert.deepEqual(firstOf(keys(-1, 0), stick), { x: -1, dx: -1, y: 0.2, dy: 0, from: 'keys' });
+  assert.deepEqual(firstOf(keys(0, 0), stick), stick);
+  assert.deepEqual(firstOf(keys(0, 0)), { x: 0, dx: 0, y: 0, dy: 0, from: null });
 });
 
 test('keys belong to fields, dialogs and, unless asked, buttons', () => {

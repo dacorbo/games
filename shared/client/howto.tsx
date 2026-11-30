@@ -2,12 +2,12 @@
 import { render } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { Settings } from '../protocol.ts';
+import { still } from '../../kit/canvas/motion.ts';
 import { fit } from './draw.ts';
 import type { ClientGame } from './game.ts';
 import { showLoading, type Part } from './load.ts';
 import { kit, type Kit, type Picture, type Step, type Tutorial } from './tutorial.ts';
 
-const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const showing = new Map<Element, { g: CanvasRenderingContext2D; picture: Picture; kit: Kit }>(), all = new Map<Element, Picture>();
 const watch = new IntersectionObserver(list => {
   for (const { target, isIntersecting } of list) {
@@ -25,7 +25,7 @@ export function drawPictures(now: number) {
     g.setTransform(k, 0, 0, k, -x * k, -y * k);
     g.save();
     // A picture that can't be drawn must not stop the game's own drawing.
-    try { picture.draw(kit, reduced ? picture.still : now % picture.loop); } catch (e) { showing.delete(cv); all.delete(cv); console.error(e); }
+    try { picture.draw(kit, still() ? picture.still : now % picture.loop); } catch (e) { showing.delete(cv); all.delete(cv); console.error(e); }
     g.restore();
   }
 }

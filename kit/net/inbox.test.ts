@@ -83,3 +83,32 @@ test('a metered queue does what the hand-rolled ones did, and never outruns real
     assert.ok(ran <= 600);
   }
 });
+
+// As Stool Pigeon had it: longer, refusing what doesn't fit, and as many at once as are owed.
+class Saved {
+  queue: { seq: number; n: number }[] = []; ack = 0; credit = 0;
+  push(seq: unknown, n: number) {
+    if (!Number.isSafeInteger(seq) || (seq as number) <= (this.queue.at(-1)?.seq ?? this.ack) || this.queue.length >= 30) return;
+    this.queue.push({ seq: seq as number, n });
+  }
+  drain(apply: (n: number) => void) {
+    this.credit = Math.min(10, this.credit + 1);
+    while (this.queue.length && this.credit >= 1) { const i = this.queue.shift()!; this.credit--; this.ack = i.seq; apply(i.n); }
+  }
+}
+test('a metered queue can have limits of its own, and does what Stool Pigeon’s did after stalls of any length', () => {
+  let most = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const r = seeded(seed), was = new Saved(), now = new Metered<number>({ queue: 30, credit: 10, perTick: Infinity, cushion: 0, full: 'refuse' });
+    for (let t = 0, seq = 0, until = 0, late: number[] = []; t < 900; t++) {
+      late.push(++seq);
+      if (t >= until) { for (const s of late) { was.push(s, s); now.push(s, s); } late = []; if (r() < 0.05) until = t + 6 + r() * 60; }
+      if (r() < 0.004) { was.queue = []; was.ack = seq = 0; now.reset(); }
+      const a: number[] = [], b: number[] = [];
+      was.drain(n => a.push(n)); now.drain(n => b.push(n));
+      assert.deepEqual(b, a); assert.equal(now.ack, was.ack);
+      most = Math.max(most, b.length);
+    }
+  }
+  assert.equal(most, 10);
+});

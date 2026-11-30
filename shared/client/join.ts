@@ -1,6 +1,7 @@
 // The front page. It is all in index.html, so that it shows at once.
 import { text } from '../../kit/ui/dom.ts';
 import { CODE } from '../protocol.ts';
+import { comingBack } from './fresh.ts';
 import { startAudio } from './audio.ts';
 import { linked } from './links.ts';
 import { names } from './memory.ts';
@@ -40,4 +41,9 @@ export function joinScreen(s: Session) {
   if (watchMode()) codeBox.focus();
   $('form').onsubmit = e => { e.preventDefault(); enter(codeBox.value, true); };
   $('create').onclick = () => enter('', false);
+  const back = comingBack();
+  if (back && CODE.test(back.code)) {
+    startAudio(); // silent until something is pressed
+    s.enter({ ...back, name: back.spectating ? undefined : back.name });
+  }
 }

@@ -36,25 +36,35 @@ export class Inbox<C> {
   reset() { this.ack = 0; this.queue = []; this.held = this.idle; this.dry = this.spare = this.least = 0; }
 }
 
+export type MeteredOptions = {
+  /** How many can be waiting, and which goes when one too many arrives. */
+  queue?: number; full?: 'oldest' | 'refuse';
+  /** How many ticks can be owed, and run in one to catch up. */
+  credit?: number; perTick?: number;
+  /** Catching up leaves this many waiting. */
+  cushion?: number;
+};
 /** Runs each control exactly once or not at all. Earned credit absorbs jitter without letting anyone move faster than real time. */
 export class Metered<C> {
   ack = 0;
   private queue: { seq: number; k: C }[] = [];
   private credit = 0;
-  private most: number;
-  /** `most` is how many ticks can be waiting, or owed. */
-  constructor(most = 12) { this.most = most; }
+  private o: Required<MeteredOptions>;
+  constructor(o: MeteredOptions = {}) { this.o = { queue: 12, credit: 12, perTick: 2, cushion: 1, full: 'oldest', ...o }; }
 
   push(seq: unknown, k: C) {
     if (!Number.isSafeInteger(seq) || (seq as number) <= (this.queue.at(-1)?.seq ?? this.ack)) return;
+    const { queue, full } = this.o;
+    if (full === 'refuse' && this.queue.length >= queue) return;
     this.queue.push({ seq: seq as number, k });
-    if (this.queue.length > this.most) this.queue.shift();
+    if (this.queue.length > queue) this.queue.shift();
   }
-  /** Call once a tick. `apply` runs once, not at all, or twice to catch up. */
+  /** Call once a tick. `apply` runs once, not at all, or more to catch up. */
   drain(apply: (k: C) => void) {
-    this.credit = Math.min(this.most, this.credit + 1);
-    for (let n = 0; n < 2 && this.queue.length && this.credit >= 1; n++) {
-      if (n && this.queue.length < 2) break;
+    const { credit, perTick, cushion } = this.o;
+    this.credit = Math.min(credit, this.credit + 1);
+    for (let n = 0; n < perTick && this.queue.length && this.credit >= 1; n++) {
+      if (n && this.queue.length <= cushion) break;
       this.credit--;
       const { seq, k } = this.queue.shift()!;
       this.ack = seq;

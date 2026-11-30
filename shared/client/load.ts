@@ -9,6 +9,8 @@ export class Outdated extends Error {}
 export type Part<T> = {
   /** Loads it. Safe to call again: once loaded it stays, and a try that failed is forgotten. */
   (): Promise<T>;
+  /** Runs once it has loaded, whoever it was that loaded it. Gives back what calls that off. */
+  ready(run: (it: T) => void): () => void;
   /** It, once loaded. */
   now: T | null;
   /** Only brings its files closer, for later. */
@@ -24,12 +26,20 @@ export function part<T>(path: string, get: () => Promise<T>): Part<T> {
     await r.arrayBuffer();
   }));
   let loading: Promise<T> | null = null, fetching: Promise<unknown> | null = null;
+  const waiting = new Set<(it: T) => void>();
   const fetched = () => fetching ??= files().catch(e => { fetching = null; throw e; });
   const load = () => loading ??= (async () => {
     await fetched();
-    try { return (p.now = await get()); } catch (e) { throw new Outdated(`${path} could not start`, { cause: e }); }
+    try { p.now = await get(); } catch (e) { throw new Outdated(`${path} could not start`, { cause: e }); }
+    // Those who asked through a try that failed are told too.
+    for (const run of [...waiting]) { waiting.delete(run); queueMicrotask(() => run(p.now!)); }
+    return p.now;
   })().catch(e => { loading = null; throw e; });
-  const p: Part<T> = Object.assign(load, { now: null as T | null, prefetch: () => void fetched().catch(() => {}) });
+  const p: Part<T> = Object.assign(load, {
+    now: null as T | null,
+    ready: (run: (it: T) => void) => { waiting.add(run); return () => void waiting.delete(run); },
+    prefetch: () => void fetched().catch(() => {}),
+  });
   return p;
 }
 
@@ -41,13 +51,18 @@ export const fonts = () => Promise.race([
 
 /** Fills `box` while `p` loads, then calls `then`. If it can't be loaded, says so and how to go on. Once `still` is false it keeps out of the way. */
 export function showLoading<T>(box: HTMLElement, name: string, p: Part<T>, still: () => boolean, then: (it: T) => void) {
+  const off = p.ready(it => { if (still()) then(it); });
   const say = (...kids: (Node | string)[]) => { const e = el('div', 'loading', ...kids); e.role = 'status'; box.replaceChildren(e); };
-  say(el('p', '', `Loading ${name}…`));
-  p().then(it => { if (still()) then(it); }, e => {
-    console.error(e);
-    if (still()) say(...trouble(e instanceof Outdated ? `${name} didn’t load. Game Night may have been updated.` : `${name} didn’t load. Check your connection.`,
-      e instanceof Outdated ? null : () => showLoading(box, name, p, still, then)));
-  });
+  const go = () => {
+    say(el('p', '', `Loading ${name}…`));
+    p().catch(e => {
+      console.error(e);
+      if (!still()) return off();
+      say(...trouble(e instanceof Outdated ? `${name} didn’t load. Game Night may have been updated.` : `${name} didn’t load. Check your connection.`,
+      e instanceof Outdated ? null : go));
+    });
+  };
+  go();
 }
 /** What went wrong, and a button to try again or else reload the page. */
 export function trouble(words: string, again: (() => void) | null): [HTMLElement, HTMLElement] {

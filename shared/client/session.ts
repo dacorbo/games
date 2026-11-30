@@ -39,6 +39,8 @@ export class Session {
   notice = '';
   /** What is said while waiting. */
   status = '';
+  /** What build of Game Night the server said it was. */
+  build = '';
   private token = '';
   private tries = 0;
   private ports: Ports;
@@ -54,12 +56,12 @@ export class Session {
         sync: m => ports.clock.sample(m.at, m.clock),
         error: m => { if (this.joined) this.exit(m.text); else this.complain(m.text); },
         joined: m => {
-          this.id = m.id; this.token = m.token; ports.tokens.set(m.code, m.token);
+          this.build = m.build ?? ''; this.id = m.id; this.token = m.token; ports.tokens.set(m.code, m.token);
           // `code` is still the one that was asked for, or none.
           this.entered(m.code, m.created && this.code ? `No one was using ${m.code}, so you started a new room with it.` : '');
         },
-        watching: m => this.entered(m.code),
-        waiting: m => this.entered(m.code, '', true),
+        watching: m => { this.build = m.build ?? ''; this.entered(m.code); },
+        waiting: m => { this.build = m.build ?? ''; this.entered(m.code, '', true); },
         room: m => this.update(m.room),
       },
     });

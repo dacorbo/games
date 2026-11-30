@@ -142,3 +142,13 @@ test('coming last on purpose, every lap or every other, and wrecking every ride 
   const [wreck] = season((m, c, k) => (m.lap < 5 && left(m, c) < 320 && c.cond > 10 ? { x: Math.floor(m.t) % 2 ? 1 : -1, y: 1, d: false } : k));
   for (const [name, s] of [['last', last], ['every other', turns], ['wrecking', wreck]] as const) assert.ok(s < race * 0.9, `${name} scored ${s} against ${race}`);
 });
+test('a newcomer never shares a color with the last driver, who left for good', () => {
+  const { m, people, until, join, lap, remove } = setup(1, { laps: 3 });
+  for (const b of m.racers.robots) m.racers.drop(b);
+  until('race'); join(2, 1); remove(1); // their seat stays, and the room gives their color away
+  join(3, 0); lap(1); until('pick'); until('grid');
+  assert.deepEqual(people.map(p => p.id), [2, 3]);
+  assert.equal(m.racers.find(3)!.color, 0);
+  const worn = m.view().racers.map(r => r.color);
+  assert.equal(new Set(worn).size, worn.length, worn.join());
+});

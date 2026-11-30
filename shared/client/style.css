@@ -20,6 +20,8 @@ body.pad :focus{outline:3px solid var(--go);outline-offset:3px}body.pad #rules :
 [data-screen=game]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 [data-screen=game] input{-webkit-user-select:text;user-select:text}
 
+#update:empty{display:none}#update{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.4rem 1rem;padding:.5rem 1rem;background:var(--go);color:var(--go-ink);font-weight:700;text-align:center}#update button{padding:.25em .9em}#update :focus-visible,body.pad #update :focus{outline-color:var(--go-ink)}#update kbd{font:inherit}body:not(.pad) #update kbd{display:none}
+
 .tiles{display:flex;gap:.6rem;position:relative;width:max-content}
 .tiles i{display:grid;place-items:center;width:1.5em;height:1.6em;border-radius:.2em;background:#fff6e0;color:#12312b;box-shadow:0 .09em 0 #cdbf9d;font:normal 2.6rem/1 "Bagel Fat One"}
 #title{display:flex;align-items:center;gap:.7rem;min-width:0}#badge{background:var(--go);color:var(--go-ink);font-weight:700;font-size:.9rem;padding:.1em .7em;border-radius:1em}#crowd:not(:empty):before{content:" · "}#gamecrowd:empty{display:none}#gamecrowd{margin-top:.7rem;font-size:.9rem;opacity:.85}
