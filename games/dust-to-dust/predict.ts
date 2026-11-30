@@ -14,6 +14,8 @@ export class Predictor {
   cars: Ran[] = [];
   coffins: P.Coffin[] = [];
   seq = 0;
+  /** Which hearse each coffin is in, by the server's word. A guess can be wrong, and drawing one would snap a coffin out of its hearse and back. */
+  aboard = new Map<number, number>();
   /** How far each thing is drawn from where it now belongs. Fades quickly. */
   off = new Map<number, Off>();
   boxOff = new Map<number, Off>();
@@ -23,7 +25,7 @@ export class Predictor {
 
   /** A server state, and the last of our controls it includes. Nothing moves unless the race is `going`. */
   snap(c: Course, cars: readonly Ran[], coffins: readonly P.Coffin[], ack: number, rules: P.Rules, going = true) {
-    const was = new Map(this.cars.map(b => [b.id, b])), wasBox = new Map(this.coffins.map(f => [f.id, f]));
+    const was = new Map(this.cars.map(b => [b.id, b])), wasBox = new Map(this.coffins.map(f => [f.id, f])), said = new Map(coffins.map(f => [f.id, f.by]));
     this.cars = cars.map(b => ({ ...b })); this.coffins = coffins.map(f => ({ ...f }));
     this.pending = this.pending.filter(p => p.seq > ack);
     if (going) for (const p of this.pending) this.step(c, p, rules);
@@ -34,7 +36,21 @@ export class Predictor {
       to.set(id, Math.hypot(n.x, n.z) > JUMP ? { ...NONE } : n);
     };
     for (const b of this.cars) { const w = was.get(b.id); shift(this.off, b.id, b, w && w.life !== 'out' && b.life !== 'out' ? w : undefined); }
-    for (const f of this.coffins) { const w = wasBox.get(f.id); shift(this.boxOff, f.id, f, w && !w.by && !f.by ? w : undefined); }
+    for (const f of this.coffins) {
+      const w = wasBox.get(f.id), from = this.aboard.get(f.id), by = said.get(f.id);
+      // One that has just come out starts from the back of the hearse, as drawn.
+      const q = from && !by ? this.cars.find(b => b.id === from) : undefined, o = q && (this.off.get(q.id) ?? NONE);
+      if (from) this.boxOff.delete(f.id);
+      shift(this.boxOff, f.id, f, by ? undefined : q && o ? { x: q.x + o.x - 2, z: q.z + o.z + 0.7, a: q.a + o.a, lane: q.lane + o.lane } : from ? undefined : w);
+    }
+    this.aboard = said;
+  }
+  loose(f: P.Coffin) { return !this.aboard.get(f.id); }
+  /** A hearse with the coffin the server says it has. If the guess is that it has lost it, that hangs out of the doors. */
+  shown(b: Ran): Ran {
+    let coffin = 0;
+    for (const [id, by] of this.aboard) if (by === b.id) coffin = id;
+    return coffin === b.coffin ? b : { ...b, coffin, b: b.coffin ? b.b : -1.1 };
   }
   /** One tick of our own controls. Returns what it hit. */
   tick(c: Course, k: P.Control, rules: P.Rules): P.Hit[] {

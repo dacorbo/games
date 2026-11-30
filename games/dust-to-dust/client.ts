@@ -140,7 +140,7 @@ function open(ctx: GameContext): GameScreen {
     if (e.e === 'sexton') { if (e.coffin === myId) { A.effect(S.sexton, t); tell('The sexton helps', `${dead(myId)} is waiting up ahead`, '#b8f08a'); } return; }
     if (e.e === 'finish') {
       if (!arrivals.includes(e.id)) arrivals.push(e.id);
-      const b = ahead.cars.find(q => q.id === e.id), cargo = b?.coffin ?? e.id;
+      const b = ahead.cars.find(q => q.id === e.id), cargo = b ? ahead.shown(b).coffin : e.id;
       A.effect(S.bell(arrivals.length === 1), t); burst(e.x, e.lane, 2, [COLORS[colorOf(e.id)], CREAM, '#ff8ab5'], 22, 6);
       ctx.feed(`${who(e.id)} arrived ${!cargo ? 'with nobody' : cargo === e.id ? `with ${dead(e.id)}` : `with ${dead(cargo)} by mistake`}`);
       if (e.id === myId) tell(`${nth(arrivals.length)} to the graveside`, !cargo ? 'but where is the coffin?' : cargo === e.id ? `${dead(myId)} made it` : `that isn’t ${dead(myId)}`, cargo === e.id ? '#b8f08a' : GOLD);
@@ -212,7 +212,7 @@ function open(ctx: GameContext): GameScreen {
     const cars = ahead.cars.filter(b => b.life !== 'out').map(b => {
       const o = ahead.off.get(b.id), lane = clamp(b.lane + (o?.lane ?? 0) + (b.lane < b.to ? 1 : b.lane > b.to ? -1 : 0) * Math.min(Math.abs(b.to - b.lane), step * 4.2), 0, C.LANES - 1), x = b.x + b.vx * step + (o?.x ?? 0);
       const z = b.air ? b.z + b.vz * step + (o?.z ?? 0) : C.height(course, x, lane) + (o && Math.abs(o.z) > 0.6 ? Math.max(0, o.z) : 0);
-      return { b, x, lane, z: Math.max(z, C.height(course, x, lane) - 0.05), a: b.a + (b.air ? b.w * step : 0) + (o?.a ?? 0) };
+      return { b: ahead.shown(b), x, lane, z: Math.max(z, C.height(course, x, lane) - 0.05), a: b.a + (b.air ? b.w * step : 0) + (o?.a ?? 0) };
     });
     const mine = cars.find(q => q.b.id === myId);
     let focus = mine;
@@ -232,11 +232,15 @@ function open(ctx: GameContext): GameScreen {
     const j = () => (Math.random() - 0.5) * shake * 0.8, s = stage(g, w, h, course, camX + j(), camZ + j(), now, still, zoom);
     const things: { lane: number; x: number; draw: () => void }[] = [];
     for (const q of cars) things.push({ lane: q.lane, x: q.x, draw: () => puppet(s, q, now, dt, running) });
-    for (const f of ahead.coffins) if (!f.by) { const o = ahead.boxOff.get(f.id), x = f.x + f.v * step + (o?.x ?? 0), z = Math.max(f.z + (o?.z ?? 0), C.height(course, x, f.lane) - 0.1); things.push({ lane: f.lane, x, draw: () => loose(s, x, z, f.lane, f.a, colorOf(f.id)) }); }
+    const boxes = ahead.coffins.filter(f => ahead.loose(f)).map(f => {
+      const o = ahead.boxOff.get(f.id), x = f.x + f.v * step + (o?.x ?? 0), lane = clamp(f.lane + (o?.lane ?? 0), 0, C.LANES - 1);
+      return { f, x, lane, z: Math.max(f.z + (o?.z ?? 0), C.height(course, x, lane) - 0.1), a: f.a + (o?.a ?? 0) };
+    });
+    for (const q of boxes) things.push({ lane: q.lane, x: q.x, draw: () => loose(s, q.x, q.z, q.lane, q.a, colorOf(q.f.id)) });
     if (focus?.b.air && focus.b.life === 'run' && focus === mine) { const l = landing(course, focus.b); if (l && l.t > 0.12) things.push({ lane: focus.b.to, x: l.x, draw: () => landingMark(s, l, focus!.b) }); }
     paint(s, things);
     effects(s, now, dt);
-    names(s, cars, now, u, dpr);
+    names(s, cars, boxes, now, u, dpr);
     proscenium(g, w, h, u);
     display(s, cars, mine, now, u, w, h, dpr);
   }
@@ -265,7 +269,8 @@ function open(ctx: GameContext): GameScreen {
     for (const f of words) { g.globalAlpha = Math.min(1, 2.2 - (now - f.at) * 2); label(f.text, sx(s, f.x), sy(s, f.z + (still ? 0 : (now - f.at) * 1.4), f.lane), s.k * 0.95, f.c, 'Bagel Fat One'); }
     g.globalAlpha = 1;
   }
-  function names(s: Stage, cars: Shown[], now: number, u: number, dpr: number) {
+  type Box = { f: P.Coffin; x: number; z: number; lane: number; a: number };
+  function names(s: Stage, cars: Shown[], boxes: Box[], now: number, u: number, dpr: number) {
     const size = Math.max(11 * dpr, Math.min(17 * dpr, s.k * 0.62)), used: [number, number][] = [];
     for (const q of [...cars].sort((a, b) => b.lane - a.lane)) {
       const honk = horns.get(q.b.id), x = sx(s, q.x - 0.6);
@@ -275,9 +280,9 @@ function open(ctx: GameContext): GameScreen {
       for (let i = 0; i < 3 && used.some(([ux, uy]) => Math.abs(ux - x) < size * 4 && Math.abs(uy - y) < size); i++) y -= size;
       used.push([x, y]); label(who(q.b.id), x, y, size, '#fff');
     }
-    for (const f of ahead.coffins) {
-      if (f.by) continue;
-      const mine = f.id === myId, c = COLORS[colorOf(f.id)], q = me(), take = q && P.wants(q, f), x = sx(s, f.x), y = sy(s, f.z + 2.2, f.lane), pulse = still ? 0 : Math.sin(now * 6) * 4 * u;
+    for (const box of boxes) {
+      const { f } = box;
+      const mine = f.id === myId, c = COLORS[colorOf(f.id)], m = me(), q = m && ahead.shown(m), take = q && P.wants(q, f), x = sx(s, box.x), y = sy(s, box.z + 2.2, box.lane), pulse = still ? 0 : Math.sin(now * 6) * 4 * u;
       if (x > 20 * u && x < s.w - 20 * u) {
         if (mine || take || Math.abs(f.x - camX) < 12) label(mine ? `Your ${dead(f.id).replace(/^Your /, '')}` : `${COLOR_NAMES[colorOf(f.id)]}’s ${dead(f.id)}`, x, y - 12 * u, size * (mine ? 1.15 : 1), mine ? '#fff' : c);
         if (mine || take) { g.beginPath(); g.moveTo(x - 10 * u, y + pulse); g.lineTo(x + 10 * u, y + pulse); g.lineTo(x, y + 13 * u + pulse); g.closePath(); g.lineWidth = 5 * u; g.strokeStyle = INK; g.stroke(); g.fillStyle = c; g.fill(); }
@@ -298,7 +303,7 @@ function open(ctx: GameContext): GameScreen {
     if (q && q.life === 'run') {
       const bw = Math.min(400 * u, w * 0.52), x = w / 2 - bw / 2 + (narrow ? -20 * u : 0), y = 40 * u, bx = x + 18 * u, len = bw - 36 * u, at = (b: number) => bx + len * (clamp(b, -1, 1) + 1) / 2;
       panel(x, y, bw, 80 * u, u);
-      const own = q.coffin === myId, f = P.within(ahead, q);
+      const own = q.coffin === myId, near = P.within(ahead, q), f = near && ahead.loose(near) ? near : undefined;
       const state = !q.coffin ? (q.load > 0 ? 'LOADING' : 'GONE') : q.safe > 0 ? 'STRAPPED IN' : q.slip > 0.25 ? 'SLIPPING!' : q.b < -0.55 ? 'SLIDING' : 'SECURE';
       const title = `${dead(q.coffin || myId).toUpperCase()} · ${state}`, col = !q.coffin || q.slip > 0.25 ? '#ff9c8a' : own ? '#fff' : GOLD;
       g.font = `700 ${18 * u}px "Bricolage Grotesque"`; label(title, x + bw / 2, y + 20 * u, 18 * u * Math.min(1, (bw - 24 * u) / Math.max(1, g.measureText(title).width)), col, 'Bricolage Grotesque', 'center', null);
@@ -316,7 +321,7 @@ function open(ctx: GameContext): GameScreen {
       if (warn) { const up = C.slope(course, q.x, q.to, 2) > 0.1; label(`${dead(q.coffin).split(' ').pop()!.length > 12 ? 'It' : dead(q.coffin)} is slipping!`, w / 2, my, big, GOLD, 'Bagel Fat One'); label(q.boost > 0 || !up ? 'let go of the gas' : 'ease off up the hill', w / 2, my + 34 * u, 21 * u, '#fff'); }
       else if (f && !q.load && Math.abs(q.vx) > P.SLOW) { label('Stop!', w / 2, my, big, '#8ef06a', 'Bagel Fat One'); label(f.id === myId ? 'and load them up' : `and take ${dead(f.id)}`, w / 2, my + 34 * u, 21 * u, '#fff'); }
       else if (fresh) { label(msg.text, w / 2, my, big, msg.c, 'Bagel Fat One'); if (msg.sub) label(msg.sub, w / 2, my + 34 * u, 21 * u, '#fff'); }
-      else if (!q.coffin) { const own = ahead.coffins.find(o => o.id === myId && !o.by), d = own ? own.x - q.x : 0; label(own ? d > 0 ? `${dead(myId)} is ahead` : `${dead(myId)} is behind` : `${who(ahead.coffins.find(o => o.id === myId)?.by ?? 0)} has ${dead(myId)}`, w / 2, my, 26 * u, '#fff', 'Bagel Fat One'); }
+      else if (!q.coffin) { const own = ahead.coffins.find(o => o.id === myId && ahead.loose(o)), d = own ? own.x - q.x : 0; label(own ? d > 0 ? `${dead(myId)} is ahead` : `${dead(myId)} is behind` : `${who(ahead.aboard.get(myId) ?? 0)} has ${dead(myId)}`, w / 2, my, 26 * u, '#fff', 'Bagel Fat One'); }
       // Candles.
       const n = usingTouch() && !usingPad(), cx = n ? 154 * u : w - 60 * u, cy = n ? 140 * u : h - 50 * u;
       for (let i = 0; i < P.CANDLES; i++) candle(cx - (P.CANDLES - 1 - i) * 44 * u, cy, u, i < q.candles, now + i);
@@ -325,7 +330,7 @@ function open(ctx: GameContext): GameScreen {
     if (q?.life !== 'run' && snap.phase === 'race' && watching && now - msg.at >= 4) label(`Watching ${who(watching)}`, w / 2, 70 * u, 24 * u, '#fff', 'Bagel Fat One');
     const order = racing();
     if (!narrow && (h > 480 * u || !usingTouch())) {
-      const rows = order.slice(0, 8), rh = 25 * u, pw = 206 * u, x = w - pw - 44 * u, y = 40 * u;
+      const rows = order.slice(0, 8).map(b => ahead.shown(b)), rh = 25 * u, pw = 206 * u, x = w - pw - 44 * u, y = 40 * u;
       panel(x, y, pw, rows.length * rh + 40 * u, u); label('COFFINS', x + pw / 2, y + 18 * u, 16 * u, GOLD, 'Bricolage Grotesque', 'center', null);
       rows.forEach((b, i) => {
         const yy = y + 46 * u + i * rh, p = player(b.id); g.beginPath(); g.arc(x + 19 * u, yy, 8 * u, 0, 7); g.fillStyle = COLORS[p?.color ?? 0]; g.fill(); g.lineWidth = 2 * u; g.strokeStyle = INK; g.stroke();
@@ -341,7 +346,7 @@ function open(ctx: GameContext): GameScreen {
     const len = Math.min(440 * u, w * 0.4), x0 = w / 2 - len / 2, y = h - 24 * u, px = (x: number) => x0 + len * clamp((x - C.START) / (course.length - C.START), 0, 1);
     g.lineCap = 'round'; for (const [c, lw] of [[INK, 15], [CREAM, 8]] as const) { g.strokeStyle = c; g.lineWidth = lw * u; g.beginPath(); g.moveTo(x0, y); g.lineTo(x0 + len, y); g.stroke(); }
     g.save(); g.translate(x0 + len + 12 * u, y + 8 * u); g.fillStyle = CREAM; g.strokeStyle = INK; g.lineWidth = 3 * u; g.beginPath(); g.roundRect(-9 * u, -24 * u, 18 * u, 26 * u, [9 * u, 9 * u, 0, 0]); g.stroke(); g.fill(); g.restore();
-    for (const f of ahead.coffins) if (!f.by) { g.save(); g.translate(px(f.x), y - 13 * u); g.scale(15 * u, -15 * u); coffin(g, colorOf(f.id)); g.restore(); }
+    for (const f of ahead.coffins) if (ahead.loose(f)) { g.save(); g.translate(px(f.x), y - 13 * u); g.scale(15 * u, -15 * u); coffin(g, colorOf(f.id)); g.restore(); }
     for (const b of [...order].sort((a, c) => +(a.id === myId) - +(c.id === myId))) { g.beginPath(); g.arc(px(b.x), y, (b.id === myId ? 9 : 6.5) * u, 0, 7); g.fillStyle = COLORS[colorOf(b.id)]; g.fill(); g.strokeStyle = b.id === myId ? '#fff' : INK; g.lineWidth = 2.5 * u; g.stroke(); }
   }
   function candle(x: number, y: number, u: number, lit: boolean, now: number) {

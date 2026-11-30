@@ -110,6 +110,18 @@ test('the order of hearses never changes what happens, apart from who bumps whom
   const c = road({ ground: [[0, 0], [80, 0], [100, 6], [120, 0], [900, 0]] }), go = (flip: boolean) => { const s = setup(c, [50, 1, 12], [60, 2, 14]); if (flip) s.w.cars.reverse(); s.run(4, gas); return [...s.w.cars].sort((a, b) => a.id - b.id); };
   assert.deepEqual(go(false), go(true));
 });
+test('prediction: a coffin only comes out when the server says so, and starts from where its hearse is drawn', () => {
+  const c = road(), me = new Predictor(1), car = { ...P.newCar(1, c, 100, 1), ...P.IDLE, vx: 20, b: -1.1, slip: 1 }, box = P.newCoffin(1);
+  const see = (q: Ran, f: P.Coffin, ack: number) => me.snap(c, [q], [f], ack, RULES);
+  see(car, box, 0); me.send(P.IDLE); me.tick(c, P.IDLE, RULES);
+  assert.equal(me.loose(me.coffins[0]), false); assert.equal(me.shown(me.cars[0]).coffin, 1);
+  const w: P.World = { cars: [{ ...car }], coffins: [{ ...box }] }; P.step(c, w, () => P.IDLE, 1 / 60, RULES);
+  for (let i = 0; i < 18; i++) { me.send(P.IDLE); me.tick(c, P.IDLE, RULES); }
+  me.off.set(1, { x: -1.5, z: 0, a: 0, lane: 0 });
+  see({ ...w.cars[0], ...P.IDLE }, w.coffins[0], 1);
+  const q = me.cars[0], f = me.coffins[0]; assert.ok(me.loose(f)); assert.equal(me.shown(q).coffin, 0);
+  assert.ok(Math.abs(f.x + me.boxOff.get(1)!.x - (q.x + me.off.get(1)!.x - 2)) < 1e-6);
+});
 test('prediction: with lag and no surprises, the browser and the server agree', () => {
   const c = road({ ground: [[0, 0], [80, 0], [100, 7], [125, 0], [900, 0]], ramps: [[200, [1]]], features: [['petals', 150, [1], 5]] });
   const server: P.World = { cars: [P.newCar(1, c, 40, 1)], coffins: [P.newCoffin(1)] }, me = new Predictor(1), mail: { at: number; k: P.Control & { seq: number } }[] = [], views: { at: number; cars: Ran[]; coffins: P.Coffin[]; ack: number }[] = [];
