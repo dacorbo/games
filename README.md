@@ -47,3 +47,14 @@ Competitive mini golf. Everyone putts at once, balls knock each other around, an
 - Controller: left stick aims, right stick or D-pad sets power (up and down) and turns finely, A or RT putts, B cancels. X, Y, LB and RB heckle.
 - Levels are one data file each. See [adding a level](games/divot-derby/levels/README.md).
 - Rules and the host's options (`SETTINGS`) are in `games/divot-derby/rules.ts`; ball physics in `physics.ts`.
+
+## Sealed Bid
+
+<img src="games/sealed-bid/icon.svg" width="64" height="64" alt="">
+
+Bid on wrecked crates nobody can see into, knowing one true thing and hearing a lot of others.
+
+- Everyone peeks at one item, says what they saw (lying is allowed), then bids in secret. The highest bid wins and pays. Matching bids cancel out.
+- Treasures are worth money. Moths, brine and goats ruin the winner's cloth, metal and china. Money plus treasure decides the match.
+- Hidden items, claims and bids leave the server only once everyone may see them. Keep it that way in `view()` and `viewFor()`.
+- Items, odds and the host's options (`SETTINGS`) are in `games/sealed-bid/rules.ts`.

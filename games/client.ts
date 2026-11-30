@@ -1,6 +1,7 @@
 import type { ClientGame } from '../shared/client/game.ts';
 import { boomParty } from './boom-party/client.ts';
 import { divotDerby } from './divot-derby/client.ts';
+import { sealedBid } from './sealed-bid/client.ts';
 
 /** In the order they appear on the game shelf. */
-export const games: ClientGame[] = [boomParty, divotDerby];
+export const games: ClientGame[] = [boomParty, divotDerby, sealedBid];
