@@ -1,8 +1,9 @@
 // The soundtrack. Every note is a pure function of (cue, step), so clients that agree on the
 // server's clock play the same song at the same moment without any audio being sent.
+import { BRAWLS } from './brawls.ts';
 import { TRACKS, type Track } from './songs.ts';
 
-export type Mode = 'lobby' | 'stroll' | 'countdown' | 'battle' | 'duel' | 'hurry' | 'win' | 'champ' | 'draw';
+export type Mode = 'lobby' | 'stroll' | 'countdown' | 'battle' | 'duel' | 'hurry' | 'brawl' | 'win' | 'champ' | 'draw';
 /** Play `mode` from server-clock second `start`, beginning at step `from` of the song. */
 export type Cue = { mode: Mode; seed: number; start: number; from: number };
 export type Voice = 'lead' | 'harm' | 'arp' | 'bass' | 'bell' | 'twang' | 'horn' | 'stab' | 'sub' | 'kick' | 'snare' | 'hat' | 'tom' | 'crash' | 'riser';
@@ -11,7 +12,7 @@ export type Note = { v: Voice; n: number; d: number; g: number }; // MIDI note, 
 /** How far ahead sounds are cued, so a slow connection still hears them on time. */
 export const LEAD = 0.12;
 export const BAR = 16, SECTION = BAR * 8; // steps are 16th notes
-const BPM: Record<Mode, number> = { lobby: 108, stroll: 126, countdown: 120, battle: 150, duel: 160, hurry: 176, win: 150, champ: 150, draw: 110 };
+const BPM: Record<Mode, number> = { lobby: 108, stroll: 126, countdown: 120, battle: 150, duel: 160, hurry: 176, brawl: 150, win: 150, champ: 150, draw: 110 };
 /** Late steps get pushed back in the lobby for a lazy shuffle. */
 const swing = (c: Tune) => (lobbyish(c.mode) ? 0.28 : trackOf(c)?.swing ?? 0);
 
@@ -19,8 +20,8 @@ const swing = (c: Tune) => (lobbyish(c.mode) ? 0.28 : trackOf(c)?.swing ?? 0);
 export const SONGS = TRACKS.length + 1;
 export const songOf = (seed: number) => seed % SONGS;
 type Tune = Pick<Cue, 'mode' | 'seed'>;
-const battling = (m: Mode) => m === 'battle' || m === 'duel' || m === 'hurry';
-const trackOf = (c: Tune): Track | undefined => (battling(c.mode) ? TRACKS[songOf(c.seed)] : undefined);
+const battling = (m: Mode) => m === 'battle' || m === 'duel' || m === 'hurry' || m === 'brawl';
+const trackOf = (c: Tune): Track | undefined => (c.mode === 'brawl' ? BRAWLS[c.seed % BRAWLS.length] : battling(c.mode) ? TRACKS[songOf(c.seed)] : undefined);
 
 export const stepLen = (c: Tune) => {
   const track = trackOf(c);
@@ -64,9 +65,9 @@ function remember<T>(cache: Map<string, T>, key: string, make: () => T): T {
 }
 
 const lobbyish = (m: Mode) => m === 'lobby' || m === 'stroll';
-function song(seed: number, easy: boolean): Song {
-  const track = easy ? undefined : TRACKS[songOf(seed)];
-  return remember(songs, `${seed},${easy}`, () => {
+function song(seed: number, mode: Mode): Song {
+  const easy = lobbyish(mode), brawl = mode === 'brawl', track = easy ? undefined : trackOf({ mode: brawl ? mode : 'battle', seed });
+  return remember(songs, `${seed},${easy},${brawl}`, () => {
     if (track) return { scale: track.scale, root: track.root, a: track.parts[0].chords, b: track.parts[0].chords, bass: '' };
     const r = random(seed), pick = <T>(a: T[]) => a[Math.floor(r() * a.length)];
     const minor = !easy && r() < 0.7, loops = easy ? LOBBY_LOOPS : minor ? MINOR_LOOPS : MAJOR_LOOPS;
@@ -104,11 +105,14 @@ function melody(s: Song, r: () => number, loop: number[], rhythms: string[]): { 
 }
 
 function section(seed: number, index: number, mode: Mode): Note[][] {
-  return remember(sections, `${seed},${index},${mode}`, () => (lobbyish(mode) ? lobby(seed, index) : TRACKS[songOf(seed)] ? written(TRACKS[songOf(seed)], index, mode) : battle(seed, index, mode)));
+  return remember(sections, `${seed},${index},${mode}`, () => {
+    const track = trackOf({ mode, seed });
+    return lobbyish(mode) ? lobby(seed, index) : track ? written(track, index, mode) : battle(seed, index, mode);
+  });
 }
 
 function battle(seed: number, index: number, mode: Mode): Note[][] {
-  const s = song(seed, false), out: Note[][] = Array.from({ length: SECTION }, () => []);
+  const s = song(seed, mode), out: Note[][] = Array.from({ length: SECTION }, () => []);
   // The main hook comes back every cycle; the other parts are new each time round.
   const kind = index % 4, cycle = Math.floor(index / 4), r = random(seed + (kind < 2 ? 17 : 101 * (index + 1)));
   const loop = kind === 2 ? s.b : s.a, hurry = mode === 'hurry', hot = hurry || mode === 'duel', up = hurry ? 2 : 0;
@@ -174,7 +178,7 @@ function written(s: Track, index: number, mode: Mode): Note[][] {
 }
 
 function lobby(seed: number, index: number): Note[][] {
-  const s = song(seed, true), out: Note[][] = Array.from({ length: SECTION }, () => []);
+  const s = song(seed, 'lobby'), out: Note[][] = Array.from({ length: SECTION }, () => []);
   const loop = index % 4 === 2 ? s.b : s.a, r = random(seed + (index % 2 ? 900 + index : 31));
   const put = (at: number, v: Voice, n: number, d: number, g: number) => out[at]?.push({ v, n, d, g });
   if (index) for (const n of melody(s, r, loop, EASY)) put(n.at, index % 4 === 3 ? 'lead' : 'bell', pitch(s, n.deg) + 12, n.d + 1, index % 4 === 3 ? 0.4 : 0.6);
@@ -190,7 +194,7 @@ function lobby(seed: number, index: number): Note[][] {
 }
 
 function jingle(c: Cue, k: number): Note[] {
-  const s = song(c.seed, false), out: Note[] = [];
+  const s = song(c.seed, c.mode), out: Note[] = [];
   const put = (v: Voice, n: number, d: number, g: number) => out.push({ v, n, d, g });
   if (c.mode === 'countdown') {
     if (k >= 24) return out;
@@ -235,7 +239,7 @@ export function notes(c: Cue, k: number): Note[] {
 /** A note of the chord playing at server time `t`, so sound effects stay in tune with the song. */
 export function chordTone(c: Cue | undefined, t: number, i: number): number {
   if (!c) return 69;
-  const s = song(c.seed, lobbyish(c.mode)), step = c.from + Math.max(0, Math.floor((t - c.start) / stepLen(c)));
+  const s = song(c.seed, c.mode), step = c.from + Math.max(0, Math.floor((t - c.start) / stepLen(c)));
   const index = Math.floor(step / SECTION), track = trackOf(c);
   const loop = track ? track.parts[track.order[index % track.order.length]].chords : index % 4 === 2 ? s.b : s.a;
   const chord = battling(c.mode) || lobbyish(c.mode) ? loop[Math.floor(step / BAR) % loop.length] : 0;

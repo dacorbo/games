@@ -32,6 +32,8 @@ function measure() {
 }
 const audioTime = (server: number) => (offset === null || lag === null ? null : server - offset + lag);
 const serverNow = () => local() + (offset ?? 0);
+/** Server time at a moment on this page's own clock (seconds), or null until it is known. Music is heard at the server time it is cued for. */
+export const serverTime = (at = local()) => (offset === null ? null : at + offset);
 
 // ---- setup ----
 export function startAudio() {

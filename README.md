@@ -58,3 +58,14 @@ Bid on wrecked crates nobody can see into, knowing one true thing and hearing a 
 - Treasures are worth money. Moths, brine and goats ruin the winner's cloth, metal and china. Money plus treasure decides the match.
 - Hidden items, claims and bids leave the server only once everyone may see them. Keep it that way in `view()` and `viewFor()`.
 - Items, odds and the host's options (`SETTINGS`) are in `games/sealed-bid/rules.ts`.
+
+## Off Beat
+
+<img src="games/off-beat/icon.svg" width="64" height="64" alt="">
+
+A brawl between percussion instruments on a drum machine. Moves only count on the beat, and each section of the song changes the floor.
+
+- WASD steps, arrows strike, Space blocks. A block stops a strike, stepping into someone shoves them through a block, and a strike stops a shove. Pressing off the beat trips you; resting is safe. Staying on the beat earns a solo strike.
+- Everyone's moves for a beat happen together once all have arrived, or 0.2 seconds after its window shuts. Browsers report when a key went down, so ping doesn't change a verdict.
+- The soundcheck moves your beat if you are steadily early or late, such as on Bluetooth. `[` and `]` move it by hand.
+- Songs are in `shared/brawls.ts`. Rules, section set lists, and the host's options (`SETTINGS`) are in `games/off-beat/rules.ts`.

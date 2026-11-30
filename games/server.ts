@@ -2,5 +2,6 @@ import type { ServerGame } from '../shared/server/match.ts';
 import { boomParty } from './boom-party/match.ts';
 import { divotDerby } from './divot-derby/match.ts';
 import { sealedBid } from './sealed-bid/match.ts';
+import { offBeat } from './off-beat/match.ts';
 
-export const games: ServerGame[] = [boomParty, divotDerby, sealedBid];
+export const games: ServerGame[] = [boomParty, divotDerby, sealedBid, offBeat];

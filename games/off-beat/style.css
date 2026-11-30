@@ -1,0 +1,4 @@
+[data-screen=game][data-game=off-beat]{--bg:#f5b935;--text:#2b1a12;--deep:#c98d12;--card:#2a1f36;--card-ink:#fff1d8;--edge:#120c18;--go:#ff5b45;--go-edge:#a8281a;--go-ink:#fff;background-image:repeating-linear-gradient(115deg,#f0ad2433 0 26px,#0000 26px 52px)}
+[data-game=off-beat] #banner{color:#fff1d8;text-shadow:0 .08em 0 #17111d;align-items:start;padding-top:22%}
+[data-game=off-beat] #roster li{border-color:#2b1a1233}[data-game=off-beat] #roster i{border-radius:50%;box-shadow:0 0 0 2px #2b1a12}
+[data-game=off-beat] #hint{font-weight:700}
