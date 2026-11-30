@@ -119,6 +119,7 @@ export class BoomMatch implements Match {
       b.fuse -= dt;
       b.pass = b.pass.filter(id => { const p = this.players.find(q => q.id === id); return p?.life === 'alive' && this.grid.overlaps(p, b.cell); });
     }
+    this.moveShots(dt); // before the blasts, so a bomb that gets shot goes off this tick
     // All bombs due this tick see the same map, so order never changes the result.
     const due = this.bombs.filter(b => b.fuse <= 0);
     this.bombs = this.bombs.filter(b => b.fuse > 0);
@@ -140,7 +141,6 @@ export class BoomMatch implements Match {
         if (this.canHit(p, f.owner) && f.cells.some(c => this.grid.overlaps(p, c, 0.15))) this.kill(p, f.owner);
     }
     this.flames = this.flames.filter(f => f.ttl > 0);
-    this.moveShots(dt);
     this.spreadGas(dt);
 
     const standing = this.standing();
@@ -199,8 +199,14 @@ export class BoomMatch implements Match {
       const owner = this.find(s.owner);
       if (!owner || Math.hypot(s.x - owner.x, s.y - owner.y) > G.SHOT_ARM) s.armed = true;
       const hit = this.players.find(p => this.canHit(p, s.owner) && (s.armed || p.id !== s.owner) && Math.hypot(p.x - s.x, p.y - s.y) < G.TANK_RADIUS + G.SHOT_RADIUS);
-      if (hit) this.kill(hit, s.owner, true);
-      return !hit;
+      if (hit) { this.kill(hit, s.owner, true); return false; }
+      // Only a shot coming at a bomb sets it off, so a tank on top of one can shoot away from it.
+      const bomb = this.bombs.find(b => {
+        const c = this.grid.center(b.cell), dx = c.x - s.x, dy = c.y - s.y;
+        return Math.hypot(dx, dy) < G.BOMB_RADIUS + G.SHOT_RADIUS && dx * s.vx + dy * s.vy > 0;
+      });
+      if (bomb) bomb.fuse = 0;
+      return !bomb;
     });
   }
 

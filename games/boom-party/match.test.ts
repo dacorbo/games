@@ -306,6 +306,29 @@ test('a bomb sets off every bomb in its blast, and those set off theirs, all at 
   }
 });
 
+test('a shot sets off the bomb it hits right away and is used up', () => {
+  for (const ghost of [false, true]) {
+    const { room, ps, shoot } = range(2);
+    (room as any).place(6 * room.grid.W, ps[1].id, 1, ghost);
+    shoot(ps[0], Math.PI / 2);
+    for (let i = 0; i < 60 && room.shots.length; i++) room.tick();
+    assert.equal(room.bombs.length, 0);
+    assert.equal(room.flames.length, 1);
+    assert.deepEqual(ps.map(p => p.life), ['alive', 'alive']);
+  }
+});
+
+test('a tank on top of a bomb can shoot away from it, and shots beside a bomb pass it', () => {
+  const { room, ps, shoot } = range(2);
+  const { W } = room.grid;
+  (room as any).place(0, ps[0].id, 0, false);
+  (room as any).place(4 * W + 1, ps[0].id, 0, false);
+  shoot(ps[0], Math.PI / 2);
+  run(room, 0.5);
+  assert.equal(room.bombs.length, 2);
+  assert.equal(room.shots.length, 1);
+});
+
 test('a wall between two bombs stops the chain', () => {
   const { room, ps } = range(2);
   const { W } = room.grid, row = 8 * W;

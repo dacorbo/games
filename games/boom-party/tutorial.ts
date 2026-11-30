@@ -155,7 +155,7 @@ export function tutorial(all: Settings): Tutorial {
     tips: [
       ...(s.bombs ? ['Work out your way back before you drop a bomb, not after.'] : []),
       s.friendly ? '**Friendly fire is on:** your own bombs and shots can get you.' : '**Friendly fire is off:** your own bombs and shots can’t get you. Everyone else’s can.',
-      ...(guns && s.bombs ? ['Shots don’t set off bombs, so shoot straight over them.'] : []),
+      ...(guns && s.bombs ? ['Shoot a bomb and it goes off right away, no matter whose it is.'] : []),
       ...(s.bombs && s.boxes ? ['Bricks only break right beside a bomb or one square out, even when the blast reaches further.'] : []),
     ],
   };
