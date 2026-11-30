@@ -126,6 +126,13 @@ export function tutorial(all: G.Settings): Tutorial {
     tank(k, { x: 6, y: 3.5, angle: t * 2.1 }, 0, t, { name: 'You' }); k.say('Last tank standing!', 6, 1.4, { size: 6.5, color: KRAFT });
   } };
 
+  const bots = G.robotsFor(s, 1), robots: Picture = { view: VIEW, loop: 4, still: 1, draw(k, t) {
+    board(k, plan('############ #..........# #..........# #..##..##..# #..........# #..........# ############'));
+    const sway = Math.sin(t * Math.PI / 2) * 0.6, spots = [[9.5, 2.2], [9.5, 4.8], [6.5, 4.8], [6.5, 2.2], [4.5, 4.8], [4.5, 2.2], [2.5, 2.2]];
+    tank(k, { x: 2.5, y: bots ? 4.8 : 3.5, angle: 0 }, 0, t, { name: 'You' });
+    spots.slice(0, bots).forEach(([x, y], i) => tank(k, { x: x + sway, y, angle: Math.cos(t * Math.PI / 2) > 0 ? 0 : Math.PI }, i + 1, t, bots > 3 ? {} : { name: G.ROBOTS[i] }));
+  } };
+
   return {
     goal: s.boxes ? 'You start sealed in a small pocket of bricks. **Blast your way out, get the other tanks, and be the last one standing.**' : '**Get the other tanks and be the last one standing.**',
     controls: [
@@ -150,8 +157,13 @@ export function tutorial(all: G.Settings): Tutorial {
         ...(s.lobs ? [{ title: 'Come back as a ghost', text: `When you’re out, you ride around the rim. Hold [Space] to set the distance and let go to lob a bomb, every ${s.lobs} seconds. With two tanks left, ghosts throw half as often. Ghost bombs don’t break bricks.`, picture: ghost }] : []),
         { title: 'Winning', text: `The last tank standing wins. If the last ones go together, it’s a draw. ${s.lives > 1 ? 'If time runs out, most lives wins, then most kills.' : 'If time runs out with several left, it’s a draw.'}`, picture: win },
       ] },
+      { title: 'Who you’re up against', steps: [
+        bots ? { title: 'Robots', text: `Alone, you play against **${bots}** ${['slow and clumsy', 'decent', 'sharp'][s.skill]} robot${bots === 1 ? '' : 's'}. ${s.robots < 0 ? 'With two or more people they stay out of it.' : `They play when there are more people too, as long as there’s room: no more than ${G.MAX_PLAYERS} tanks start a match.`} They play by your rules${s.lobs ? ', and come back as ghosts too' : ''}.`, picture: robots }
+          : { title: 'Practice alone', text: `Robots are off. Alone, you have the map to yourself until ${s.lives > 1 ? 'you lose your last life' : 'you’re out'} or time runs out.`, picture: robots },
+      ] },
     ],
     tips: [
+      'Came late? You play from the next match, and watch until then.',
       ...(s.bombs ? ['Work out your way back before you drop a bomb, not after.'] : []),
       s.friendly ? '**Friendly fire is on:** your own bombs and shots can get you.' : '**Friendly fire is off:** your own bombs and shots can’t get you. Everyone else’s can.',
       ...(guns && s.bombs ? ['Shoot a bomb and it goes off right away, no matter whose it is.'] : []),
