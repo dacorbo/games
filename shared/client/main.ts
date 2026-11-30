@@ -3,6 +3,7 @@ import { games } from '../../games/client.ts';
 import { CODE, COLORS, MAX_PLAYERS, TICK, cleanSettings, type ClientMsg, type RoomView, type ServerMsg, type Settings } from '../protocol.ts';
 import * as A from './audio.ts';
 import { menu } from './menu.ts';
+import { drawTutorial, showTutorial } from './tutorial.ts';
 import type { ClientGame, GameContext, GameScreen } from './game.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -223,10 +224,11 @@ function setup() {
     }));
   }
   // Redrawn only on a real change, so a choice doesn't flicker back while it is on its way to the server.
-  const key = JSON.stringify([r.settings, isHost(), r.phase]);
+  const key = JSON.stringify([r.settings, isHost()]);
   if (key !== setupKey) {
     setupKey = key;
     for (const { key, select } of selects) { select.value = String(r.settings[key]); select.disabled = !isHost(); }
+    showTutorial($('howto'), g.info.name, g.tutorial(r.settings));
     $<HTMLButtonElement>('reset').disabled = selects.every(({ key }) => r.settings[key] === g.info.settings[key].value);
   }
   const why = blocked(g);
@@ -236,6 +238,7 @@ function setup() {
   text($('wait'), isHost() ? why : `Waiting for ${host()} to start`);
 }
 $('reset').onclick = () => { const g = current(); if (g) savePicks(g, {}); send({ t: 'reset' }); };
+$('learn').onclick = () => { $('howto').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); $('howto').focus({ preventScroll: true }); };
 $('start').onclick = () => send({ t: 'start' });
 $('rematch').onclick = () => send({ t: 'start' });
 $('again').onclick = () => send({ t: 'setup' });
@@ -277,6 +280,7 @@ function frame(ms: number) {
   const dt = Math.min(0.1, Math.max(0, (ms - last) / 1000));
   last = ms; owed += dt;
   menu(ms / 1000);
+  drawTutorial(ms / 1000);
   for (; owed >= TICK; owed -= TICK) if (room?.phase === 'match' && ws?.readyState === 1) screen?.tick?.();
   screen?.frame?.(performance.now() / 1000, dt);
   requestAnimationFrame(frame);

@@ -2,6 +2,7 @@ import './style.css';
 import * as G from './rules.ts';
 import * as S from './sounds.ts';
 import { FEATHER, INK, LAMP, glyph, icon, paintCat, paintLetter, paintPigeon, paintRoom, paintVote, stationSvg, svg } from './board.ts';
+import { tutorial } from './tutorial.ts';
 import art from './art.svg';
 import { COLORS, TICK } from '../../shared/protocol.ts';
 import * as A from '../../shared/client/audio.ts';
@@ -354,4 +355,4 @@ function open(ctx: GameContext): GameScreen {
   return { view, tick, frame };
 }
 
-export const stoolPigeon: ClientGame = { info: G.INFO, art, open };
+export const stoolPigeon: ClientGame = { info: G.INFO, art, tutorial, open };

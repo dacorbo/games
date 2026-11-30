@@ -4,6 +4,7 @@ import * as S from './sounds.ts';
 import { maps } from './maps/index.ts';
 import type { Vec } from './map.ts';
 import { paintBadger, paintBars, paintLoot, paintMuseum, paintRaccoon } from './paint.ts';
+import { tutorial } from './tutorial.ts';
 import art from './art.svg';
 import icon from './icon.svg';
 import { COLORS, TICK } from '../../shared/protocol.ts';
@@ -326,4 +327,4 @@ function open(ctx: GameContext): GameScreen {
   return { view, tick, frame: draw };
 }
 
-export const nightShift: ClientGame = { info: G.INFO, art, open };
+export const nightShift: ClientGame = { info: G.INFO, art, tutorial, open };

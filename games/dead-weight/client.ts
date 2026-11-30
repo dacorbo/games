@@ -4,6 +4,7 @@ import * as P from './physics.ts';
 import * as S from './sounds.ts';
 import { levels } from './levels/index.ts';
 import { HIVIS, INK, PAPER, paintBelts, paintCourse, paintLoad, paintMover, paintPart, paintRope } from './board.ts';
+import { tutorial } from './tutorial.ts';
 import art from './art.svg';
 import { COLORS, TICK } from '../../shared/protocol.ts';
 import * as A from '../../shared/client/audio.ts';
@@ -228,4 +229,4 @@ function open(ctx: GameContext): GameScreen {
   return { view, tick, frame };
 }
 
-export const deadWeight: ClientGame = { info: G.INFO, art, open };
+export const deadWeight: ClientGame = { info: G.INFO, art, tutorial, open };

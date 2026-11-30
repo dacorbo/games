@@ -67,6 +67,15 @@ select:disabled{opacity:1;background:none;padding-inline:0;text-align:right;text
 body.pad #settings:has(select:enabled):after{content:"Controller: LB and RB change a setting, A selects, B goes back";grid-column:1/-1;font-size:.95rem}
 #rules :focus-visible{outline-color:#12312b}
 
+/* ---- how to play ---- */
+#howto{grid-column:1/-1;margin-top:2.2rem;padding-top:2.2rem;border-top:4px dotted #fff6e040;scroll-margin-top:-1rem;outline:0}#howto>header{display:grid;grid-template:auto 1fr/minmax(0,1fr) minmax(0,1.25fr);gap:1rem clamp(1.5rem,3vw,3rem);align-items:start}#howto .goal{grid-column:1;font-size:1.2rem;max-width:44ch;text-wrap:pretty}
+#howto .keys{grid-area:1/2/3/3;margin:0;background:var(--deep);border-radius:1.1rem;padding:.6rem 1.4rem}.keys div{display:grid;grid-template-columns:minmax(6rem,9rem) minmax(0,1fr);gap:1rem;padding:.5rem 0}.keys div+div{border-top:1px solid #fff6e022}.keys dt{font-weight:700}.keys dd{margin:0}
+#howto kbd{display:inline-block;font:700 .85em/1.35 var(--body);padding:0 .45em;border-radius:.35em;background:#fff6e0;color:#12312b;box-shadow:0 .14em 0 #cdbf9d;white-space:nowrap}
+#howto h3{margin:2.6rem 0 1rem;font:1.5rem/1.1 var(--display);color:#ffe08a}#howto ol{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,21rem),1fr));gap:1.8rem 1.6rem}
+#howto canvas{display:block;width:100%;aspect-ratio:16/9;border-radius:1.1rem;background:#0a2a24;box-shadow:0 6px 0 #07332a}#howto h4{margin:1.1rem 0 .25rem;font:700 1.15rem/1.25 var(--body)}#howto ol p{text-wrap:pretty;max-width:52ch}
+#howto .tips{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,21rem),1fr));gap:.7rem 1.6rem;padding-left:1.2rem;list-style:disc}body.pad #howto>header:after{content:"Controller: right stick scrolls";grid-column:1}
+@media(min-width:1100px){#howto ol:has(>li:nth-child(4):last-child){grid-template-columns:repeat(4,minmax(0,1fr))}#howto li:only-child:has(canvas){grid-column:span 2;display:grid;grid-template:auto 1fr/minmax(0,1fr) minmax(0,1fr);column-gap:1.6rem}#howto li:only-child canvas{grid-row:span 2}#howto li:only-child h4{margin-top:.4rem}}
+
 /* ---- in game ---- */
 #game{flex:1;min-height:0;padding:0 1.2rem .8rem;display:grid;grid-template:minmax(0,1fr) auto/minmax(0,1fr) 13rem;gap:.5rem 1.2rem}
 #stagewrap{position:relative;min-height:0}#stage{position:absolute;inset:0}#stage canvas{display:block;width:100%;height:100%}
@@ -79,7 +88,7 @@ body.pad #settings:has(select:enabled):after{content:"Controller: LB and RB chan
 #heirs{width:min(24rem,calc(100% - 2rem));max-height:calc(100dvh - 2rem);border:0;border-radius:1.4rem;padding:1.6rem 1.8rem;background:var(--card);color:var(--card-ink);box-shadow:0 10px 0 var(--edge)}#heirs::backdrop{background:#0009}
 #heirs p{margin:.5rem 0 1rem}#heirlist{display:grid;gap:.5rem;margin-bottom:1.2rem}#heirlist button{width:100%;display:flex;align-items:center;gap:.7rem;text-align:left}#heirlist i{width:1rem;height:1rem;flex:none;border-radius:50%;background:var(--c);box-shadow:0 0 0 2px var(--card-ink)}#heirlist span{flex:1;min-width:0;overflow-wrap:anywhere}#heirlist button:disabled{opacity:.5}#heirs button:hover:enabled{background:color-mix(in srgb,currentColor 12%,#0000)}#keephost{width:100%}#heirs :focus-visible,body.pad #heirs :focus{outline-color:var(--card-ink)}
 
-@media(max-width:860px){#join{grid-template-columns:minmax(0,1fr);align-items:start}h1{font-size:clamp(3.6rem,20vw,8rem)}h1 span{display:inline}h1 span+span{margin-left:0}.pieces{display:none}
+@media(max-width:860px){#howto>header{grid-template-columns:minmax(0,1fr)}#howto .keys{grid-area:auto}#join{grid-template-columns:minmax(0,1fr);align-items:start}h1{font-size:clamp(3.6rem,20vw,8rem)}h1 span{display:inline}h1 span+span{margin-left:0}.pieces{display:none}
 #setup{grid-template-columns:minmax(0,1fr)}#bar{grid-template-columns:1fr auto;padding:.7rem 1rem}#tools{grid-column:1/-1;justify-self:stretch;justify-content:flex-start}[data-screen=lobby] #clock{display:none}
 #game{grid-template:minmax(0,1fr) auto auto/minmax(0,1fr)}#hint{grid-row:2}#feed{display:none}#roster{display:flex;flex-wrap:wrap;gap:0 1rem}}
 @media(max-width:560px){#bar{grid-template-columns:1fr}#tools button{padding:.2em .55em}#bigcode i{font-size:2rem}#bigcode{gap:.4rem}#invite{width:100%;justify-content:space-between}h1 span{display:block}h1 span+span{margin-left:.2em}#party{padding:1rem}#seats li{width:4.6rem}#seats .free{display:none}#rules{padding:1.2rem}#endbtns{grid-template-columns:1fr}.cover{padding:1rem 1.1rem}}

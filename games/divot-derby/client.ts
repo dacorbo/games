@@ -4,6 +4,7 @@ import * as P from './physics.ts';
 import * as S from './sounds.ts';
 import { levels } from './levels/index.ts';
 import { paintCourse, paintFlag, paintGround, paintPart, paintRails, upright } from './board.ts';
+import { tutorial } from './tutorial.ts';
 import art from './art.svg';
 import { COLORS } from '../../shared/protocol.ts';
 import * as A from '../../shared/client/audio.ts';
@@ -358,4 +359,4 @@ function open(ctx: GameContext): GameScreen {
   return { view, tick, frame };
 }
 
-export const divotDerby: ClientGame = { info: G.INFO, art, open };
+export const divotDerby: ClientGame = { info: G.INFO, art, tutorial, open };

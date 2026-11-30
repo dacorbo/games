@@ -2,6 +2,7 @@ import './style.css';
 import * as G from './rules.ts';
 import * as S from './sounds.ts';
 import { ICONS, PINCH } from './icons.ts';
+import { tutorial } from './tutorial.ts';
 import art from './art.svg';
 import { COLORS } from '../../shared/protocol.ts';
 import * as A from '../../shared/client/audio.ts';
@@ -169,4 +170,4 @@ function open(ctx: GameContext): GameScreen {
 }
 const ENVELOPE = '<svg viewBox="0 0 120 76" aria-hidden="true" stroke="#2a1520" stroke-width="3" stroke-linejoin="round"><path fill="#e9cf97" d="M4 4h112v68H4z"/><path fill="#d9b878" d="m4 4 56 40L116 4z"/><circle cx="60" cy="44" r="13" fill="#b3202c"/><path fill="none" stroke="#f2a0a0" d="M55 44l4 4 7-8"/></svg>';
 
-export const sealedBid: ClientGame = { info: G.INFO, art, open };
+export const sealedBid: ClientGame = { info: G.INFO, art, tutorial, open };

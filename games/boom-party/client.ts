@@ -1,6 +1,8 @@
 import './style.css';
 import * as G from './rules.ts';
 import * as S from './sounds.ts';
+import { INK, paintBomb, paintCrate, paintSteel, paintTank } from './board.ts';
+import { tutorial } from './tutorial.ts';
 import art from './art.svg';
 import { COLORS, TICK } from '../../shared/protocol.ts';
 import * as A from '../../shared/client/audio.ts';
@@ -12,7 +14,7 @@ import type { ClientGame, GameContext, GameScreen } from '../../shared/client/ga
 import { Timeline } from '../../shared/client/timeline.ts';
 
 const TOUCH_CELL = 14; // page pixels a square keeps on a touch screen; if the map won't fit, the view follows the tank
-const INK = '#1d1712', KRAFT = '#f0d3a3', RED = '#e2402b';
+const RED = '#e2402b';
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 type SeenPlayer = G.PlayerView & { name: string; connected: boolean };
 type Seen = Omit<G.View, 'players'> & { players: SeenPlayer[] };
@@ -67,7 +69,7 @@ function open(ctx: GameContext): GameScreen {
     const r = cv.getBoundingClientRect(), dpr = cv.width / r.width || 1;
     return Math.atan2(((cursor.y - r.top) * dpr - eye.y) / eye.k - b.y, ((cursor.x - r.left) * dpr - eye.x) / eye.k - b.x);
   }
-  const { box, disc, ring, pill, line, pixels } = pen(g);
+  const { box, disc, ring, line } = pen(g);
 
   function view(m: G.View, own: { ack: number }) {
     const now = performance.now() / 1000, room = ctx.players();
@@ -178,45 +180,9 @@ function open(ctx: GameContext): GameScreen {
 
   // ---- drawing ----
   function tank(p: SeenPlayer, x: number, y: number, angle: number, aim: number, now: number) {
-    const ghost = p.life === 'ghost', c = COLORS[p.color];
     g.save();
-    g.translate(x, y + (ghost ? Math.sin(now * 3 + p.id) * 0.08 : 0));
-    if (ghost) {
-      // An upright ghost: its eyes and a small arrow show where it aims.
-      const w = 0.31, h = 0.34;
-      g.globalAlpha = 0.85;
-      g.beginPath(); g.moveTo(-w, h); g.lineTo(-w, -h + w); g.arc(0, -h + w, w, Math.PI, 0); g.lineTo(w, h);
-      for (let i = 0; i < 3; i++) { const x0 = w - i * 2 * w / 3, x1 = x0 - 2 * w / 3; g.quadraticCurveTo((x0 + x1) / 2, h - 0.14 - 0.04 * Math.sin(now * 5 + p.id + i * 2), x1, h); }
-      g.closePath(); g.lineJoin = 'round';
-      g.fillStyle = shade(c, 0.35); g.fill(); g.strokeStyle = shade(c, -0.3); g.lineWidth = 0.045; g.stroke();
-      pill(-0.2, -0.27, 0.16, 0.06, 0.03, '#fff9');
-      for (const ex of [-0.11, 0.11]) { disc(ex, -0.07, 0.085, '#fff'); disc(ex + Math.cos(angle) * 0.035, -0.07 + Math.sin(angle) * 0.035, 0.045, INK); }
-      g.fillStyle = INK; g.beginPath(); g.ellipse(0, 0.1, 0.05, 0.07, 0, 0, 7); g.fill();
-      g.save(); g.rotate(angle);
-      g.beginPath(); g.moveTo(0.43, -0.07); g.lineTo(0.53, 0); g.lineTo(0.43, 0.07); g.closePath();
-      g.fillStyle = c; g.fill(); g.strokeStyle = INK; g.lineWidth = 0.02; g.stroke();
-      g.restore();
-    } else {
-      // A round toy tank facing +x. With turrets on, its gun turns on its own.
-      const dark = shade(c, -0.45);
-      g.save(); g.rotate(angle);
-      g.fillStyle = '#0004'; g.beginPath(); g.ellipse(0, 0.05, 0.42, 0.4, 0, 0, 7); g.fill();
-      for (const s of [-0.43, 0.23]) pill(-0.36, s, 0.72, 0.2, 0.1, '#2b2622', INK, 0.04);
-      pill(-0.33, -0.3, 0.66, 0.6, 0.17, c, dark);
-      pill(-0.22, -0.23, 0.3, 0.08, 0.04, '#fff7');
-      for (const ey of [-0.12, 0.12]) { disc(0.19, ey, 0.085, '#fff'); disc(0.215, ey, 0.04, INK); }
-      if (!settings.turrets) { disc(-0.1, 0, 0.14, shade(c, 0.3)); ring(-0.1, 0, 0.14, dark, 0.04); }
-      g.restore();
-      if (settings.turrets) {
-        g.save(); g.rotate(aim);
-        const kick = Math.max(0, p.reload - G.SHOT_RELOAD + 0.15); // the barrel jerks back after a shot
-        pill(0.05 - kick, -0.075, 0.45, 0.15, 0.04, '#c6ced2', INK, 0.04);
-        disc(0, 0, 0.17, shade(c, 0.3)); ring(0, 0, 0.17, dark, 0.04);
-        if (p.id === myId && p.reload > 0) ring(0, 0, 0.1, dark, 0.045, 0, Math.PI * 2 * (1 - p.reload / G.SHOT_RELOAD));
-        else disc(0, 0, 0.06, dark);
-        g.restore();
-      }
-    }
+    g.translate(x, y + (p.life === 'ghost' ? Math.sin(now * 3 + p.id) * 0.08 : 0));
+    paintTank(g, p, angle, aim, now, !!settings.turrets, p.id === myId);
     g.globalAlpha = p.connected ? 1 : 0.5;
     if (p.shield > 0) { disc(0, 0, 0.6, '#8fe3ff33'); ring(0, 0, 0.6, p.shield < 0.6 && Math.floor(now * 8) % 2 ? '#8fe3ff44' : '#8fe3ff', 0.06); }
     if (p.gas > 0 && p.life === 'alive') { box(-0.42, 0.46, 0.84, 0.16, '#1d1712'); box(-0.38, 0.5, 0.76 * Math.max(0, 1 - p.gas / G.GAS_LIMIT), 0.08, '#d6e04f'); }
@@ -227,38 +193,6 @@ function open(ctx: GameContext): GameScreen {
     g.strokeText(p.name, 0, -0.55 * px); g.fillText(p.name, 0, -0.55 * px);
     g.restore();
   }
-  function bomb(x: number, y: number, fuse: number, ghost: boolean, color: number, scale = 1) {
-    const hot = Math.sin((fuse * fuse * -6 + fuse * 2) * 4) > 0.2 || fuse < 0.2;
-    const left = fuse / (ghost ? G.LOB_FUSE : settings.fuse), c = COLORS[color];
-    g.save(); g.translate(x, y); g.scale(scale, scale);
-    if (ghost) {
-      // A skull ball; the dashed ring is the fuse left.
-      disc(0, 0, 0.27, hot ? KRAFT : c); ring(0, 0, 0.27, INK, 0.05);
-      disc(-0.1, -0.04, 0.065, INK); disc(0.1, -0.04, 0.065, INK);
-      for (const t of [-0.08, 0, 0.08]) box(t - 0.012, 0.1, 0.024, 0.1, INK);
-      g.setLineDash([0.08, 0.06]); ring(0, 0, 0.38, KRAFT, 0.045, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left);
-    } else {
-      // A pixel bomb; the bar underneath is the fuse left.
-      pixels(['........y...', '.......f....', '......f.....', '....kkkk....', '...kkkkkk...', '..kkwkkkkk..', '..kwkkkkkk..', '..kkkkkkkk..', '..kkkkkkkk..', '...kkkkkk...', '....kkkk....', '............'],
-        { k: hot ? KRAFT : c, w: hot ? '#fff' : shade(c, 0.5), f: '#c9a36a', y: Math.floor(fuse * 10) % 2 ? '#f2c230' : '#fff' }, 0.84);
-      for (let i = 0; i < 8; i++) box(-0.28 + i * 0.07, 0.37, 0.06, 0.06, i < left * 8 ? '#f2c230' : '#3a3a3a');
-    }
-    g.restore();
-  }
-  // A wooden crate, a little smaller than its square so neighbors don't quite touch.
-  function crate(x: number, y: number) {
-    g.save(); g.translate(x + 0.5, y + 0.5);
-    const wood = g.createLinearGradient(0, -0.46, 0, 0.46); wood.addColorStop(0, '#b98a4e'); wood.addColorStop(1, '#8a5f2e');
-    g.beginPath(); g.roundRect(-0.46, -0.46, 0.92, 0.92, 0.03); g.fillStyle = wood; g.fill();
-    for (let i = 1; i < 4; i++) box(-0.468 + i * 0.23, -0.46, 0.016, 0.92, '#0004');
-    line(-0.36, -0.36, 0.36, 0.36, '#7a5326', 0.1); line(0.36, -0.36, -0.36, 0.36, '#7a5326', 0.1); line(-0.36, -0.39, 0.39, 0.36, '#d7ab6c55', 0.015);
-    g.strokeStyle = '#6e4a22'; g.lineWidth = 0.1; g.strokeRect(-0.41, -0.41, 0.82, 0.82);
-    g.strokeStyle = '#d7ab6c66'; g.lineWidth = 0.015; g.strokeRect(-0.455, -0.455, 0.91, 0.91);
-    for (const a of [-0.41, 0.41]) for (const b of [-0.41, 0.41]) disc(a, b, 0.025, '#2a1c0c');
-    box(-0.46, 0.38, 0.92, 0.08, '#0003');
-    g.restore();
-  }
-
   function drawGas(gas: G.Gas, now: number) {
     const closing = gas.wait === 0 && gas.radius > gas.next;
     g.beginPath();
@@ -315,13 +249,8 @@ function open(ctx: GameContext): GameScreen {
     map.forEach((v, c) => {
       if (v === G.FLOOR) return;
       const x = c % grid.W, y = Math.floor(c / grid.W);
-      if (v === G.BOX) crate(x, y);
-      else {
-        box(x, y, 1, 1, '#737d83');
-        box(x, y, 1, 0.125, '#c6ced2'); box(x, y, 0.125, 1, '#c6ced2');
-        box(x + 0.875, y, 0.125, 1, '#2b3034'); box(x, y + 0.875, 1, 0.125, '#2b3034');
-        for (const a of [0.125, 0.75]) for (const b of [0.125, 0.75]) box(x + a, y + b, 0.125, 0.125, '#3d454a');
-      }
+      if (v === G.BOX) paintCrate(g, x, y);
+      else paintSteel(g, x, y);
     });
     booms = booms.filter(b => now - b.at < 0.4);
     for (const b of booms) {
@@ -331,7 +260,7 @@ function open(ctx: GameContext): GameScreen {
     bits = bits.filter(b => now - b.at < 0.7);
     for (const b of bits) { b.x += b.vx * dt; b.y += b.vy * dt; box(b.x - b.r, b.y - b.r, b.r * 2, b.r * 2, `rgba(169,122,62,${1 - (now - b.at) / 0.7})`); }
     if (snap.gas) drawGas(snap.gas, now);
-    for (const b of snap.bombs) { const p = grid.center(b.cell); bomb(p.x, p.y, b.fuse, b.ghost, b.color); }
+    for (const b of snap.bombs) { const p = grid.center(b.cell); paintBomb(g, p.x, p.y, b.fuse, b.ghost ? G.LOB_FUSE : settings.fuse, b.ghost, b.color); }
 
     // Shots are drawn where they are now, not in the past like other tanks, so your own tank can dodge what it sees.
     for (const latest of snap.shots) {
@@ -355,7 +284,7 @@ function open(ctx: GameContext): GameScreen {
       const to = grid.center(l.cell), u = 1 - l.left / G.LOB_FLIGHT;
       g.save(); g.shadowColor = '#ff4d3d'; g.shadowBlur = 0.14 * k; g.setLineDash([0.16, 0.1]); g.lineDashOffset = reduced ? 0 : -now * 0.5;
       ring(to.x, to.y, 0.36, '#ff4d3d', 0.05); disc(to.x, to.y, 0.05, '#ff4d3d'); g.restore();
-      bomb(l.from.x + (to.x - l.from.x) * u, l.from.y + (to.y - l.from.y) * u - Math.sin(u * Math.PI) * 2, G.LOB_FUSE, true, l.color, 1 + Math.sin(u * Math.PI) * 0.5);
+      paintBomb(g, l.from.x + (to.x - l.from.x) * u, l.from.y + (to.y - l.from.y) * u - Math.sin(u * Math.PI) * 2, G.LOB_FUSE, G.LOB_FUSE, true, l.color, 1 + Math.sin(u * Math.PI) * 0.5);
     }
     const me = snap.players.find(p => p.id === myId);
     if (me?.life === 'ghost' && me.charge && body) {
@@ -367,4 +296,4 @@ function open(ctx: GameContext): GameScreen {
   return { view, tick, frame: draw };
 }
 
-export const boomParty: ClientGame = { info: G.INFO, art, open };
+export const boomParty: ClientGame = { info: G.INFO, art, tutorial, open };

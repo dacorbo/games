@@ -2,6 +2,7 @@ import './style.css';
 import * as G from './rules.ts';
 import * as S from './sounds.ts';
 import { INK, KINDS, instrument } from './fighters.ts';
+import { tutorial } from './tutorial.ts';
 import art from './art.svg';
 import { LEAD } from '../../shared/music.ts';
 import { COLORS } from '../../shared/protocol.ts';
@@ -348,4 +349,4 @@ function open(ctx: GameContext): GameScreen {
   return { view, tick, frame };
 }
 
-export const offBeat: ClientGame = { info: G.INFO, art, open };
+export const offBeat: ClientGame = { info: G.INFO, art, tutorial, open };

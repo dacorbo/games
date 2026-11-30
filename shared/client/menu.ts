@@ -7,6 +7,7 @@ let dir = '', again = 0;
 export function menu(now: number) {
   const p = read(), { screen, phase } = document.body.dataset;
   if (!p || (screen !== 'lobby' && phase !== 'ended')) { dir = ''; return; }
+  if (screen === 'lobby' && p.right.y) document.getElementById('lobby')!.scrollTop += p.right.y * 18;
   const { dx, dy } = steps(p), want = dx || dy ? `${dx},${dy}` : '';
   const step = !!want && (want !== dir || now >= again);
   if (step) again = now + (want === dir ? NEXT : FIRST);

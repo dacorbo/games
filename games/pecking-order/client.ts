@@ -7,6 +7,7 @@ import * as S from './sounds.ts';
 import { courses } from './courses/index.ts';
 import { Predictor, type Ran } from './predict.ts';
 import { INK, chaseEye, chicken, mapEye, paintDraft, paintGround, paintStrokes, standing, type Pose, type Scene } from './scene.ts';
+import { tutorial } from './tutorial.ts';
 import art from './art.svg';
 import { COLORS, TICK } from '../../shared/protocol.ts';
 import * as A from '../../shared/client/audio.ts';
@@ -388,4 +389,4 @@ function open(ctx: GameContext): GameScreen {
   return { view, tick, frame };
 }
 
-export const peckingOrder: ClientGame = { info: G.INFO, art, open };
+export const peckingOrder: ClientGame = { info: G.INFO, art, tutorial, open };

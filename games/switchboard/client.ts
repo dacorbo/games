@@ -1,6 +1,7 @@
 import './style.css';
 import * as G from './rules.ts';
 import * as S from './sounds.ts';
+import { tutorial } from './tutorial.ts';
 import art from './art.svg';
 import * as A from '../../shared/client/audio.ts';
 import type { ClientGame, GameContext, GameScreen } from '../../shared/client/game.ts';
@@ -215,4 +216,4 @@ function open(ctx: GameContext): GameScreen {
   return { view, frame };
 }
 
-export const switchboard: ClientGame = { info: G.INFO, art, open };
+export const switchboard: ClientGame = { info: G.INFO, art, tutorial, open };

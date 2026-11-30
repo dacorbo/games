@@ -1,4 +1,5 @@
 import type { GameInfo, Person, Settings } from '../protocol.ts';
+import type { Tutorial } from './tutorial.ts';
 
 /** What the platform gives a game while it is on screen. */
 export type GameContext = {
@@ -29,5 +30,7 @@ export type ClientGame = {
   info: GameInfo;
   /** A 500x200 SVG for the game shelf. Keep the left half clear of detail: the name goes there. */
   art: string;
+  /** How to play with these settings. */
+  tutorial(settings: Settings): Tutorial;
   open(ctx: GameContext): GameScreen;
 };

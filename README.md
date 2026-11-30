@@ -24,6 +24,7 @@ Terms are defined in [CONTEXT.md](CONTEXT.md).
 1. In `games/<name>/`, describe it with a `GameInfo` (`shared/protocol.ts`). The settings screen is built from its `settings`.
 2. Server: implement `Match` (`shared/server/match.ts`) and add it to `games/server.ts`.
 3. Browser: implement `ClientGame` (`shared/client/game.ts`), with a 500x200 SVG for its card, and add it to `games/client.ts`.
+4. Explain it in `tutorial.ts`: words and moving pictures for below the settings (`shared/client/tutorial.ts`), drawn with the game's own art and rules.
 
 ## Boom Party
 
