@@ -239,6 +239,85 @@ test('junk from a browser is ignored', () => {
   for (const junk of [null, undefined, 'x', 5, [], {}, { seq: 'a' }, { seq: 1.5 }]) room.input(1, junk);
   room.input(99, { seq: 1, dx: 1, dy: 0, a: true });
   assert.equal(ps[0].queue.length, 0);
-  room.input(1, { seq: 1, dx: 50, dy: '1', a: 1 });
-  assert.deepEqual(ps[0].queue, [{ seq: 1, dx: 0, dy: 0, a: false }]);
+  room.input(1, { seq: 1, dx: 50, dy: '1', a: 1, f: 1, aim: NaN });
+  assert.deepEqual(ps[0].queue, [{ seq: 1, dx: 0, dy: 0, a: false, f: false, aim: null }]);
+});
+
+/** Everything open, with the tanks parked along the top row and no gas. */
+function range(n: number) {
+  const s = setup(n, { gas: 0 });
+  s.room.map.fill(G.FLOOR);
+  s.ps.forEach((p, i) => Object.assign(p, s.room.grid.center(i * 4)));
+  let seq = 1e6;
+  const shoot = (p: { id: number }, aim: number | null) => { s.room.input(p.id, { seq: ++seq, dx: 0, dy: 0, a: false, f: true, aim }); s.room.tick(); };
+  return { ...s, shoot };
+}
+
+test('a shot goes where the turret aims, kills the tank it hits, and needs reloading', () => {
+  const { room, ps, shoot } = range(3);
+  shoot(ps[0], 0);
+  shoot(ps[0], 0);
+  assert.equal(room.shots.length, 1);
+  run(room, 0.6);
+  assert.deepEqual(ps.map(p => p.life), ['alive', 'dying', 'alive']);
+  assert.equal(room.shots.length, 0);
+  run(room, G.SHOT_RELOAD);
+  shoot(ps[0], Math.PI / 2);
+  assert.equal(room.shots.length, 1);
+});
+
+test('a shot that bounces back hits its own tank, but never at point-blank range', () => {
+  const { room, ps, shoot } = range(3);
+  room.map[1] = G.BOX;
+  shoot(ps[0], 0);
+  run(room, 0.6);
+  assert.equal(ps[0].life, 'alive'); // it never got a square away from its tank
+  assert.equal(room.map[1], G.BOX);
+  const far = range(3);
+  far.shoot(far.ps[0], Math.PI / 2);
+  run(far.room, 4);
+  assert.notEqual(far.ps[0].life, 'alive');
+});
+
+test('shots run out of bounces and never leave a sealed start', () => {
+  for (let k = 0; k < 40; k++) {
+    const { room, ps } = setup(2, { gas: 0 });
+    const pocket = room.grid.flood(room.grid.cellOf(ps[0].x, ps[0].y), c => room.map[c] === G.FLOOR);
+    room.input(1, { seq: 1, dx: 0, dy: 0, a: false, f: true, aim: Math.random() * 7 });
+    let ticks = 0;
+    for (; ticks === 0 || room.shots.length; ticks++) {
+      room.tick();
+      for (const s of room.shots) assert.ok(pocket.has(room.grid.cellOf(s.x, s.y)));
+      assert.ok(ticks < 1200);
+    }
+    assert.equal(ps[1].life, 'alive');
+  }
+});
+
+test('a bomb sets off every bomb in its blast, and those set off theirs, all at once', () => {
+  for (const cols of [[0, 2, 4, 7], [7, 4, 2, 0]]) {
+    const { room, ps } = range(2);
+    const { W } = room.grid, row = 8 * W;
+    for (const x of cols) (room as any).place(row + x, ps[0].id, 0, false);
+    room.bombs.find(b => b.cell === row)!.fuse = 0.01;
+    room.tick();
+    assert.deepEqual(room.bombs.map(b => b.cell), [row + 7]); // three squares past the last blast
+  }
+});
+
+test('a wall between two bombs stops the chain', () => {
+  const { room, ps } = range(2);
+  const { W } = room.grid, row = 8 * W;
+  room.map[row + 1] = G.BOX;
+  for (const x of [0, 2]) (room as any).place(row + x, ps[0].id, 0, false);
+  room.bombs[0].fuse = 0.01;
+  room.tick();
+  assert.deepEqual(room.bombs.map(b => b.cell), [row + 2]);
+});
+
+test('with turrets off, nobody can shoot', () => {
+  const { room, ps, shoot } = range(2);
+  room.settings.turrets = 0;
+  shoot(ps[0], 0);
+  assert.equal(room.shots.length, 0);
 });

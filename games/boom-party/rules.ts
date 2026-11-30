@@ -5,6 +5,9 @@ export const FLOOR = 0, BOX = 1, FIXED = 2;
 export const GHOST_SPEED = 6, HALF = 0.36;
 export const LOB_FLIGHT = 0.9, LOB_FUSE = 1.2, LOB_BLAST = 1, LOB_CHARGE = 1;
 export const DIG = 2; // how far from a bomb bricks break; the blast itself can reach further
+// Turret shots bounce off everything solid and break nothing. They outrun even a Turbo tank.
+export const SHOT_SPEED = 10, SHOT_RADIUS = 0.09, SHOT_BOUNCES = 4, SHOT_RELOAD = 1.5;
+export const SHOT_ARM = 1; // a shot can hit its own tank only once it has been this far away
 export const RIM = 1; // how far outside the map ghosts ride
 export const MAX_PLAYERS = 8;
 
@@ -38,6 +41,7 @@ export const SETTINGS = {
   speed: { label: 'Tank speed', value: 7.5, options: [[3.7, 'Slow'], [4.8, 'Normal'], [6, 'Fast'], [7.5, 'Turbo']] },
   bombs: { label: 'Bombs each', value: 5, options: [[1, '1'], [2, '2'], [3, '3'], [5, '5'], [10, '10']] },
   blast: { label: 'Blast reach', value: 2, options: [[1, '1 square'], [2, '2 squares'], [3, '3 squares'], [4, '4 squares']] },
+  turrets: { label: 'Turrets', value: 1, options: [[0, 'Off'], [1, 'On']] },
   fuse: { label: 'Bomb fuse', value: 2.6, options: [[2, 'Short'], [2.6, 'Normal'], [3.5, 'Long']] },
   lobs: { label: 'Ghost bombs', value: 6, options: [[0, 'No ghosts'], [10, 'Rare'], [6, 'Normal'], [3, 'Frequent']] }, // seconds between lobs
 } satisfies Record<string, Setting>;
@@ -55,12 +59,16 @@ export type Life = 'alive' | 'dying' | 'ghost' | 'spectator';
 export type PlayerView = Vec & {
   id: number; color: number; angle: number; life: Life;
   cooldown: number; charge: number; gas: number; // seconds of gas breathed
+  aim: number; reload: number; // where the turret points, and seconds until it can fire
 };
 export type BombView = { id: number; color: number; cell: number; fuse: number; range: number; ghost: boolean; pass: number[] };
+export type ShotView = Vec & { id: number; color: number; vx: number; vy: number; bounces: number };
 export type LobView = { id: number; color: number; from: Vec; cell: number; left: number };
 export type GameEvent =
   | { e: 'boom'; cells: number[]; boxes: number[] }
-  | { e: 'dead'; id: number; by: number } // by 0 is the gas
+  | { e: 'dead'; id: number; by: number; shot: boolean } // by 0 is the gas
+  | { e: 'shot'; cell: number }
+  | { e: 'bounce'; cell: number }
   | { e: 'drop'; cell: number }
   | { e: 'lob'; cell: number }
   | { e: 'crumble'; cells: number[] }
@@ -68,11 +76,11 @@ export type GameEvent =
 /** What everyone sees. Each player's own `ack` is added on the way out. */
 export type View = {
   time: number; clock: number; phase: Phase; left: number; winner: number; solo: boolean;
-  players: PlayerView[]; bombs: BombView[]; lobs: LobView[]; gas: Gas | null; events: GameEvent[];
+  players: PlayerView[]; bombs: BombView[]; lobs: LobView[]; shots: ShotView[]; gas: Gas | null; events: GameEvent[];
   map?: { w: number; h: number; cells: number[] };
 };
 export type Snapshot = View & { ack: number };
-export type Input = { seq: number; dx: number; dy: number; a: boolean };
+export type Input = { seq: number; dx: number; dy: number; a: boolean; f: boolean; aim: number | null }; // no aim points the turret straight ahead
 
 export type Body = Vec & { angle: number };
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -163,6 +171,18 @@ export function makeGrid(W: number, H: number) {
     }
   }
 
+  /** Moves a shot, bouncing it off walls. Returns how many it hit; below 0 bounces left it is spent. */
+  function moveShot(s: ShotView, dt: number, map: number[]): number {
+    const solid = (x: number, y: number) => x < 0 || y < 0 || x >= W || y >= H || map[cellOf(x, y)] !== FLOOR;
+    // One axis at a time, so a shot can't slip diagonally between two walls.
+    let hits = 0;
+    const nx = s.x + s.vx * dt, ny = s.y + s.vy * dt;
+    if (solid(nx + Math.sign(s.vx) * SHOT_RADIUS, s.y)) { s.vx = -s.vx; hits++; } else s.x = nx;
+    if (solid(s.x, ny + Math.sign(s.vy) * SHOT_RADIUS)) { s.vy = -s.vy; hits++; } else s.y = ny;
+    s.bounces -= hits;
+    return hits;
+  }
+
   function moveGhost(b: Body, dx: number, dy: number) {
     const step = GHOST_SPEED * TICK;
     const x0 = -RIM, x1 = W + RIM, y0 = -RIM, y1 = H + RIM;
@@ -201,7 +221,7 @@ export function makeGrid(W: number, H: number) {
     return best;
   }
 
-  return { W, H, cellOf, center, neighbors, flood, blast, gasDistances, gasCenter, overlaps, moveTank, moveGhost, inward, toRim, lobTarget };
+  return { W, H, cellOf, center, neighbors, flood, blast, gasDistances, gasCenter, overlaps, moveTank, moveShot, moveGhost, inward, toRim, lobTarget };
 }
 
 export function generate(count: number, set: Settings = defaults(), rnd: () => number = Math.random): { grid: Grid; map: number[]; spawns: number[] } {

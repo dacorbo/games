@@ -4,6 +4,12 @@ export const drop = ({ t, out, n, tone }: Kit) => {
   tone({ wave: 'p25', from: n(4), t, len: 0.06, vol: 0.22, out });
   tone({ wave: 'p25', from: n(2), to: n(0), t: t + 0.05, len: 0.1, vol: 0.22, out });
 };
+export const shot = ({ t, out, n, tone }: Kit) => {
+  tone({ wave: 'p25', from: n(9) * 2, to: n(1), t, len: 0.12, vol: 0.2, out });
+};
+export const bounce = ({ t, out, n, tone }: Kit) => {
+  tone({ wave: 'p12', from: n(8), t, len: 0.04, vol: 0.09, out });
+};
 export const boom = (size: number) => ({ t, out, n, tone, hiss, crunch, duck }: Kit) => {
   hiss(crunch, t, 0.6 + size * 0.03, 0.5, out, ['lowpass', 5000, 200]);
   tone({ wave: 'triangle', from: 190, to: 28, t, len: 0.5, vol: 0.9, out });

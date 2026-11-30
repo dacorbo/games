@@ -5,6 +5,7 @@ import type { Match, MatchContext, ServerGame } from '../../shared/server/match.
 
 type Player = G.PlayerView & { dying: number; queue: G.Input[]; ack: number; credit: number; held: boolean; holding: number };
 type Bomb = G.BombView & { owner: number };
+type Shot = G.ShotView & { owner: number; armed: boolean };
 type Lob = G.LobView & { owner: number };
 
 export class BoomMatch implements Match {
@@ -14,6 +15,7 @@ export class BoomMatch implements Match {
   map: number[];
   bombs: Bomb[] = [];
   lobs: Lob[] = [];
+  shots: Shot[] = [];
   flames: { cells: number[]; ttl: number; owner: number }[] = [];
   gas: G.Gas | null = null;
   phase: G.Phase = 'countdown';
@@ -52,7 +54,7 @@ export class BoomMatch implements Match {
     this.mapDirty = true;
     const back = this.find(id);
     if (back) this.letGo(back, { ack: 0 });
-    else this.players.push({ id, color, x: 0, y: 0, angle: -Math.PI / 2, life: 'spectator', cooldown: 0, gas: 0, charge: 0, dying: 0, queue: [], ack: 0, credit: 0, held: false, holding: 0 });
+    else this.players.push({ id, color, x: 0, y: 0, angle: -Math.PI / 2, aim: -Math.PI / 2, reload: 0, life: 'spectator', cooldown: 0, gas: 0, charge: 0, dying: 0, queue: [], ack: 0, credit: 0, held: false, holding: 0 });
   }
   leave(id: number) { const p = this.find(id); if (p) this.letGo(p); }
   remove(id: number) { this.players = this.players.filter(p => p.id !== id); }
@@ -62,7 +64,7 @@ export class BoomMatch implements Match {
     const p = this.find(id), i = data as Partial<G.Input> | null;
     if (!p || this.phase !== 'play' || !i || !Number.isSafeInteger(i.seq) || i.seq! <= (p.queue.at(-1)?.seq ?? p.ack)) return;
     const axis = (v: unknown) => (v === 1 || v === -1 ? v : 0);
-    p.queue.push({ seq: i.seq!, dx: axis(i.dx), dy: axis(i.dy), a: i.a === true });
+    p.queue.push({ seq: i.seq!, dx: axis(i.dx), dy: axis(i.dy), a: i.a === true, f: i.f === true, aim: Number.isFinite(i.aim) ? i.aim! : null });
     if (p.queue.length > 12) p.queue.shift();
   }
 
@@ -90,6 +92,7 @@ export class BoomMatch implements Match {
   private play(dt: number) {
     for (const p of this.players) {
       p.cooldown = Math.max(0, p.cooldown - dt);
+      p.reload = Math.max(0, p.reload - dt);
       if (p.life === 'dying' && (p.dying -= dt) <= 0) {
         if (!this.settings.lobs) { p.life = 'spectator'; continue; }
         p.life = 'ghost'; p.cooldown = 1; p.held = true; p.holding = 0;
@@ -119,7 +122,9 @@ export class BoomMatch implements Match {
       boxes.forEach(c => broken.add(c));
       this.flames.push({ cells: hit.cells, ttl: 0.35, owner: b.owner });
       this.events.push({ e: 'boom', cells: hit.cells, boxes });
-      for (const o of this.bombs) if (hit.cells.includes(o.cell)) o.fuse = Math.min(o.fuse, 0.15);
+      // Any bomb the blast reaches joins this loop, so a whole chain goes off at once.
+      due.push(...this.bombs.filter(o => hit.cells.includes(o.cell)));
+      this.bombs = this.bombs.filter(o => !hit.cells.includes(o.cell));
     }
     for (const c of broken) { this.map[c] = G.FLOOR; this.mapDirty = true; }
     for (const f of this.flames) {
@@ -128,6 +133,7 @@ export class BoomMatch implements Match {
         if (p.life === 'alive' && f.cells.some(c => this.grid.overlaps(p, c, 0.15))) this.kill(p, f.owner);
     }
     this.flames = this.flames.filter(f => f.ttl > 0);
+    this.moveShots(dt);
     this.spreadGas(dt);
 
     const alive = this.players.filter(p => p.life === 'alive');
@@ -144,9 +150,23 @@ export class BoomMatch implements Match {
     }
   }
 
-  private kill(p: Player, by: number) {
+  private moveShots(dt: number) {
+    this.shots = this.shots.filter(s => {
+      const hits = this.grid.moveShot(s, dt, this.map);
+      if (hits) this.events.push({ e: 'bounce', cell: this.grid.cellOf(s.x, s.y) });
+      if (s.bounces < 0) return false;
+      const owner = this.find(s.owner);
+      if (!owner || Math.hypot(s.x - owner.x, s.y - owner.y) > G.SHOT_ARM) s.armed = true;
+      const reach = G.HALF + G.SHOT_RADIUS;
+      const hit = this.players.find(p => p.life === 'alive' && (s.armed || p.id !== s.owner) && Math.abs(p.x - s.x) < reach && Math.abs(p.y - s.y) < reach);
+      if (hit) this.kill(hit, s.owner, true);
+      return !hit;
+    });
+  }
+
+  private kill(p: Player, by: number, shot = false) {
     p.life = 'dying'; p.dying = 1.5; p.holding = 0; p.charge = 0;
-    this.events.push({ e: 'dead', id: p.id, by });
+    this.events.push({ e: 'dead', id: p.id, by, shot });
   }
 
   private spreadGas(dt: number) {
@@ -175,6 +195,13 @@ export class BoomMatch implements Match {
       const c = this.grid.cellOf(p.x, p.y);
       if (pressed && !this.bombs.some(b => b.cell === c) &&
         this.bombs.filter(b => b.owner === p.id && !b.ghost).length < this.settings.bombs) this.place(c, p.id, p.color, false);
+      p.aim = i.aim ?? p.angle;
+      if (this.settings.turrets && i.f && p.reload === 0 && !this.settle) {
+        p.reload = G.SHOT_RELOAD;
+        // It starts under the turret, so a barrel poking into a wall can't shoot through it.
+        this.shots.push({ id: this.nextId++, color: p.color, x: p.x, y: p.y, vx: Math.cos(p.aim) * G.SHOT_SPEED, vy: Math.sin(p.aim) * G.SHOT_SPEED, bounces: G.SHOT_BOUNCES, owner: p.id, armed: false });
+        this.events.push({ e: 'shot', cell: c });
+      }
     } else if (p.life === 'ghost') {
       this.grid.moveGhost(p, i.dx, i.dy);
       const ready = p.cooldown === 0 && !this.settle;
@@ -204,10 +231,10 @@ export class BoomMatch implements Match {
   }
 
   view(): G.View {
-    const players: G.PlayerView[] = this.players.map(({ id, color, x, y, angle, life, cooldown, charge, gas }) => ({ id, color, x, y, angle, life, cooldown, charge, gas }));
+    const players: G.PlayerView[] = this.players.map(({ id, color, x, y, angle, life, cooldown, charge, gas, aim, reload }) => ({ id, color, x, y, angle, life, cooldown, charge, gas, aim, reload }));
     const view: G.View = {
       time: this.time, clock: this.ctx.music.now(), phase: this.phase, left: this.left, winner: this.winner, solo: this.size === 1,
-      players, bombs: this.bombs.map(({ owner, ...b }) => b), lobs: this.lobs.map(({ owner, ...l }) => l), gas: this.gas, events: this.events,
+      players, bombs: this.bombs.map(({ owner, ...b }) => b), lobs: this.lobs.map(({ owner, ...l }) => l), shots: this.shots.map(({ owner, armed, ...s }) => s), gas: this.gas, events: this.events,
       ...(this.mapDirty ? { map: { w: this.grid.W, h: this.grid.H, cells: this.map } } : {}),
     };
     this.events = []; this.mapDirty = false;

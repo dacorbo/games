@@ -2,7 +2,7 @@ import './style.css';
 import * as G from './rules.ts';
 import * as S from './sounds.ts';
 import art from './art.svg';
-import { COLORS } from '../../shared/protocol.ts';
+import { COLORS, TICK } from '../../shared/protocol.ts';
 import * as A from '../../shared/client/audio.ts';
 import { controls } from '../../shared/client/controls.ts';
 import { fit, hash, pen, shade } from '../../shared/client/draw.ts';
@@ -29,7 +29,24 @@ function open(ctx: GameContext): GameScreen {
   const timeline = new Timeline<Seen>(), read = controls(ctx.signal);
   const cv = document.createElement('canvas'), g = cv.getContext('2d')!;
   cv.setAttribute('aria-label', 'Game board');
+  if (settings.turrets) cv.style.cursor = 'crosshair';
   ctx.stage.append(cv);
+  // The cursor is kept in page pixels, so the turret stays on it while the tank drives.
+  let cursor: { x: number; y: number } | null = null, seenAt = 0, fire = false, fireTap = false;
+  const eye = { k: 1, x: 0, y: 0 }; // where the board is drawn, without the shake
+  addEventListener('pointermove', e => { if (e.pointerType !== 'touch') cursor = { x: e.clientX, y: e.clientY }; }, { signal: ctx.signal });
+  addEventListener('keydown', e => {
+    // Ctrl+F and the like still belong to the browser.
+    if (!settings.turrets || e.code !== 'KeyF' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || (e.target instanceof Element && e.target.closest('button,input,select'))) return;
+    e.preventDefault(); fire = fireTap = true;
+  }, { signal: ctx.signal });
+  addEventListener('keyup', e => { if (e.code === 'KeyF') fire = false; }, { signal: ctx.signal });
+  addEventListener('blur', () => { fire = false; }, { signal: ctx.signal });
+  function aimFrom(b: G.Vec): number | null {
+    if (!cursor) return null;
+    const r = cv.getBoundingClientRect(), dpr = cv.width / r.width || 1;
+    return Math.atan2(((cursor.y - r.top) * dpr - eye.y) / eye.k - b.y, ((cursor.x - r.left) * dpr - eye.x) / eye.k - b.x);
+  }
   const { box, disc, ring, pill, line, pixels } = pen(g);
 
   function view(m: G.View, own: { ack: number }) {
@@ -40,7 +57,7 @@ function open(ctx: GameContext): GameScreen {
       gasDist = m.gas ? grid.gasDistances(map, m.gas.center) : [];
     }
     snap = { ...m, players: m.players.map(p => { const who = room.find(q => q.id === p.id); return { ...p, name: who?.name ?? '', connected: !!who?.connected }; }) };
-    timeline.push(snap, now);
+    timeline.push(snap, now); seenAt = now;
     for (const e of m.events) onEvent(e, now, m.clock);
     reconcile(snap, own.ack);
     hud(snap);
@@ -66,9 +83,10 @@ function open(ctx: GameContext): GameScreen {
   }
 
   function tick() {
-    const { dx, dy, a } = read();
+    const { dx, dy, a } = read(), f = fire || fireTap;
+    fireTap = false;
     if (snap?.phase !== 'play') return;
-    ctx.send({ seq: ++seq, dx, dy, a } satisfies G.Input);
+    ctx.send({ seq: ++seq, dx, dy, a, f, aim: body && aimFrom(body) } satisfies G.Input);
     if (!body) return;
     pending.push({ seq, dx, dy });
     if (pending.length > 120) pending.shift();
@@ -86,9 +104,9 @@ function open(ctx: GameContext): GameScreen {
     ctx.banner(s.phase === 'countdown' ? String(Math.max(1, t))
       : s.phase === 'over' && !over ? (win ? `${win.name} wins!` : s.solo ? 'Boom! Practice over' : 'Draw!')
       : s.phase === 'play' && s.left > settings.time - 0.8 ? 'DIG!' : '');
-    ctx.hint(!me || over ? '' : choking ? 'You are in the gas! Get back to clear ground.' : me.life === 'alive' ? 'WASD or arrows to drive. Space drops a bomb. Get out of the marked squares!'
+    ctx.hint(!me || over ? '' : choking ? 'You are in the gas! Get back to clear ground.' : me.life === 'alive' ? `WASD or arrows to drive. Space drops a bomb. ${settings.turrets ? 'Aim with the mouse, F fires. ' : ''}Get out of the marked squares!`
       : me.life === 'ghost' ? (me.cooldown > 0 ? `Next lob in ${Math.ceil(me.cooldown)}` : 'You are a ghost. Drive around the rim, hold Space to aim, release to lob.')
-      : me.life === 'dying' ? settings.lobs ? 'You blew up. Coming back as a ghost…' : 'You blew up.' : 'You are in the next match.');
+      : me.life === 'dying' ? settings.lobs ? 'You are out. Coming back as a ghost…' : 'You are out.' : 'You are in the next match.');
   }
 
   // ---- events ----
@@ -102,6 +120,8 @@ function open(ctx: GameContext): GameScreen {
   function onEvent(e: G.GameEvent, now: number, clock: number) {
     if (e.e === 'drop') A.effect(S.drop, clock, pan(e.cell));
     else if (e.e === 'lob') A.effect(S.lob, clock, pan(e.cell));
+    else if (e.e === 'shot') A.effect(S.shot, clock, pan(e.cell));
+    else if (e.e === 'bounce') A.effect(S.bounce, clock, pan(e.cell));
     else if (e.e === 'boom') {
       booms.push({ cells: e.cells, at: now });
       if (!reduced) shake = 0.25;
@@ -112,12 +132,12 @@ function open(ctx: GameContext): GameScreen {
     else {
       A.effect(e.id === myId ? S.myDeath : S.dead, clock);
       const find = (id: number) => ctx.players().find(p => p.id === id)?.name ?? 'Someone';
-      ctx.feed(!e.by ? `The gas got ${find(e.id)}` : e.id === e.by ? `${find(e.id)} blew themselves up` : `${find(e.by)} got ${find(e.id)}`);
+      ctx.feed(!e.by ? `The gas got ${find(e.id)}` : e.id === e.by ? `${find(e.id)} ${e.shot ? 'shot' : 'blew up'} themselves` : `${find(e.by)} ${e.shot ? 'shot' : 'got'} ${find(e.id)}`);
     }
   }
 
   // ---- drawing ----
-  function tank(p: SeenPlayer, x: number, y: number, angle: number, now: number) {
+  function tank(p: SeenPlayer, x: number, y: number, angle: number, aim: number, now: number) {
     const ghost = p.life === 'ghost', c = COLORS[p.color];
     g.save();
     g.translate(x, y + (ghost ? Math.sin(now * 3 + p.id) * 0.08 : 0));
@@ -137,16 +157,25 @@ function open(ctx: GameContext): GameScreen {
       g.fillStyle = c; g.fill(); g.strokeStyle = INK; g.lineWidth = 0.02; g.stroke();
       g.restore();
     } else {
-      // A round toy tank facing +x. No gun: it drops bombs.
+      // A round toy tank facing +x. With turrets on, its gun turns on its own.
       const dark = shade(c, -0.45);
       g.save(); g.rotate(angle);
       g.fillStyle = '#0004'; g.beginPath(); g.ellipse(0, 0.05, 0.42, 0.4, 0, 0, 7); g.fill();
       for (const s of [-0.43, 0.23]) pill(-0.36, s, 0.72, 0.2, 0.1, '#2b2622', INK, 0.04);
       pill(-0.33, -0.3, 0.66, 0.6, 0.17, c, dark);
       pill(-0.22, -0.23, 0.3, 0.08, 0.04, '#fff7');
-      disc(-0.1, 0, 0.14, shade(c, 0.3)); ring(-0.1, 0, 0.14, dark, 0.04);
       for (const ey of [-0.12, 0.12]) { disc(0.19, ey, 0.085, '#fff'); disc(0.215, ey, 0.04, INK); }
+      if (!settings.turrets) { disc(-0.1, 0, 0.14, shade(c, 0.3)); ring(-0.1, 0, 0.14, dark, 0.04); }
       g.restore();
+      if (settings.turrets) {
+        g.save(); g.rotate(aim);
+        const kick = Math.max(0, p.reload - G.SHOT_RELOAD + 0.15); // the barrel jerks back after a shot
+        pill(0.05 - kick, -0.075, 0.45, 0.15, 0.04, '#c6ced2', INK, 0.04);
+        disc(0, 0, 0.17, shade(c, 0.3)); ring(0, 0, 0.17, dark, 0.04);
+        if (p.id === myId && p.reload > 0) ring(0, 0, 0.1, dark, 0.045, 0, Math.PI * 2 * (1 - p.reload / G.SHOT_RELOAD));
+        else disc(0, 0, 0.06, dark);
+        g.restore();
+      }
     }
     g.globalAlpha = p.connected ? 1 : 0.5;
     if (p.gas > 0 && p.life === 'alive') { box(-0.42, 0.46, 0.84, 0.16, '#1d1712'); box(-0.38, 0.5, 0.76 * Math.max(0, 1 - p.gas / G.GAS_LIMIT), 0.08, '#d6e04f'); }
@@ -218,7 +247,8 @@ function open(ctx: GameContext): GameScreen {
     if (!snap || !map.length) return;
     const k = Math.min(pw / (grid.W + 4.4), ph / (grid.H + 4.4));
     shake = Math.max(0, shake - dt);
-    g.setTransform(k, 0, 0, k, (pw - grid.W * k) / 2 + (Math.random() - 0.5) * shake * k * 0.8, (ph - grid.H * k) / 2 + (Math.random() - 0.5) * shake * k * 0.8);
+    eye.k = k; eye.x = (pw - grid.W * k) / 2; eye.y = (ph - grid.H * k) / 2;
+    g.setTransform(k, 0, 0, k, eye.x + (Math.random() - 0.5) * shake * k * 0.8, eye.y + (Math.random() - 0.5) * shake * k * 0.8);
 
     g.strokeStyle = '#f0d3a355'; g.lineWidth = 0.06; g.setLineDash([0.3, 0.3]); g.strokeRect(-G.RIM, -G.RIM, grid.W + 2 * G.RIM, grid.H + 2 * G.RIM); g.setLineDash([]);
     box(-0.3, -0.3, grid.W + 0.6, grid.H + 0.6, '#2a2a2a');
@@ -255,14 +285,23 @@ function open(ctx: GameContext): GameScreen {
     if (snap.gas) drawGas(snap.gas, now);
     for (const b of snap.bombs) { const p = grid.center(b.cell); bomb(p.x, p.y, b.fuse, b.ghost, b.color); }
 
+    // Shots are drawn where they are now, not in the past like other tanks, so your own tank can dodge what it sees.
+    for (const latest of snap.shots) {
+      const s = { ...latest };
+      for (let t = snap.phase === 'play' ? Math.min(0.1, now - seenAt) : 0; t > 0 && s.bounces >= 0; t -= TICK) grid.moveShot(s, Math.min(t, TICK), map);
+      if (s.bounces < 0) continue;
+      line(s.x - s.vx * 0.03, s.y - s.vy * 0.03, s.x, s.y, COLORS[s.color] + '88', 0.1);
+      disc(s.x, s.y, G.SHOT_RADIUS + 0.04, INK); disc(s.x, s.y, G.SHOT_RADIUS, shade(COLORS[s.color], 0.4));
+    }
+
     const { a: A, b: B, f } = timeline.at(now);
     err.x *= Math.exp(-dt * 14); err.y *= Math.exp(-dt * 14);
     for (const p of snap.players) {
       if (p.life === 'spectator' || p.life === 'dying') continue;
-      if (p.id === myId && body) { tank(p, body.x + err.x, body.y + err.y, body.angle, now); continue; }
+      if (p.id === myId && body) { tank(p, body.x + err.x, body.y + err.y, body.angle, (p.life === 'alive' ? aimFrom(body) : null) ?? body.angle, now); continue; }
       const a = A.players.find(q => q.id === p.id) ?? p, b = B.players.find(q => q.id === p.id) ?? a;
       const jump = a.life !== b.life || Math.hypot(a.x - b.x, a.y - b.y) > 2;
-      tank(p, jump ? b.x : a.x + (b.x - a.x) * f, jump ? b.y : a.y + (b.y - a.y) * f, b.angle, now);
+      tank(p, jump ? b.x : a.x + (b.x - a.x) * f, jump ? b.y : a.y + (b.y - a.y) * f, b.angle, a.aim + Math.atan2(Math.sin(b.aim - a.aim), Math.cos(b.aim - a.aim)) * f, now);
     }
     for (const l of snap.lobs) {
       const to = grid.center(l.cell), u = 1 - l.left / G.LOB_FLIGHT;
