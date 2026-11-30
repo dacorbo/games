@@ -7,7 +7,7 @@ const X = 18, Z = 15, WALK = 4.3, ROOF = 3.5, T = 2.3;
 /** A castle to storm from either end. It is the same turned half round, but for its colours, so neither side is better off. */
 export function fortPaintball() {
   const k = new Kit({
-    name: 'Fort Paintball', w: 66, d: 58,
+    name: 'Fort Paintball', w: 66, d: 58, seams: { x: [[-21, 4], [-15, 3], [15, 3], [21, 4]], z: [[-18, 3], [-8, 3], [8, 3], [18, 3]] },
     paint: (x, z) => { const a = Math.abs(x + 0.5), b = Math.abs(z + 0.5); return a > X - T && a < X + T && b > Z - T && b < Z + T ? CELLAR : a < X && b < Z ? ((x >> 1) + (z >> 1) & 1 ? '#d6c8a6' : '#cebf9b') : (a < 2.2 && b >= Z) || (b < 2 && a >= X) ? '#d9bf85' : 0; },
   });
   dungeon(k);
@@ -15,7 +15,7 @@ export function fortPaintball() {
   for (const s of [1, -1] as const) {
     const side = (q: Side): Side => s > 0 ? q : ({ n: 's', s: 'n', e: 'w', w: 'e' } as const)[q];
     const span = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, c: string, f = {}) => k.span(Math.min(s * x0, s * x1), y0, Math.min(s * z0, s * z1), Math.max(s * x0, s * x1), y1, Math.max(s * z0, s * z1), c, f);
-    const crate = (x: number, z: number, l = 1.4, y?: number) => k.crate(s * x, s * z, l, y);
+    const crate = (x: number, z: number, l = 1.4) => k.crate(s * x, s * z, l);
     // Half of the walls, with their walks.
     const hole = (o: Opening[]): Opening[] => o.map(([a, w, y0, y1]) => [s * a, w, y0, y1]);
     k.wall('x', 0, s * Z, 2 * (X - T), 4, hole([[0, 4, 0, 3.2], [-11, 2, 0, 2.4], [7.2, 0.8, 1.1, 2.2], [11.5, 0.8, 1.1, 2.2]]), C.stone, 0, 1);
@@ -44,31 +44,27 @@ export function fortPaintball() {
     for (const [x0, z0, x1, z1] of cut(s > 0 ? [8.9, 7.9, 14.1, 12.1] : [-14.1, -12.1, -8.9, -7.9], [hatch])) k.span(x0, 0, z0, x1, 0.04, z1, C.floor, { deco: true });
     for (const z of [8.95, 11.05]) span(9, 0, z - 0.05, 10, 0.8, z + 0.05, C.dark, { off: true });
     span(12.6, 0, 11.2, 14, 1, 12, C.wood, { off: true });
-    crate(5.5, 9.6, 1.3); crate(4.2, 10.1, 1); crate(-13.6, 10.3, 1.1); crate(15.2, -9.4, 1.2); crate(9.4, 1.9, 1.4);
-    k.cover(s * 9.5, s * -4.4, 0.8, 3, own); k.cover(s * -3.8, s * 9.4, 3, 0.8, s > 0 ? C.yellow : other);
-    k.stall(s * -8, s * 9, s > 0 ? C.red : C.blue);
+    k.cover(s * 10.4, s * -3.4, 0.8, 3, own);
+    k.stall(s * -8, s * 10, s > 0 ? C.red : C.blue);
     // Outside: a tall house, a cottage, ruins and an orchard.
     const x = s * 26, z = s * 18;
-    const top = k.house(x, z, 8, 8, { fl: 2, r: 'flat', c: s > 0 ? C.cream : '#f0b8a0', [side('w')]: [door(s * -1.5)], [side('n')]: [door(s * -1.2)], [side('e')]: [win()], [side('s')]: [win(s * 2.6)], up: { [side('w')]: [win(-1.8), win(1.8)], [side('n')]: [win(-1.8), win(1.8)] }, stair: side('s') });
+    const top = k.house(x, z, 8, 8, { fl: 2, r: 'flat', c: s > 0 ? C.cream : '#f0b8a0', [side('w')]: [door(s * -1.5)], [side('n')]: [door(s * -1.2)], [side('e')]: [win(s * 1.8)], [side('s')]: [win(s * 2.6)], up: { [side('w')]: [win(-1.8), win(1.8)], [side('n')]: [win(-1.8), win(1.8)] }, stair: side('s') });
     if (s < 0) {
       // The red one has its roof up on posts, to look like a house with an attic.
       for (const i of [-1, 1]) for (const j of [-1, 1]) k.off(0.4, 2.6, 0.4, C.dark, x + i * 3.6, top, z + j * 3.6);
       for (let i = 0; i < 5; i++) k.off(9.2 * (1 - i * 0.2), 0.5, 8.8, C.blue, x, top + 2.6 + i * 0.5, z);
     } else k.flag(x + 3.2, top, z + 3.2, C.blue);
     table(k, x + s * 1.8, z - s * 1.6);
-    k.house(s * -13, s * 23.5, 7, 6, { c: s > 0 ? '#cfe3b4' : '#f2d9a8', rc: s > 0 ? C.dark : C.green, [side('e')]: [door()], [side('w')]: [win()], [side('n')]: [door(s * 1.6), win(s * -1.6)], [side('s')]: [win()], inner: false });
-    table(k, s * -14.4, s * 24);
-    crate(-10.6, 25.4, 1);
-    const wall = (ax: Axis, x: number, z: number, l: number, h: number) => k.wall(ax, s * x, s * z, l, h, h > 2 ? [[0, 1.7, 0, h]] : [], STONE);
-    wall('z', 29.6, -11, 5.6, 1.4);
-    wall('x', 7, 19.6, 5, 1.5); wall('x', -5, 22, 6, 2); wall('x', -20.5, 20, 6, 2.6); wall('z', 21.5, 24.8, 8, 2.4);
-    k.pipe(s * 8.5, s * 25.6, 9, 'x'); k.pipe(s * 30.6, s * -2.6, 8, 'z');
+    k.house(s * -11.4, s * 23.5, 7, 6, { c: s > 0 ? '#cfe3b4' : '#f2d9a8', rc: s > 0 ? C.dark : C.green, [side('e')]: [door()], [side('w')]: [win()], [side('n')]: [door(s * 1.6), win(s * -1.6)], [side('s')]: [win()], inner: false });
+    table(k, s * -12.8, s * 24);
+    k.wall('x', s * -3, s * 22, 6, 2, [], STONE);
+    k.pipe(s * 9.5, s * 25.6, 9, 'x');
     k.tower(s * 28.5, s * -24, 4, own, side('s'));
-    crate(2.8, 19.6); crate(-3.4, 18.6, 1.4); crate(23, 9, 1.3); crate(23.8, -15.6); crate(16, 21.6, 1.4); crate(17.2, 22.4, 1.1); crate(30, 12.6, 1.1);
-    k.cover(s * 21.8, s * 7.6, 0.8, 3, own); k.cover(s * 13, s * 18.6, 3, 0.8, other); k.cover(s * 0.4, s * 26, 3, 0.8, own); k.cover(s * 23.4, s * -20.4, 3, 0.8, other);
-    for (const [a, b] of [[30.4, 7.6], [20.6, -24], [-19.6, 26], [31, 26.4], [17.8, 26.6], [31.4, -16.6]]) k.tree(s * a, s * b, 1.2);
-    for (const [a, b] of [[4, 22.6], [29.6, -19.4], [-8, 18.4], [23.6, -13.9], [22.3, 13.4]]) k.bush(s * a, s * b);
-    k.base(s > 0 ? 1 : 0, s * 25, s * -7, side('w'));
+    crate(23.4, 10.4, 1.3); crate(13.4, 20.4, 1.4);
+    k.cover(s * 22.8, s * 5.6, 0.8, 3, own); k.cover(s * 12.4, s * 17, 3, 0.8, other);
+    for (const [a, b] of [[30.4, 6], [18.6, -25], [-19, 26], [31, 26.4], [31.4, -20.6]]) k.tree(s * a, s * b, 1.2);
+    for (const [a, b] of [[4, 22.6], [-12, 16.9]]) k.bush(s * a, s * b);
+    k.base(s > 0 ? 1 : 0, s * 25, s * -13.5, side('w'));
   }
   k.scatter([[2, -21, 'w'], [-29, 26, 'e'], [30, 23, 'n'], [-30, -23, 'e'], [0, 12, 'n'], [30, -15, 'w'], [-27, -1, 'e'], [29, 4, 'w'], [-17, 14, 'n'], [18, -26, 's'], [16, -6, 'w'], [-17, -14, 'e'], [17, 15, 'n'], [-7, 26, 'e'], [-18, 26, 'n'], [-28, 15, 'n']]);
   return k.done();
@@ -88,7 +84,7 @@ function dungeon(k: Kit) {
     k.ladder(s * 10, s * 10, -3, 0, s > 0 ? 'w' : 'e');
     k.room(...r(17, 6, 21, 9), o);
     k.room(...r(2, 4, 5, 8), { ...o, c: CELLAR });
-    k.crate(s * 14.2, s * 11.2, 1.1, -3); k.crate(s * 14.3, s * 9.9, 0.8, -3); k.crate(s * 17.8, s * 8.2, 1.1, -3); k.crate(s * 20.4, s * 8.4, 0.8, -3);
+    k.crate(s * 14.2, s * 11.2, 1.1, -3); k.crate(s * 14.3, s * 9.9, 0.8, -3); k.crate(s * 17.8, s * 7.8, 1.1, -3); k.crate(s * 20.4, s * 8, 0.8, -3);
     for (const i of [0, 1]) barrel(k, s * (12.2 - i * 1.1), s * 11.4, -3);
     // A cell, with bars to shoot between.
     for (let x = 2.2; x < 3.7; x += 0.3) k.deco(0.09, 2.65, 0.09, C.ink, s * x, -3, s * 4);
@@ -128,9 +124,9 @@ function keep(k: Kit) {
     // Inside, along the wall.
     k.stairs(s * -4.6, 0, s * 3.9, 1.4, 6, s > 0 ? 'e' : 'w', STONE, RISE, RUN);
     // Outside, up the flank.
-    const side: Side = s > 0 ? 'n' : 's', run = 0.7;
-    k.stairs(s * 7.2, 0, s * 8.3, 2, 7, side, STONE, RISE, run);
-    const z0 = 8.3 - 6.5 * run;
+    const side: Side = s > 0 ? 'n' : 's', run = 0.65;
+    k.stairs(s * 7.2, 0, s * 8, 2, 7, side, STONE, RISE, run);
+    const z0 = 8 - 6.5 * run;
     k.box(2, ROOF, 1.4, STONE, s * 7.2, 0, s * (z0 - 0.7));
     k.merlons('x', 0, s * (hz - 0.2), W, ROOF, C.stone, [], 0.4, 1, 1.84, 0.8);
     k.merlons('z', s * (hx - 0.2), 0, D - 0.4, ROOF, C.stone, [[s * (z0 - 0.2), 3.2]], 0.4, 1, 1.7, 0.8);

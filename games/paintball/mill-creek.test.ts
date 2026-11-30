@@ -6,7 +6,7 @@ import { groundAt, sees } from './world.ts';
 import { millCreek } from './maps/mill-creek.ts';
 
 const w = millCreek(), n = N.buildNav(w), at = (x: number, y: number, z: number) => N.nodeAt(n, x, y, z), hill = at(w.zone.x, w.zone.y, w.zone.z);
-const PLACES: [name: string, x: number, y: number, z: number][] = [['the tunnel under the creek', -10, -4, -4], ['its south end', -4, -4, 12], ['the den', -21, -4, 5], ['the cellar', -22, -4, 16], ['the cave', -1.5, 0, -11], ['the hillock', 0, 6, -11], ['the creek', 0, -1.3, 0.5], ['a treehouse', -16.5, 4.3, 8.5], ['the middle treehouse', -4.5, 4.3, 8.5], ['the last treehouse', 5.5, 4.3, 10], ['the race', 23.5, -0.9, -10], ['the barn loft', -22, 3, -17]];
+const PLACES: [name: string, x: number, y: number, z: number][] = [['the tunnel under the creek', -15, -4, -4], ['its south end', -4, -4, 12], ['the den', -26, -4, 5], ['the cellar', -27, -4, 21], ['the cave', -1.5, 0, -16], ['the hillock', 0, 6, -16], ['the creek', 0, -1.3, 0.5], ['a treehouse', -21.5, 4.3, 8.5], ['the middle treehouse', -4.5, 4.3, 8.5], ['the last treehouse', 5.5, 4.3, 10], ['the race', 28.5, -0.9, -15], ['the barn loft', -27, 3, -22]];
 const far = (s: { x: number; y: number; z: number }) => {
   const p = N.path(n, at(s.x, s.y, s.z), hill);
   assert.ok(p, `no way to the hill from ${s.x}, ${s.z}`);

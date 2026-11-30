@@ -10,7 +10,7 @@ function paint(x: number, z: number) {
 }
 
 export function oldTown(): World {
-  const k = new Kit({ name: 'Old Town', w: 64, d: 56, paint, soil: C.stone2, lining: C.stone2 });
+  const k = new Kit({ name: 'Old Town', w: 66, d: 58, seams: { x: [[-10, 5], [10, 5]], z: [[-9, 5], [9, 5]] }, paint, soil: C.stone2, lining: C.stone2 });
   sewers(k);
   plaza(k);
   houses(k);
@@ -52,7 +52,7 @@ function sewers(k: Kit) {
     const bar = (x: number, z: number) => barrel(k, x * s, z * s, -3);
     bar(-15.4, -15.4); bar(-14.6, -15.4); bar(-15.4, -14.6); k.crate(-9 * s, -15 * s, 1.2, -3); k.crate(-9.1 * s, -15 * s, 0.8, -1.8);
     k.off(0.5, 1.9, 3, C.dark, -15.7 * s, -3, -12.4 * s); for (const y of [-2.5, -1.9, -1.3]) k.deco(0.56, 0.08, 2.8, C.wood, -15.7 * s, y, -12.4 * s);
-    bar(19.5, -9.5); bar(19.5, -8.7); k.crate(19.2 * s, -6.8 * s, 1, -3);
+    bar(19.5, -7.4); bar(19.5, -8.4); k.crate(19.2 * s, -6.8 * s, 1, -3);
     // Pipes along the walls.
     for (const [ax, u, v, l] of [['x', -13.2, 1.82, 4.5], ['z', -14.5, -1.8, 7], ['x', -9, -5.8, 4]] as ['x' | 'z', number, number, number][]) ax === 'x' ? k.deco(l, 0.18, 0.18, '#7f9a6a', u * s, -1.1, v * s) : k.deco(0.18, 0.18, l, '#7f9a6a', v * s, -1.1, u * s);
   });
@@ -82,7 +82,7 @@ function plaza(k: Kit) {
   k.zone(0, 5.5, 0, 5, 5);
   // Under the tower and on its corners.
   for (const i of [-1, 1]) { k.hang(i * 2.4, 5, 0, 0.6); for (const j of [-1, 1]) k.lantern(i * 3.8, 6.52, j * 3.8, 4); }
-  for (const [x, z, c] of [[-7, 6, C.red], [7.5, 7, C.blue], [-7.5, -7, C.yellow], [7, -6.6, C.green]] as [number, number, string][]) {
+  for (const [x, z, c] of [[-7, 7, C.red], [7, -7, C.green]] as [number, number, string][]) {
     k.stall(x, z, c);
     for (let i = 0; i < 4; i++) k.deco(0.5, 0.2, 0.5, [C.red, C.yellow, C.leaf3, '#e8863c'][i], x - 1 + i * 0.66, 1.1, z + 0.1);
   }
@@ -120,8 +120,8 @@ function houses(k: Kit) {
   table(k, -17.4, 17); k.lamp(-18.2, 2.5, 16, 5); barrel(k, -15, 19.1); k.crate(-19.5, 13.8, 1.1, 3); k.off(1.2, 1, 1.2, C.steel, -15.4, 3, 17.4); k.deco(1.3, 0.12, 1.3, C.ink, -15.4, 4, 17.4);
   // Cottages.
   const small: [...Place, string, string, Partial<Record<Side, Opening[]>>][] = [
-    [-6.5, -18, 6, 7, MINT, C.dark, {}], [6.8, -18, 6, 7, SAND, C.red, { e: [door()], n: [win()] }], [-6.8, 18.5, 6, 7, SKY, C.blue, { w: [door()], s: [win()] }], [7, 18.5, 6, 7, PEACH, C.red, {}],
-    [-24.5, -6.5, 6, 6, MINT, C.green, { e: [door()], n: [win()] }], [24.5, 6.5, 6, 6, SAND, C.red, { w: [door()], s: [win()] }],
+    [-6.5, -18, 6, 7, MINT, C.dark, {}], [6.8, -18, 6, 7, SAND, C.red, { e: [door()], n: [win()] }], [-6.8, 18.5, 6, 7, SKY, C.blue, { w: [door()], s: [win()] }], [6.8, 18.5, 6, 7, PEACH, C.red, {}],
+    [-24.5, -6, 6, 6, MINT, C.green, { e: [door()], n: [win()] }], [24.5, 6, 6, 6, SAND, C.red, { w: [door()], s: [win()] }],
   ];
   for (const [x, z, w, d, c, rc, o] of small) {
     k.house(x, z, w, d, { c, rc, ...o, inner: false });
@@ -160,19 +160,16 @@ function yards(k: Kit) {
   k.tower(27, -23, 4, C.red, 's'); k.tower(-27, 23, 4, C.blue, 'n');
   for (const s of [-1, 1]) {
     const at = (x: number, z: number): [number, number] => [x * s, z * s];
-    for (const [x, z, n] of [[-10.6, 8.2, 1.4], [-13, -9, 1.3], [-25, 11.5, 1.4], [-26.3, 11.8, 1.1], [-12.5, -24, 1.4], [-4, 11.2, 1.2], [-9, -10.2, 1.1]]) k.crate(...at(x, z), n, 0);
-    k.cover(...at(-11.6, 4), 1, 3, s > 0 ? C.red : C.blue, 1.3, 0); k.cover(...at(-5, -10.6), 3, 0.8, s > 0 ? C.blue : C.red, 1.3, 0); k.cover(...at(-29.8, -22.6), 3, 0.8, s > 0 ? C.blue : C.red, 1.3, 0); k.cover(...at(-20, 9.2), 3, 0.7, C.yellow, 1.3, 0);
-    k.tree(...at(-29.5, -13), 1.2, 0); k.tree(...at(-29, 16.6), 1.2, 0); k.tree(...at(-12.6, 25), 1.2, 0); k.tree(...at(-23.5, 25.5), 1, 0); k.tree(...at(-15, -25.5), 0.9, 0);
-    k.bush(...at(-28, 4), 1, 0); k.bush(...at(-24, 22.5), 1, 0); k.bush(...at(-24, -11), 1, 0); k.bush(...at(-10.6, -24.6), 1, 0); k.bush(...at(-29.8, -19.5), 1, 0);
-    // Garden walls break up the long views along the fence.
-    hedge(k, ...at(-11, 25.4), 1, 4.4); hedge(k, ...at(-25, 4.4), 3, 0.9); k.off(0.5, 1.9, 4, C.stone, ...at3(s, -25.6, -17.6)); k.deco(0.7, 0.2, 4.2, C.cream, -25.6 * s, 1.9, -17.6 * s);
+    for (const [x, z, n] of [[-25, 11.5, 1.4], [-26.3, 11.8, 1.1], [-12.5, -24, 1.4]]) k.crate(...at(x, z), n, 0);
+    k.cover(...at(-12.4, 4), 1, 3, s > 0 ? C.red : C.blue, 1.3, 0); k.cover(...at(-5, -11.6), 3, 0.8, s > 0 ? C.blue : C.red, 1.3, 0);
+    k.tree(...at(-29.5, -13), 1.2, 0); k.tree(...at(-29, 16.6), 1.2, 0); k.tree(...at(-23.5, 26), 1, 0);
+    k.bush(...at(-28, 4), 1, 0); k.bush(...at(-24, 22.5), 1, 0); k.bush(...at(-29.8, -19.5), 1, 0);
+    // A hedge breaks up the long view along the fence.
+    hedge(k, ...at(-12, 25.4), 1, 4.4);
     // Street lamps and benches.
-    for (const [x, z] of [[-10.4, 1.8], [10.4, 10.4], [-21.5, 10.4]]) { k.off(0.22, 3.2, 0.22, C.ink, x * s, 0, z * s); k.deco(0.5, 0.4, 0.5, '#fff0b0', x * s, 3.2, z * s, { glow: true }); k.deco(0.62, 0.14, 0.62, C.ink, x * s, 3.6, z * s); k.lamps.push({ x: x * s, y: 3.4, z: z * s, i: 6, night: true }); }
-    for (const [x, z] of [[-9.2, 10.6], [2.6, 8.4]]) { k.off(2, 0.5, 0.6, C.wood, x * s, 0, z * s); k.off(2, 0.6, 0.14, C.dark, x * s, 0.5, (z + 0.23) * s); }
+    for (const [x, z] of [[-11.2, 1.8], [11.2, 10.8], [-21.5, 10.4]]) { k.off(0.22, 3.2, 0.22, C.ink, x * s, 0, z * s); k.deco(0.5, 0.4, 0.5, '#fff0b0', x * s, 3.2, z * s, { glow: true }); k.deco(0.62, 0.14, 0.62, C.ink, x * s, 3.6, z * s); k.lamps.push({ x: x * s, y: 3.4, z: z * s, i: 6, night: true }); }
+    for (const [x, z] of [[2.6, 8.2]]) { k.off(2, 0.5, 0.6, C.wood, x * s, 0, z * s); k.off(2, 0.6, 0.14, C.dark, x * s, 0.5, (z + 0.23) * s); }
     k.post(-28.5 * s, 0.5 * s, s > 0 ? 'e' : 'w', 0); k.post(-16.5 * s, -23.5 * s, s > 0 ? 's' : 'n', 0); k.post(-2.6 * s, 13.6 * s, s > 0 ? 's' : 'n', 0);
-    // A handcart of hay.
-    k.off(2.4, 0.9, 1.4, '#e3c463', -26.4 * s, 0.35, -13.2 * s + 0); k.deco(2.6, 0.2, 1.6, C.dark, -26.4 * s, 0.3, -13.2 * s); for (const i of [-1, 1]) k.deco(0.7, 0.7, 0.12, C.dark, -26.4 * s, 0, -13.2 * s + i * 0.84);
   }
 }
-const at3 = (s: number, x: number, z: number): [number, number, number] => [x * s, 0, z * s];
 function hedge(k: Kit, x: number, z: number, w: number, d: number) { k.off(w, 2, d, C.leaf, x, 0, z); k.deco(w + 0.2, 0.4, d + 0.2, C.leaf2, x, 2, z); }

@@ -5,7 +5,7 @@ const K1 = '#d98c5a', K2 = '#c97a4b', K3 = '#e6a36e', SEAM = '#b5693f', MUD = '#
 
 export function redRockQuarry(): World {
   const k = new Kit({
-    name: 'Red Rock Quarry', w: 66, d: 56, soil: K2, lining: C.dark, ground: ['#dcb878', '#e4c286'],
+    name: 'Red Rock Quarry', w: 68, d: 58, seams: { x: [[-17, 5], [12, 5]], z: [[-18, 5], [17, 5]] }, soil: K2, lining: C.dark, ground: ['#dcb878', '#e4c286'],
     paint: (x, z) => Math.abs(z + 0.5) < 3 && Math.abs(x) > 12 ? '#cfa766' : Math.abs(x + 0.5) < 2 && Math.abs(z) > 8 && Math.abs(z) < 18 ? '#d3ae6d' : 0,
     palette: { ...SUNNY, ground: '#dcb878', hemiGround: '#a8834f' },
   });
@@ -50,7 +50,7 @@ function mine(k: Kit) {
   k.cart(0, 0, -4); k.crate(-4.2, 4.2, 1.2, -4); k.crate(-4.3, -4.3, 1, -4); k.crate(4.3, -4.2, 1.3, -4);
   heap(k, -3.4, -2.6, -4); heap(k, 2.9, 1.2, -4);
   // Lift room.
-  k.crate(12.8, -1.7, 1.1, -3); k.crate(12.6, -6.4, 0.9, -3); ore(k, 'x', -7, 13.5, 17.5, -3); heap(k, 16.9, -1.6, -3);
+  k.crate(13.2, -1.7, 1.1, -3); k.crate(13, -6.4, 0.9, -3); ore(k, 'x', -7, 13.5, 17.5, -3); heap(k, 16.9, -1.6, -3);
   // Rails along the shaft.
   track(k, 'x', 0, -11.5, -5, -3); track(k, 'z', -14, -8, 8, -3); for (const s of [-1, 1]) { track(k, 'x', s * 8, -19.5, -14.6, -3); track(k, 'z', -20, s > 0 ? 8.6 : -14, s > 0 ? 14 : -8.6, -3); }
   for (const z of [-6.4, -2.6, 1.7, 5.6]) frame(k, 'x', -14, z, 4); for (const z of [-11.5, 11.5]) frame(k, 'x', -20, z, 4);
@@ -68,9 +68,12 @@ function ore(k: Kit, ax: Axis, v: number, a: number, b: number, floor: number) {
 }
 /** Loose rubble with some gold in it. */
 function heap(k: Kit, x: number, z: number, y = 0) { k.off(1, 0.5, 0.9, SEAM, x, y, z); k.off(0.5, 0.3, 0.5, K2, x - 0.1, y + 0.5, z + 0.1); k.deco(0.4, 0.35, 0.4, K1, x + 0.5, y, z + 0.45); k.deco(0.22, 0.2, 0.22, GOLD, x + 0.28, y + 0.5, z - 0.2); k.deco(0.2, 0.22, 0.2, GOLD, x - 0.55, y, z + 0.1); }
-function track(k: Kit, ax: Axis, v: number, a: number, b: number, y: number) {
-  for (let u = a + 0.3; u <= b - 0.2; u += 1.2) ax === 'x' ? k.deco(0.35, 0.08, 1.7, C.dark, u, y, v) : k.deco(1.7, 0.08, 0.35, C.dark, v, y, u);
-  for (const s of [-0.6, 0.6]) ax === 'x' ? k.deco(b - a, 0.12, 0.12, IRON, (a + b) / 2, y + 0.06, v + s) : k.deco(0.12, 0.12, b - a, IRON, v + s, y + 0.06, (a + b) / 2);
+function track(k: Kit, ax: Axis, at: number, from: number, until: number, y: number) {
+  k.after(to => {
+    const v = to(ax === 'x' ? 'z' : 'x', at), a = to(ax, from), b = to(ax, until);
+    for (let u = a + 0.3; u <= b - 0.2; u += 1.2) ax === 'x' ? k.deco(0.35, 0.08, 1.7, C.dark, u, y, v) : k.deco(1.7, 0.08, 0.35, C.dark, v, y, u);
+    for (const s of [-0.6, 0.6]) ax === 'x' ? k.deco(b - a, 0.12, 0.12, IRON, (a + b) / 2, y + 0.06, v + s) : k.deco(0.12, 0.12, b - a, IRON, v + s, y + 0.06, (a + b) / 2);
+  });
 }
 
 /** The big one in the middle: the hill on top, and a cross of tunnels below that bends round a pillar. */
@@ -114,7 +117,7 @@ function rocks(k: Kit) {
   k.off(1.6, 1.1, 1.4, K2, 25.5, 5.6, -13.5); k.off(1.2, 0.7, 1, K1, 24.2, 5.6, -13.8); k.off(1.3, 1.2, 1.3, K2, 20.5, 5.6, -11);
   // Two more to hop between.
   k.box(4, 2.8, 4, K2, 14, 0, 15); k.stairs(9.25, 0, 15, 2, 6, 'e', K1, 2.8 / 6, 0.5);
-  butte(k, 17.5, 15, 26.5, 19, 2.8, 'w'); k.bridge('x', 16.75, 2.8, 16, 1.5, 1.6); k.off(1.4, 1.1, 1.2, K1, 23.5, 2.8, 18);
+  butte(k, 17.5, 15, 26.5, 19, 2.8, 'w'); k.bridge('x', 16.75, 2.8, 16, 1.5, 1.6); k.off(1.4, 1.1, 1.2, K1, 23.5, 2.8, 18.2);
   const tops: [number, number, number, number, number, Side, number][] = [[24, 7.5, 28, 12.5, 4, 'w', 10], [-30.5, 2, -23.5, 12, 4, 'e', 7], [-12, 18.5, -6, 23.5, 3.4, 'e', 21], [5.5, -24.5, 12.5, -19.5, 3.6, 'w', -22], [-31, -22.5, -25, -15.5, 4.5, 'e', -19], [-31, 18.5, -25, 23.5, 3, 'e', 21]];
   for (const [x0, z0, x1, z1, h, s, z] of tops) { butte(k, x0, z0, x1, z1, h, s); k.ladder(s === 'e' ? x1 : x0, z, 0, h, s); }
   k.off(1.6, 1.1, 1.3, K2, -28, 4, 9); k.off(1.2, 0.8, 1.1, K1, -27, 4, 4.5); k.off(1.3, 1, 1.2, K1, -28.6, 4.5, -17.4); k.off(1.2, 1, 1.2, K1, -9.5, 3.4, 19.8);
@@ -125,23 +128,21 @@ function table(k: Kit, x: number, z: number, y = 0) { k.off(1.5, 0.14, 0.9, C.wo
 function lockers(k: Kit, x: number, z: number, s: 1 | -1) { k.off(0.5, 1.9, 2, IRON, x, 0, z); for (const i of [-1, 0, 1]) { k.deco(0.06, 1.6, 0.54, i ? C.steel : C.blue, x + s * 0.24, 0.15, z + i * 0.64); k.deco(0.05, 0.12, 0.08, C.ink, x + s * 0.27, 0.9, z + i * 0.64 + 0.16); } }
 function yard(k: Kit) {
   // Workmen's huts.
-  k.house(-13.6, -17.5, 7, 7, { c: C.wood, rc: C.blue, e: [door()], w: [win()], inner: false }); table(k, -12.6, -19.6); lockers(k, -16.4, -19.4, 1); k.crate(-11, -15, 1, 0); k.deco(2.2, 0.04, 1.6, C.red, -13.4, 0.04, -17); k.lamp(-13.6, 2.76, -17.5, 5);
-  k.house(15, 23.8, 7, 5.5, { c: C.wood, rc: C.blue, n: [door()], s: [win()], w: [door()], inner: false }); table(k, 16.6, 22.4); lockers(k, 17.7, 24.9, -1); k.crate(12.5, 25.6, 1, 0); k.deco(2.2, 0.04, 1.6, C.red, 14.8, 0.04, 23.8); k.lamp(15, 2.76, 23.8, 5);
-  k.house(-13.5, 14, 7, 7, { c: C.wood, r: 'flat', e: [door()], w: [win()], stair: 'w', inner: false }); table(k, -12, 15.8); k.crate(-11, 12, 1, 0); k.lamp(-13, 2.5, 14, 5); k.rail('z', -15.22, 3, 14, 3); k.lantern(-10.2, 3.96, 17.3, 4); k.crate(-11.4, 16.2, 1.1, 3);
-  for (const [x, z, w, d] of [[-13.6, -17.5, 7, 7], [15, 23.8, 7, 5.5]]) { k.deco(w - 0.8, 0.05, d - 0.8, C.cream, x, 2.96, z); k.off(0.5, 3, 0.5, IRON, x + 2, 3.2, z - 1.2); k.deco(0.8, 0.2, 0.8, C.ink, x + 2, 6.1, z - 1.2); }
-  k.pipe(24, 4.2, 9, 'x', C.steel, 0); k.tower(29, -23, 4.5, C.blue, 'w');
-  k.cart(15, 0, 0); k.cart(-15.4, 0, 0); k.cart(27, 0, 0);
+  k.house(-13.2, -17.5, 7, 7, { c: C.wood, rc: C.blue, e: [door()], w: [win()], inner: false }); table(k, -12.4, -19.4); lockers(k, -16, -19.6, 1); k.deco(2.2, 0.04, 1.6, C.red, -13.4, 0.04, -17); k.lamp(-13.2, 2.76, -17.5, 5);
+  k.house(15, 23.8, 7, 5.5, { c: C.wood, rc: C.blue, n: [door()], s: [win()], w: [door()], inner: false }); table(k, 16.6, 22.4); lockers(k, 17.7, 24.9, -1); k.deco(2.2, 0.04, 1.6, C.red, 14.8, 0.04, 23.8); k.lamp(15, 2.76, 23.8, 5);
+  k.house(-13.5, 13.9, 7, 7, { c: C.wood, r: 'flat', e: [door()], w: [win()], stair: 'w', inner: false }); table(k, -12, 15.8); k.lamp(-13, 2.5, 14, 5); k.rail('z', -15.22, 3, 13.9, 3); k.lantern(-10.2, 3.96, 17.2, 4); k.crate(-11.4, 15.8, 1.1, 3);
+  for (const [x, z, w, d] of [[-13.2, -17.5, 7, 7], [15, 23.8, 7, 5.5]]) { k.deco(w - 0.8, 0.05, d - 0.8, C.cream, x, 2.96, z); k.off(0.5, 3, 0.5, IRON, x + 2, 3.2, z - 0.6); k.deco(0.8, 0.2, 0.8, C.ink, x + 2, 6.1, z - 0.6); }
+  k.tower(29, -23, 4.5, C.blue, 'w');
+  k.cart(-15.4, 0, 0); k.cart(22, 0, 0);
   // The crane.
   k.off(1.6, 0.5, 1.6, C.ink, 17, 0, -24); k.off(0.8, 9, 0.8, C.yellow, 17, 0.5, -24); k.off(13, 0.6, 0.6, C.yellow, 12, 9.5, -24); k.deco(1.2, 1, 1.2, IRON, 17.6, 9.3, -24); k.deco(0.1, 3, 0.1, C.ink, 7, 6.5, -24); k.off(1.6, 1.2, 1.6, K2, 7, 5.7, -24); k.deco(1.7, 0.16, 1.7, C.ink, 7, 6.4, -24);
   for (const y of [2.5, 5, 7.5]) k.deco(0.86, 0.3, 0.86, C.ink, 17, y, -24);
-  for (const [x, z, s] of [[16, 6, 1.4], [17.3, 6.3, 1.1], [-15.6, 6, 1.5], [-12.4, -10, 1.4], [14, -14, 1.3], [14.8, -15.4, 1.2], [-22.4, 14, 1.2], [30, 2.4, 1.3], [-2.6, 13.5, 1.4], [2.6, -13.5, 1.4], [-25, -10, 1.4], [-24, -10.8, 1], [20.5, -18.6, 1.2], [10.5, 18.8, 1.3]]) k.crate(x, z, s, 0);
-  for (const [x, z, w, d, c] of [[13, 9, 0.8, 3, C.blue], [-14, -5, 0.8, 3, C.red], [-3.4, 16.4, 3, 0.8, C.red], [3.4, -16.8, 3, 0.8, C.blue], [30, 17, 1, 3, C.red], [-16, 23, 3, 0.8, C.blue], [-24, -13.5, 3, 0.8, C.blue], [20, 11, 3, 0.8, C.yellow], [-20.8, -2.8, 0.8, 3, C.yellow], [30.6, -9, 3, 0.8, C.red], [-1, 19.2, 0.8, 1.6, C.blue]] as [number, number, number, number, string][]) k.cover(x, z, w, d, c, 1.3, 0);
-  for (const [x, z] of [[30.5, 22], [-30.8, 14], [19.5, -24], [-19, 26.8], [6.8, 25.4], [30.6, -4], [-31.6, -8], [12.3, -9.5]]) k.cactus(x, z, 0);
-  for (const [x, z] of [[9.4, -12.2], [-9.8, 12.4], [26.8, 21], [-24.6, -24], [20, 8.4], [-30, -1.8]]) heap(k, x, z);
+  for (const [x, z, s] of [[16, 6, 1.4], [17.3, 6.3, 1.1], [-15.6, 6, 1.5], [14, -14, 1.3], [-25, -10, 1.4]]) k.crate(x, z, s, 0);
+  for (const [x, z, w, d, c] of [[-14, -5, 0.8, 3, C.red], [-3.4, 16, 3, 0.8, C.red], [3.4, -16, 3, 0.8, C.blue], [30, 16, 1, 2.4, C.red], [-15, 23, 3, 0.8, C.blue], [20.6, 11, 3, 0.8, C.yellow], [30.6, -9, 3, 0.8, C.red]] as [number, number, number, number, string][]) k.cover(x, z, w, d, c, 1.3, 0);
+  for (const [x, z] of [[30.5, 22], [-30.8, 14], [19.5, -24], [-19.4, 26.8], [-31.6, -8]]) k.cactus(x, z, 0);
+  for (const [x, z] of [[-9.8, 12.4], [26.8, 21], [-24.6, -24]]) heap(k, x, z);
   for (const [x, z, o] of [[-19, -3.9, 's'], [20.5, 2.3, 'n'], [-27, -12.8, 'e'], [22, 13.6, 'n'], [-5.6, 16, 'e'], [5.6, -16.4, 'w'], [27, -20.6, 's'], [-20.4, 24.2, 'n'], [-21, 12.6, 'e'], [21.6, 25, 'n']] as [number, number, Side][]) k.post(x, z, o, 0);
   k.hang(7, 5.7, -24, 0.7);
-  // Boulders and stacks of planks shorten the long views.
   const boulder = (x: number, z: number, n: number) => { k.off(2.4 * n, 1.5 * n, 2 * n, K1, x, 0, z); k.off(1.7 * n, 0.8 * n, 1.5 * n, K2, x - 0.1, 1.5 * n, z + 0.1); };
-  boulder(30.8, 8.6, 1.1); boulder(-30.9, -5.4, 1); boulder(-23.6, 17.4, 0.8); boulder(-8.4, -13.6, 1); boulder(8.8, 11.6, 0.8);
-  for (const [x, z] of [[-20, 4.4], [20.4, 22]]) for (let i = 0; i < 4; i++) k.off(3.2, 0.3, 1.4 - (i & 1) * 0.16, i & 1 ? C.wood : '#b87d42', x, i * 0.3, z);
+  boulder(30.8, 8.6, 1.1); boulder(-23.6, 15.4, 0.8); boulder(8.8, 11.6, 0.8);
 }

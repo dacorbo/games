@@ -69,7 +69,15 @@ export type KitOptions = {
   /** Colours a column of the surface, for roads and plazas. Anything falsy leaves it checkered. */
   paint?: (x: number, z: number) => string | 0 | undefined;
   soil?: string; lining?: string; seed?: number;
+  /** Where the finished map is pulled apart to make it roomier. Everything beyond a seam moves out by its gap and whatever lies across it is stretched, so seams belong where there is open ground. Maps are written as they were before that. */
+  seams?: Partial<Record<Axis, Seam[]>>;
 };
+/** The column from `at` to the next whole metre away from the middle is stretched by `gap`. Below 0, the one from `at` towards the edge. */
+export type Seam = [at: number, gap: number];
+/** Just short of the middle of the column, so that pieces ending on whole and half metres keep clear of it. */
+const CREASE = 0.47, isBeyond = (v: number, at: number) => at < 0 ? v < at - CREASE : v > at + CREASE;
+/** Where something along an axis ends up once the map is parted. */
+export const parted = (seams: Seam[] = [], v: number) => seams.reduce((n, [at, gap]) => n + (isBeyond(v, at) ? at < 0 ? -gap : gap : 0), v);
 
 export const FLOOR = 3, RISE = 0.5, RUN = 0.6, STAIR_W = 1.3, STAIR_L = 3;
 /** How long and how deep a base is. */
@@ -91,9 +99,15 @@ export class Kit {
   private roofed: ({ top: number; lining: string } | undefined)[];
   private timbers: { ax: Axis; u: number; v: number; w: number; floor: number; top: number; lamp: boolean; beam: boolean }[] = [];
   private seed: number;
+  private later: (() => void)[] = [];
+  /** Size, which grows when the map is parted. */
+  private w: number;
+  private d: number;
+  /** Which column of the map as written each one is, once it is parted. */
+  private from?: Int32Array;
 
   constructor(o: KitOptions) {
-    this.o = o;
+    this.o = o; this.w = o.w; this.d = o.d;
     if (o.w % 2 || o.d % 2) throw new Error('A map must be an even number of metres each way');
     this.h = new Float64Array(o.w * o.d);
     this.dug = new Array(o.w * o.d);
@@ -125,7 +139,7 @@ export class Kit {
 
   // ---- Ground
 
-  private cell(x: number, z: number) { const i = Math.floor(x + this.o.w / 2), k = Math.floor(z + this.o.d / 2); return i < 0 || k < 0 || i >= this.o.w || k >= this.o.d ? -1 : k * this.o.w + i; }
+  private cell(x: number, z: number) { const i = Math.floor(x + this.w / 2), k = Math.floor(z + this.d / 2); return i < 0 || k < 0 || i >= this.w || k >= this.d ? -1 : k * this.w + i; }
   /** Height of the ground dug so far. */
   height(x: number, z: number) { const c = this.cell(x, z); return c < 0 ? 0 : this.h[c]; }
   /** Sets the height of every column from x0, z0 up to but not including x1, z1. The function gets each one's northwest corner. */
@@ -220,7 +234,8 @@ export class Kit {
     for (const s of [-1, 1]) this.bar(ax, l, 0.7, 0.16, C.dark, ax === 'x' ? x : x + s * (w / 2 - 0.08), y, ax === 'x' ? z + s * (w / 2 - 0.08) : z, { off: true });
   }
   /** Sagging planks from u = a to b along an axis, at v across it. `y` is the surface at both ends. */
-  rope(ax: Axis, v: number, a: number, b: number, y: number, sag = 0.5, w = 1.4) {
+  rope(ax: Axis, v: number, a: number, b: number, y: number, sag = 0.5, w = 1.4) { this.after(to => this.planks(ax, to(ax === 'x' ? 'z' : 'x', v), to(ax, a), to(ax, b), y, sag, w)); }
+  private planks(ax: Axis, v: number, a: number, b: number, y: number, sag: number, w: number) {
     const n = Math.ceil((b - a) / 0.8), p = (b - a) / n, at = (t: number) => y - sag * Math.sin(t * Math.PI);
     const put = (u: number, across: number, l: number, h: number, t: number, c: string, yy: number, f: Flags) => this.bar(ax, l, h, t, c, ax === 'x' ? u : v + across, yy, ax === 'x' ? v + across : u, f);
     for (let i = 0; i < n; i++) {
@@ -317,6 +332,12 @@ export class Kit {
   }
   /** Teeth along the top of a wall. */
   merlons(ax: Axis, x: number, z: number, l: number, y: number, c: string = C.stone, gap: [number, number][] = [], t = 0.4, w = 1, every = 1.8, h = 0.9) {
+    this.after(to => {
+      const m = ax === 'x' ? x : z, a = to(ax, m - l / 2), b = to(ax, m + l / 2), mid = (a + b) / 2, across = to(ax === 'x' ? 'z' : 'x', ax === 'x' ? z : x);
+      this.teeth(ax, ax === 'x' ? mid : across, ax === 'x' ? across : mid, b - a, y, c, gap.map(([at, n]): [number, number] => [to(ax, m + at) - mid, n]), t, w, every, h);
+    });
+  }
+  private teeth(ax: Axis, x: number, z: number, l: number, y: number, c: string, gap: [number, number][], t: number, w: number, every: number, h: number) {
     for (let i = -l / 2 + w / 2; i <= l / 2 - w / 2 + 0.01; i += every) if (!gap.some(g => i + w / 2 > g[0] - g[1] / 2 && i - w / 2 < g[0] + g[1] / 2)) this.bar(ax, w, h, t, c, ax === 'x' ? x + i : x, y, ax === 'x' ? z : z + i, { off: true });
   }
 
@@ -406,16 +427,41 @@ export class Kit {
 
   // ---- Finishing
 
+  /** For pieces made of many little ones in a row: runs once the map is parted, with a way to find where things went. */
+  after(f: (to: (ax: Axis, v: number) => number) => void) { this.later.push(() => f((ax, v) => parted(this.o.seams?.[ax], v))); }
+  /** Pulls everything apart along the seams. */
+  private part() {
+    const { seams = {}, w, d } = this.o, to = (ax: Axis, v: number) => parted(seams[ax], v), wide = (ax: Axis, l: number) => (seams[ax] ?? []).reduce((n, s) => n + s[1], l);
+    if (to('x', w / 2) !== wide('x', w) / 2 || to('z', d / 2) !== wide('z', d) / 2) throw new Error(`${this.o.name} must grow as much on both sides`);
+    for (const b of this.boxes) for (const ax of ['x', 'z'] as const) {
+      const [lo, hi] = ax === 'x' ? ['x0', 'x1'] as const : ['z0', 'z1'] as const, m = (b[lo] + b[hi]) / 2, n = to(ax, m) - m;
+      // Small decoration and anything tilted keeps its shape.
+      if (b.rx || b.ry || b.rz || b.deco && b[hi] - b[lo] < 1.3) { b[lo] += n; b[hi] += n; } else { b[lo] = to(ax, b[lo]); b[hi] = to(ax, b[hi]); }
+    }
+    for (const r of [...this.waters, ...this.bases, ...this.ladders]) { r.x0 = to('x', r.x0); r.x1 = to('x', r.x1); r.z0 = to('z', r.z0); r.z1 = to('z', r.z1); }
+    for (const p of [...this.lamps, ...this.flags, ...this.spawns, ...this.scattered, this.hill!]) { p.x = to('x', p.x); p.z = to('z', p.z); }
+    for (const t of this.timbers) { const across = t.ax === 'x' ? 'z' : 'x', a = to(across, t.v - t.w / 2), b = to(across, t.v + t.w / 2); t.u = to(t.ax, t.u); t.v = (a + b) / 2; t.w = b - a; }
+    // Which column as written is at each place, along one axis.
+    const columns = (ax: Axis, l: number) => { const out: number[] = []; for (let i = 0; i < l; i++) { const v = i - l / 2, s = seams[ax]?.find(s => s[0] < 0 ? v === s[0] - 1 : v === s[0]); for (let n = s ? s[1] : 0; n >= 0; n--) out.push(i); } return out; };
+    const xs = columns('x', w), zs = columns('z', d), W = xs.length, from = this.from = new Int32Array(W * zs.length), { h, dug, roofed } = this;
+    zs.forEach((z, k) => xs.forEach((x, i) => { from[k * W + i] = z * w + x; }));
+    this.w = W; this.d = zs.length;
+    this.h = Float64Array.from(from, c => h[c]); this.dug = Array.from(from, c => dug[c]); this.roofed = Array.from(from, c => roofed[c]);
+    for (const f of this.later) f();
+  }
+  private colourAt(c: number) { const { w, d } = this.o, i = this.from ? this.from[c] : c; return this.colour(i % w - w / 2, Math.floor(i / w) - d / 2); }
   private colour(x: number, z: number) { const g = this.o.ground ?? [C.grass, C.grass2]; return this.o.paint?.(x, z) || g[(Math.floor(x / 4) + Math.floor(z / 4)) & 1]; }
   /** The finished map: fills in roofs, timbers, the fence and what is beyond it. */
   done(): World {
-    const { w, d, name, soil = '#9c7647', palette = SUNNY } = this.o, n = w * d;
+    const { name, soil = '#9c7647', palette = SUNNY } = this.o;
     if (!this.hill) throw new Error(`${name} has no hill`);
+    this.part();
+    const { w, d } = this, n = w * d;
     const cap: string[] = new Array(n), soils: string[] = new Array(n);
-    for (let c = 0; c < n; c++) { const x = c % w - w / 2, z = Math.floor(c / w) - d / 2; cap[c] = this.dug[c] ?? this.colour(x, z); soils[c] = soil; }
+    for (let c = 0; c < n; c++) { cap[c] = this.dug[c] ?? this.colourAt(c); soils[c] = soil; }
     const covered = (c: number) => { const r = this.roofed[c]; return r && this.h[c] < r.top - CAP ? r : undefined; };
     // Roofs are one layer of ground over one of lining, merged into as few boxes as the colours allow.
-    this.merge(c => covered(c) && `${covered(c)!.top}|${this.colour(c % w - w / 2, Math.floor(c / w) - d / 2)}`, (x0, z0, x1, z1, k) => { const [top, col] = k.split('|'); this.span(x0, +top - 0.12, z0, x1, +top, z1, col); });
+    this.merge(c => covered(c) && `${covered(c)!.top}|${this.colourAt(c)}`, (x0, z0, x1, z1, k) => { const [top, col] = k.split('|'); this.span(x0, +top - 0.12, z0, x1, +top, z1, col); });
     this.merge(c => covered(c) && `${covered(c)!.top}|${covered(c)!.lining}`, (x0, z0, x1, z1, k) => { const [top, col] = k.split('|'); this.span(x0, +top - CAP, z0, x1, +top - 0.12, z1, col); });
     for (const t of this.timbers) {
       const pt = (v: number) => t.ax === 'x' ? this.cell(t.u, v) : this.cell(v, t.u), a = pt(t.v - t.w / 2 - 0.5), b = pt(t.v + t.w / 2 + 0.5), m = pt(t.v);
@@ -444,7 +490,7 @@ export class Kit {
   }
   /** Rectangles of columns that share a key. */
   private merge(key: (c: number) => string | undefined, put: (x0: number, z0: number, x1: number, z1: number, k: string) => void) {
-    const { w, d } = this.o, done = new Uint8Array(w * d);
+    const { w, d } = this, done = new Uint8Array(w * d);
     for (let c = 0; c < w * d; c++) {
       const k = done[c] ? undefined : key(c);
       if (!k) continue;

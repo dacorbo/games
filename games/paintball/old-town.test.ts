@@ -9,10 +9,10 @@ import { groundAt, sees } from './world.ts';
 const w = oldTown(), nav = N.buildNav(w), hill: [number, number, number] = [w.zone.x, w.zone.y, w.zone.z];
 /** Places that must all be within reach. */
 const PLACES: Record<string, [number, number, number]> = {
-  'west sewer': [-18, -3, -1.5], 'east sewer': [18, -3, 1.5], 'north sewer': [1.5, -3, -15], 'south sewer': [-1.5, -3, 15], cistern: [-5.5, -3, 5.5],
-  'northwest room': [-12, -3, -13], 'southeast room': [12, -3, 13], 'northeast manhole': [17, -3, -8], 'southwest manhole': [-17, -3, 8],
-  'blue roof': [19, 6, -15], 'blue upstairs': [18, 3, -15], 'peach roof': [-18, 3, 15], 'northwest upstairs': [-18.5, 3, -16], 'southeast upstairs': [18.5, 3, 16],
-  'northwest balcony': [-18.5, 3, -11], 'southeast balcony': [18.5, 3, 11], 'red lookout': [27, 4.3, -23], 'blue lookout': [-27, 4.3, 23], cottage: [-24.5, 0, -6.5],
+  'west sewer': [-23, -3, -1.5], 'east sewer': [23, -3, 1.5], 'north sewer': [1.5, -3, -20], 'south sewer': [-1.5, -3, 20], cistern: [-5.5, -3, 5.5],
+  'northwest room': [-17, -3, -18], 'southeast room': [17, -3, 18], 'northeast manhole': [22, -3, -8], 'southwest manhole': [-22, -3, 8],
+  'blue roof': [24, 6, -20], 'blue upstairs': [23, 3, -20], 'peach roof': [-23, 3, 20], 'northwest upstairs': [-23.5, 3, -21], 'southeast upstairs': [23.5, 3, 21],
+  'northwest balcony': [-23.5, 3, -16], 'southeast balcony': [23.5, 3, 16], 'red lookout': [32, 4.3, -28], 'blue lookout': [-32, 4.3, 28], cottage: [-29.5, 0, -6.5],
 };
 const spawns = w.spawns.map(s => ({ ...s, at: N.nodeAt(nav, s.x, s.y, s.z) }));
 const far = (from: number, to: number) => { const p = N.path(nav, from, to); assert.ok(p, 'no way'); let l = 0, q = { x: nav.x[from], z: nav.z[from] }; for (const t of p) { l += Math.hypot(t.x - q.x, t.z - q.z); q = t; } return l; };
@@ -30,7 +30,7 @@ test('both sides have as far to go to the hill', () => {
   const mean = (l: number[]) => l.reduce((p, q) => p + q) / l.length;
   assert.ok(Math.abs(mean(a) - mean(b)) < 2, `${mean(a)} and ${mean(b)}`);
   assert.ok(Math.abs(a[0] - b[0]) < 4 && Math.abs(a.at(-1)! - b.at(-1)!) < 8, `${a} and ${b}`);
-  assert.ok(Math.max(...a, ...b) < 65 && Math.min(...a, ...b) > 25);
+  assert.ok(Math.max(...a, ...b) < 80 && Math.min(...a, ...b) > 25);
 });
 
 test('there is a way from every spawn to the hill and to every place underground and above, and back', () => {

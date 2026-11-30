@@ -9,8 +9,8 @@ import { groundAt, sees } from './world.ts';
 const w = redRockQuarry(), nav = N.buildNav(w), hill: [number, number, number] = [w.zone.x, w.zone.y, w.zone.z];
 /** Places that must all be within reach. */
 const PLACES: Record<string, [number, number, number]> = {
-  'north shaft': [-20, -3, -12], 'south shaft': [-20, -3, 12], 'main shaft': [-14, -3, -3], 'ore room': [-25, -3, 0], 'north gallery': [-25, -3, -8], 'south gallery': [-25, -3, 8], 'middle gallery': [-8, -3, 0], cavern: [3.5, -4, -1], 'east gallery': [9, -3, -2], 'lift room': [15, -3, -3],
-  'mesa tunnels': [3.4, 0, -3.4], 'mesa top': [8, 5.6, 5], 'high bridge': [14.5, 5.6, -8], 'east rock': [22, 5.6, -13], 'west rock': [-27, 4, 7], 'southeast block': [14, 2.8, 15], 'southeast ledge': [21, 2.8, 17], 'south spire': [26, 4, 10], 'southwest rock': [-28, 3, 21], 'northwest rock': [-27, 4.5, -19], 'north rock': [9, 3.6, -22], 'south rock': [-9, 3.4, 22], lookout: [29, 4.8, -23], 'hut roof': [-13, 3, 14], hut: [15, 0, 24],
+  'north shaft': [-25, -3, -12], 'south shaft': [-25, -3, 12], 'main shaft': [-14, -3, -3], 'ore room': [-30, -3, 0], 'north gallery': [-30, -3, -8], 'south gallery': [-30, -3, 8], 'middle gallery': [-8, -3, 0], cavern: [3.5, -4, -1], 'east gallery': [9, -3, -2], 'lift room': [20, -3, -3],
+  'mesa tunnels': [3.4, 0, -3.4], 'mesa top': [8, 5.6, 5], 'high bridge': [19.5, 5.6, -8], 'east rock': [27, 5.6, -13], 'west rock': [-32, 4, 7], 'southeast block': [19, 2.8, 15], 'southeast ledge': [26, 2.8, 17], 'south spire': [31, 4, 10], 'southwest rock': [-33, 3, 26], 'northwest rock': [-32, 4.5, -24], 'north rock': [9, 3.6, -27], 'south rock': [-9, 3.4, 27], lookout: [34, 4.8, -28], 'hut roof': [-13, 3, 14], hut: [20, 0, 29],
 };
 const spawns = w.spawns.map(s => ({ ...s, at: N.nodeAt(nav, s.x, s.y, s.z) }));
 const far = (from: number, to: number) => { const p = N.path(nav, from, to); assert.ok(p, 'no way'); let l = 0, q = { x: nav.x[from], z: nav.z[from] }; for (const t of p) { l += Math.hypot(t.x - q.x, t.z - q.z); q = t; } return l; };
@@ -28,7 +28,7 @@ test('both sides have as far to go to the hill', () => {
   const mean = (l: number[]) => l.reduce((p, q) => p + q) / l.length;
   assert.ok(Math.abs(mean(a) - mean(b)) < 2, `${mean(a)} and ${mean(b)}`);
   assert.ok(Math.abs(a[0] - b[0]) < 4 && Math.abs(a.at(-1)! - b.at(-1)!) < 8, `${a} and ${b}`);
-  assert.ok(Math.max(...a, ...b) < 65 && Math.min(...a, ...b) > 25);
+  assert.ok(Math.max(...a, ...b) < 80 && Math.min(...a, ...b) > 25);
 });
 
 test('there is a way from every spawn to the hill and to every place underground and above, and back', () => {
