@@ -1,4 +1,4 @@
-name: short-fuse
+name: games
 services:
   game:
     build: .
