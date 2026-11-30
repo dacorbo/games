@@ -130,3 +130,17 @@ Co-op furniture moving for 2 to 6, or practice alone. Everyone is roped to one r
 - Each browser runs the same physics ahead on its own player's keys, then settles with the server, so pulling feels immediate.
 - Levels are one data file each. See [adding a level](games/dead-weight/levels/README.md).
 - Rules and the host's options (`SETTINGS`) are in `games/dead-weight/rules.ts`; ropes and the load in `physics.ts`; loads in `loads.ts`.
+
+## Repo Derby
+
+<img src="games/repo-derby/icon.svg" width="64" height="64" alt="">
+
+Tow trucks on a looping track fight over one prized wreck. Only laps completed while towing it score.
+
+- W gas, S brake, A/D steer, Space fires the hook, Shift (or K or X) drifts, and letting go burns the gas that built up. T switches to pointing where to go. The view follows you but never turns.
+- Controller: left stick steers, RT gas, LT brake, X or LB hook, RB or Y drift. Touch: left thumb steers with the gas always on, and there are Hook and Drift buttons.
+- A loose wreck is hooked at once. A towed one takes a line that holds for 0.9 seconds, so it can be outrun or swung away. A thief is safe for 5 seconds (longer in a crowd) and the victim can't fire for 4.
+- A lap starts wherever you hook the wreck. Lose it and you keep full quarters. A wreck nobody reaches is airlifted to where everyone has about as far to go. Whoever is hauling when time runs out may finish that lap if they hold on.
+- Robots fill empty seats and give them up to people. Alone without them, it's a time trial.
+- Each browser runs the race ahead of the server to hide lag (`predict.ts`), so anything that moves a truck belongs in `physics.ts`.
+- Tracks are one data file each. See [adding a track](games/repo-derby/tracks/README.md). The host's options (`SETTINGS`) are in `rules.ts`.

@@ -8,6 +8,7 @@ import { stoolPigeon } from './stool-pigeon/client.ts';
 import { peckingOrder } from './pecking-order/client.ts';
 import { nightShift } from './night-shift/client.ts';
 import { deadWeight } from './dead-weight/client.ts';
+import { repoDerby } from './repo-derby/client.ts';
 
 /** In the order they appear on the game shelf. */
-export const games: ClientGame[] = [boomParty, divotDerby, sealedBid, offBeat, switchboard, stoolPigeon, peckingOrder, nightShift, deadWeight];
+export const games: ClientGame[] = [boomParty, divotDerby, sealedBid, offBeat, switchboard, stoolPigeon, peckingOrder, nightShift, deadWeight, repoDerby];
