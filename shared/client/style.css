@@ -9,6 +9,7 @@ h1,h2,p,ul,ol{margin:0;padding:0;list-style:none;font-weight:400}h2{font:2rem/1.
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer;border:2px solid currentColor;border-radius:.6rem;background:none;padding:.4em .9em;font-weight:700}button:disabled{cursor:default}
 :focus-visible{outline:3px solid var(--go);outline-offset:3px}
+body.pad :focus{outline:3px solid var(--go);outline-offset:3px}body.pad #rules :focus{outline-color:#12312b}
 .go{background:var(--go);color:var(--go-ink);border:0;box-shadow:0 5px 0 var(--go-edge);font:1.5rem/1.2 var(--display);padding:.55em 1.2em;transition:translate .08s,box-shadow .08s}
 .go:hover:enabled{filter:brightness(1.06)}.go:active:enabled{translate:0 4px;box-shadow:0 1px 0 var(--go-edge)}.go:disabled{opacity:.5}
 
@@ -63,6 +64,7 @@ button.cover:focus-visible{outline-width:5px}.unfit .art{filter:grayscale(1)}
 select{width:100%;min-height:2.5rem;border:0;border-radius:.5rem;appearance:none;background:#eadfc2 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%2312312b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2 4 4 4 4-4'/%3E%3C/svg%3E") right .75rem center/.75rem no-repeat;padding:.4em 1.9rem .4em .75rem;font-weight:700;text-overflow:ellipsis}
 select:disabled{opacity:1;background:none;padding-inline:0;text-align:right;text-align-last:right;color:inherit}
 #rules h2{translate:0 -.08em}#reset{position:relative;grid-row:1;grid-column:2;font-size:.95rem;padding:.2em .7em}#reset:before{content:"";position:absolute;inset:-6px 0}#reset:disabled{opacity:.4}#rules .go,#wait{grid-column:1/-1}#wait{text-align:center;font-weight:700}#wait:empty{display:none}
+body.pad #settings:has(select:enabled):after{content:"Controller: LB and RB change a setting, A selects, B goes back";grid-column:1/-1;font-size:.95rem}
 #rules :focus-visible{outline-color:#12312b}
 
 /* ---- in game ---- */

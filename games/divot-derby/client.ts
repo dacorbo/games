@@ -8,6 +8,7 @@ import art from './art.svg';
 import { COLORS } from '../../shared/protocol.ts';
 import * as A from '../../shared/client/audio.ts';
 import { controls } from '../../shared/client/controls.ts';
+import { padReader, usingPad, type Pad } from '../../shared/client/pad.ts';
 import { fit, pen, shade } from '../../shared/client/draw.ts';
 import type { ClientGame, GameContext, GameScreen } from '../../shared/client/game.ts';
 import { Timeline } from '../../shared/client/timeline.ts';
@@ -33,7 +34,7 @@ function open(ctx: GameContext): GameScreen {
     taunts.append(b);
   });
   ctx.stage.append(cv, intro, card, taunts);
-  const { disc, ring, line, pill } = pen(g), read = controls(signal), timeline = new Timeline<G.View>();
+  const { disc, ring, line, pill } = pen(g), read = controls(signal), readPad = padReader(), timeline = new Timeline<G.View>();
   const still = document.createElement('canvas'), sg = still.getContext('2d')!;
   let stillKey = '', snap: G.View | null = null, course = P.compile(levels[0]);
   // On a tall screen a wide hole is turned on its side.
@@ -112,14 +113,41 @@ function open(ctx: GameContext): GameScreen {
     swing = { at: performance.now() / 1000, x: p.x, y: p.y, angle, power };
   }
   function tick() {
-    const k = read();
+    const k = read(), pad = readPad();
+    const taunt = pad ? [pad.hit('X'), pad.hit('Y'), pad.hit('LB'), pad.hit('RB')].indexOf(true) : -1;
+    if (taunt >= 0) ctx.send({ a: 'taunt', n: taunt } satisfies G.Input);
     if (!ready()) { wasFiring = k.a; return; }
     if ((k.dx || k.dy) && !pull) {
-      if (!keys) { const p = mine()!; keyAim = Math.atan2(course.level.cup[1] - p.y, course.level.cup[0] - p.x); }
-      keys = true; keyAim += k.dx * 0.028; keyPower = Math.max(0.05, Math.min(1, keyPower - k.dy * 0.012));
+      startAim(); keyAim += k.dx * 0.028; keyPower = Math.max(0.05, Math.min(1, keyPower - k.dy * 0.012));
     }
     if (k.a && !wasFiring && keys) { const a = aim(performance.now() / 1000); if (a) fire(a); }
     wasFiring = k.a;
+    if (pad && !pull) padPutt(pad);
+  }
+  /** Starts by pointing at the cup. */
+  function startAim() {
+    if (!keys) { const p = mine()!; keyAim = Math.atan2(course.level.cup[1] - p.y, course.level.cup[0] - p.x); }
+    keys = true;
+  }
+  function padPutt(pad: Pad) {
+    if (pad.hit('B')) { keys = false; return; }
+    const { x, y } = pad.left, push = Math.hypot(x, y);
+    // The line swings toward the stick and ignores light pushes, so letting go doesn't spoil the aim.
+    if (push > 0.6) {
+      startAim();
+      const off = Math.atan2(y, x) - (cam.turned ? Math.PI / 2 : 0) - keyAim;
+      keyAim += Math.atan2(Math.sin(off), Math.cos(off)) * 0.15;
+    }
+    const turn = pad.right.x + +pad.held('right') - +pad.held('left'), more = -pad.right.y + +pad.held('up') - +pad.held('down');
+    if (turn || more) {
+      // Mostly sideways turns and mostly up or down sets power, so one doesn't nudge the other.
+      startAim();
+      if (Math.abs(turn) >= Math.abs(more)) keyAim += turn * 0.016;
+      else keyPower = Math.max(0.05, Math.min(1, keyPower + more * 0.012));
+    }
+    if (!pad.hit('A', 'RT')) return;
+    const a = aim(performance.now() / 1000);
+    if (a) fire(a); else startAim();
   }
 
   // ---- words ----
@@ -139,10 +167,11 @@ function open(ctx: GameContext): GameScreen {
       if (intro.dataset.key !== key) { intro.dataset.key = key; intro.replaceChildren(el('small', '', `Hole ${m.hole + 1} of ${m.holes.length} · Par ${L.par}`), el('b', '', L.name), el('p', '', L.tip)); }
     }
     ctx.banner(m.phase === 'play' && m.left > settings.time - 0.8 ? 'Putt!' : '');
+    const heckle = usingPad() ? 'X, Y, LB and RB' : 'keys 1 to 4';
     const perk = me?.perk ? `${PERK[me.perk][0]}: ${PERK[me.perk][1].toLowerCase()}. ` : '';
     ctx.hint(!me || m.phase === 'over' || m.phase === 'card' ? '' : me.life === 'out' ? 'You are in from the next hole.'
-      : me.life === 'in' ? 'You are in. Heckle freely: keys 1 to 4.' : me.life === 'failed' ? 'Out of strokes. Keys 1 to 4 to heckle.'
-      : `Stroke ${me.strokes + (me.moving ? 0 : 1)} of ${settings.limit}. ` + (me.dizzy ? 'You are dizzy! Time your shot.' : perk || (touch ? 'Drag back anywhere and let go.' : 'Drag back anywhere and let go. Or arrows to aim, Space to putt.')));
+      : me.life === 'in' ? `You are in. Heckle freely: ${heckle}.` : me.life === 'failed' ? `Out of strokes. Heckle with ${heckle}.`
+      : `Stroke ${me.strokes + (me.moving ? 0 : 1)} of ${settings.limit}. ` + (me.dizzy ? 'You are dizzy! Time your shot.' : perk || (usingPad() ? 'Left stick to aim, right stick for power and fine aim, A to putt.' : touch ? 'Drag back anywhere and let go.' : 'Drag back anywhere and let go. Or arrows to aim, Space to putt.')));
     taunts.hidden = m.phase === 'over' && m.left === 0;
     const showCard = m.phase === 'card' || (m.phase === 'over' && m.left > 0);
     card.hidden = !showCard;

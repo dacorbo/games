@@ -5,6 +5,7 @@ import art from './art.svg';
 import { COLORS, TICK } from '../../shared/protocol.ts';
 import * as A from '../../shared/client/audio.ts';
 import { controls } from '../../shared/client/controls.ts';
+import { padReader, steps, usingPad } from '../../shared/client/pad.ts';
 import { fit, hash, pen, shade } from '../../shared/client/draw.ts';
 import type { ClientGame, GameContext, GameScreen } from '../../shared/client/game.ts';
 import { Timeline } from '../../shared/client/timeline.ts';
@@ -26,17 +27,18 @@ function open(ctx: GameContext): GameScreen {
   let seq = 0, pending: { seq: number; dx: number; dy: number }[] = [], body: G.Body | null = null, bodyLife: G.Life = 'spectator';
   let err = { x: 0, y: 0 }, shake = 0;
   let booms: { cells: number[]; at: number }[] = [], bits: { x: number; y: number; vx: number; vy: number; at: number; r: number }[] = [];
-  const timeline = new Timeline<Seen>(), read = controls(ctx.signal);
+  const timeline = new Timeline<Seen>(), read = controls(ctx.signal), readPad = padReader();
   const cv = document.createElement('canvas'), g = cv.getContext('2d')!;
   cv.setAttribute('aria-label', 'Game board');
   if (settings.turrets) cv.style.cursor = 'crosshair';
   cv.style.userSelect = 'none';
   ctx.stage.append(cv);
   // The cursor is kept in page pixels, so the turret stays on it while the tank drives.
-  let cursor: { x: number; y: number } | null = null, seenAt = 0, fireTap = false;
+  // The right stick's last direction takes over from the cursor once a controller is used.
+  let cursor: { x: number; y: number } | null = null, padAim: number | null = null, seenAt = 0, fireTap = false;
   const firing = new Set<'key' | 'mouse'>();
   const eye = { k: 1, x: 0, y: 0 }; // where the board is drawn, without the shake
-  addEventListener('pointermove', e => { if (e.pointerType !== 'touch') cursor = { x: e.clientX, y: e.clientY }; }, { signal: ctx.signal });
+  addEventListener('pointermove', e => { if (e.pointerType !== 'touch' && (e.movementX || e.movementY)) padAim = null, cursor = { x: e.clientX, y: e.clientY }; }, { signal: ctx.signal });
   addEventListener('keydown', e => {
     // Ctrl+F and the like still belong to the browser.
     if (!settings.turrets || e.code !== 'KeyF' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || (e.target instanceof Element && e.target.closest('button,input,select'))) return;
@@ -50,7 +52,7 @@ function open(ctx: GameContext): GameScreen {
   addEventListener('mouseup', e => { if (e.button === 0) firing.delete('mouse'); }, { signal: ctx.signal });
   addEventListener('blur', () => firing.clear(), { signal: ctx.signal });
   function aimFrom(b: G.Vec): number | null {
-    if (!cursor) return null;
+    if (!cursor) return padAim;
     const r = cv.getBoundingClientRect(), dpr = cv.width / r.width || 1;
     return Math.atan2(((cursor.y - r.top) * dpr - eye.y) / eye.k - b.y, ((cursor.x - r.left) * dpr - eye.x) / eye.k - b.x);
   }
@@ -90,8 +92,15 @@ function open(ctx: GameContext): GameScreen {
   }
 
   function tick() {
-    const { dx, dy, a } = read(), f = firing.size > 0 || fireTap;
+    let { dx, dy, a } = read(), f = firing.size > 0 || fireTap;
     fireTap = false;
+    const pad = readPad();
+    if (pad) {
+      if (!dx && !dy) ({ dx, dy } = steps(pad));
+      a ||= pad.held('A', 'LB', 'LT'); f ||= pad.held('RB', 'RT');
+      if (usingPad()) cursor = null;
+      if (pad.right.x || pad.right.y) { cursor = null; padAim = Math.atan2(pad.right.y, pad.right.x); }
+    }
     if (snap?.phase !== 'play') return;
     ctx.send({ seq: ++seq, dx, dy, a, f, aim: body && aimFrom(body) } satisfies G.Input);
     if (!body) return;
@@ -117,8 +126,9 @@ function open(ctx: GameContext): GameScreen {
     ctx.banner(s.phase === 'countdown' ? String(Math.max(1, t))
       : s.phase === 'over' && !over ? (win ? `${win.name} wins!` : s.solo ? 'Boom! Practice over' : 'Draw!')
       : s.phase === 'play' && s.left > settings.time - 0.8 ? settings.boxes ? 'DIG!' : 'GO!' : '');
-    ctx.hint(!me || over ? '' : choking ? 'You are in the gas! Get back to clear ground.' : me.life === 'alive' ? `WASD or arrows to drive. ${settings.bombs ? 'Space drops a bomb. ' : ''}${settings.turrets ? 'Aim with the mouse, click or F fires. ' : ''}${!settings.bombs ? 'Shots bounce!' : settings.friendly ? 'Get out of the marked squares!' : 'Your own bombs can\'t hurt you.'}`
-      : me.life === 'ghost' ? (me.cooldown > 0 ? `Next lob in ${Math.ceil(me.cooldown)}` : 'You are a ghost. Drive around the rim, hold Space to aim, release to lob.')
+    const pad = usingPad();
+    ctx.hint(!me || over ? '' : choking ? 'You are in the gas! Get back to clear ground.' : me.life === 'alive' ? `${pad ? 'Left stick to drive' : 'WASD or arrows to drive'}. ${settings.bombs ? `${pad ? 'A or LT' : 'Space'} drops a bomb. ` : ''}${settings.turrets ? pad ? 'Aim with the right stick, RT fires. ' : 'Aim with the mouse, click or F fires. ' : ''}${!settings.bombs ? 'Shots bounce!' : settings.friendly ? 'Get out of the marked squares!' : 'Your own bombs can\'t hurt you.'}`
+      : me.life === 'ghost' ? (me.cooldown > 0 ? `Next lob in ${Math.ceil(me.cooldown)}` : `You are a ghost. Drive around the rim, hold ${pad ? 'A' : 'Space'} to aim, release to lob.`)
       : me.life === 'dying' ? me.lives ? `You lost a life. ${count(me.lives, 'life', 'lives')} left.` : settings.lobs ? 'You are out. Coming back as a ghost…' : 'You are out.' : 'You are in the next match.');
   }
 

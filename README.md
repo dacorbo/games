@@ -6,6 +6,7 @@ Multiplayer browser games that friends play together in a room. The server runs 
 - Test: `npm test` and `npm run check`
 - Join room joins the room with that code, or starts one if nobody is using it. Create room makes up a code.
 - The host chooses a game, sets it up, and can end a match or switch games. Press M to mute.
+- Xbox controllers plugged in over USB work on Windows and Mac: click into the page and press any button. Outside a match the stick moves, A selects, B goes back, and LB and RB change a setting. Browsers only allow controllers on `https` or `localhost`, and each player needs their own browser.
 - Music is generated from a seed in `shared/music.ts` and played against the server's clock, so everyone hears the same thing at once.
 - Each Boom Party match plays one of the songs in `shared/songs.ts`, or a generated one, never the same twice in a row.
 - Docker: `docker compose up -d --build`. Set `HOST_BIND=0.0.0.0` to allow other computers (add `TRUST_PROXY=1` only if a proxy is the only way in), and `HOST_PORT` to change the port.
@@ -31,6 +32,7 @@ Terms are defined in [CONTEXT.md](CONTEXT.md).
 Bomb your way out of your corner of a random brick-walled map and blow up everyone else.
 
 - Drive with WASD or arrows, drop a timed bomb with Space. With the Turrets setting on, the turret follows the mouse and a click or F fires a shot that bounces up to 4 times. Turning off Bombs each makes it shooting only: no bricks, no ghosts, and turrets always on. Bombs set off every bomb their blast reaches. Dead players become ghosts: hold Space to aim a lob, release to throw.
+- Controller: left stick or D-pad drives, A, LB or LT drops a bomb, right stick aims, RT or RB fires.
 - Lives lets tanks come back somewhere safe, shielded for 2 seconds or until they shoot. If time runs out, most lives wins, then most kills. With Friendly fire off, your own bombs and shots can't kill you.
 - Poison gas closes in on a random spot in stages until it covers the map. The white line shows where it stops next. A tank lasts 4 seconds in it. Bricks crumble just ahead of it. Tune it with `GAS_STAGES`.
 - Tuning values and the host's options (`SETTINGS`) are in `games/boom-party/rules.ts`.
@@ -42,5 +44,6 @@ Bomb your way out of your corner of a random brick-walled map and blow up everyo
 Competitive mini golf. Everyone putts at once, balls knock each other around, and the lowest total wins.
 
 - Drag back anywhere and let go to putt, or aim with arrows and putt with Space. Keys 1 to 4 heckle.
+- Controller: left stick aims, right stick or D-pad sets power (up and down) and turns finely, A or RT putts, B cancels. X, Y, LB and RB heckle.
 - Levels are one data file each. See [adding a level](games/divot-derby/levels/README.md).
 - Rules and the host's options (`SETTINGS`) are in `games/divot-derby/rules.ts`; ball physics in `physics.ts`.

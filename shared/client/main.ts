@@ -2,6 +2,7 @@ import './style.css';
 import { games } from '../../games/client.ts';
 import { CODE, COLORS, MAX_PLAYERS, TICK, cleanSettings, type ClientMsg, type RoomView, type ServerMsg, type Settings } from '../protocol.ts';
 import * as A from './audio.ts';
+import { menu } from './menu.ts';
 import type { ClientGame, GameContext, GameScreen } from './game.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -241,6 +242,7 @@ let last = performance.now(), owed = 0;
 function frame(ms: number) {
   const dt = Math.min(0.1, Math.max(0, (ms - last) / 1000));
   last = ms; owed += dt;
+  menu(ms / 1000);
   for (; owed >= TICK; owed -= TICK) if (room?.phase === 'match' && ws?.readyState === 1) screen?.tick?.();
   screen?.frame?.(performance.now() / 1000, dt);
   requestAnimationFrame(frame);
@@ -262,6 +264,9 @@ showMute();
 $('mute').onclick = () => { $('mute').blur(); mute(); };
 addEventListener('keydown', e => {
   if (e.code === 'KeyM' && joined && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLSelectElement)) mute();
+});
+addEventListener('gamepadconnected', e => {
+  if (e.gamepad.mapping !== 'standard') text($('notice'), 'This browser can’t read your controller. Try another browser.');
 });
 addEventListener('click', e => { if ((e.target as Element).closest?.('button')) A.click(); });
 $('copy').onclick = () => invite($('copy'));
