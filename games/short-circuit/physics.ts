@@ -1,5 +1,6 @@
 // Everything that moves a car. The server and every browser run this same code.
 import * as T from './track.ts';
+import { clamp, toward, turn } from '../../kit/math.ts';
 
 /** `slide` and `push` are the drift and boost keys being held. */
 export type Control = { st: number; gas: number; slide: boolean; push: boolean };
@@ -35,10 +36,9 @@ export const STEAL_AT = 1.8, SAFE = 1.6;
 export const steals = (closing: number, dark: boolean) => Math.min(0.16, 0.05 + closing * 0.008) * (dark ? 2 : 1);
 
 export const newCar = (id: number, t: T.Track, s: number, d: number): Car => {
-  const p = t.at(s), { x, y } = t.spot(s, d);
-  return { id, x, y, z: t.ground(s, d), a: p.a, steer: 0, vx: 0, vy: 0, vz: 0, s: T.mod(s, t.len), d, prog: T.gap(s, 0, t.len), charge: 1, coil: 0.25, drift: 0, boost: false, draft: false, pad: false, zip: 0, safe: 0, stuck: 0, air: false, done: 0, out: false };
+  const p = t.at(s), { x, y } = t.point(s, d);
+  return { id, x, y, z: t.ground(s, d), a: p.a, steer: 0, vx: 0, vy: 0, vz: 0, s: t.wrap(s), d, prog: t.gap(s, 0), charge: 1, coil: 0.25, drift: 0, boost: false, draft: false, pad: false, zip: 0, safe: 0, stuck: 0, air: false, done: 0, out: false };
 };
-const toward = (v: number, to: number, by: number) => (v < to ? Math.min(to, v + by) : Math.max(to, v - by));
 
 export function step(t: T.Track, cars: Car[], control: (id: number) => Control, time: number, dt: number, rules: Rules): Hit[] {
   const hits: Hit[] = [], live = cars.filter(c => !c.out), racing = live.filter(c => !c.done), lead = Math.max(...racing.map(c => c.prog));
@@ -69,13 +69,13 @@ function drive(t: T.Track, c: Car, k: Control, racing: Car[], time: number, dt: 
   if (c.boost) c.coil = Math.max(0, c.coil - COIL_USE * dt);
   let use = !c.done ? (k.gas > 0 ? DRAIN * (c.draft ? 0.5 : 1) : 0.003) + (c.boost ? BOOST_DRAIN : 0) : 0;
   if (Math.abs(v) < 1 && !k.gas) use = 0;
-  c.charge = Math.max(0, Math.min(1, c.charge - use * rules.drain * dt + (c.pad ? CHARGE * dt : 0)));
+  c.charge = clamp(c.charge - use * rules.drain * dt + (c.pad ? CHARGE * dt : 0), 0, 1);
   if (live && !c.charge) hit('dead', c);
   // Motor.
   let top = !live ? LIMP : c.boost ? BOOST : TOP;
   if (live) {
     if (c.draft) { top *= 1.07; c.coil = Math.min(1, c.coil + 0.12 * dt); }
-    if (rules.catchUp && !c.done) top *= 1 + Math.min(0.07, Math.max(0, lead - c.prog) / t.len * 0.2);
+    if (rules.catchUp && !c.done) top *= 1 + Math.min(0.07, Math.max(0, lead - c.prog) / t.length * 0.2);
   }
   if (c.pad) top = Math.min(top, TOP * 0.66);
   if (rug) top *= 0.62;
@@ -93,7 +93,7 @@ function drive(t: T.Track, c: Car, k: Control, racing: Car[], time: number, dt: 
   if (c.drift) yaw = c.drift * (1.6 + 1.0 * c.steer * c.drift) * Math.min(1, fast / 10);
   if (wet) yaw *= 0.75;
   if (!floor) yaw *= 0.45;
-  c.a = T.turn(c.a + yaw * dt);
+  c.a = turn(c.a + yaw * dt);
   // The velocity follows the nose as fast as the wheels grip.
   c.vx = fx * v + fy * side; c.vy = fy * v - fx * side;
   fx = Math.sin(c.a); fy = Math.cos(c.a);
@@ -115,7 +115,7 @@ function drive(t: T.Track, c: Car, k: Control, racing: Car[], time: number, dt: 
   if (z <= g || (!was && c.z - g < 0.22)) {
     const rise = (g - c.z) / dt;
     if (was) { if (c.vz < -4) hit('land', c); c.vz = 0; }
-    else c.vz = g - c.z > 0.5 ? 0 : Math.max(-9, Math.min(11, rise));
+    else c.vz = g - c.z > 0.5 ? 0 : clamp(rise, -9, 11);
     c.z = g; c.air = false;
   } else {
     if (!was && c.vz > 2.5) hit('jump', c);
@@ -126,8 +126,8 @@ function drive(t: T.Track, c: Car, k: Control, racing: Car[], time: number, dt: 
   if (c.stuck > RESCUE) {
     c.stuck = 0;
     // The middle, unless something is standing there.
-    const p = t.at(c.s), room = (d: number) => Math.min(...t.def.blocks.map(b => (Math.abs(T.gap(c.s, b.s, t.len)) < b.r + 4 ? Math.abs(d - T.blockD(b, time)) : 99)), 99);
-    const d = [0, -3, 3].reduce((x, y) => (room(y) > room(x) ? y : x)), q = t.spot(c.s, d);
+    const p = t.at(c.s), room = (d: number) => Math.min(...t.def.blocks.map(b => (Math.abs(t.gap(c.s, b.s)) < b.r + 4 ? Math.abs(d - T.blockD(b, time)) : 99)), 99);
+    const d = [0, -3, 3].reduce((x, y) => (room(y) > room(x) ? y : x)), q = t.point(c.s, d);
     Object.assign(c, { x: q.x, y: q.y, a: p.a, vx: 0, vy: 0, vz: 0, z: t.ground(c.s, d), drift: 0, air: false });
     move(t, c); hit('rescue', c);
   }
@@ -135,13 +135,13 @@ function drive(t: T.Track, c: Car, k: Control, racing: Car[], time: number, dt: 
 /** Works out where on the track it has got to. */
 function move(t: T.Track, c: Car) {
   const { s, d } = t.locate(c.x, c.y, c.s);
-  c.prog += T.gap(s, c.s, t.len); c.s = s; c.d = d;
+  c.prog += t.gap(s, c.s); c.s = s; c.d = d;
 }
 
 function walls(t: T.Track, c: Car, time: number, dt: number, hit: (e: Bump, c: Car, m?: Partial<Hit>) => void) {
   for (const b of t.def.blocks) {
-    if (Math.abs(T.gap(c.s, b.s, t.len)) > 8 || c.done) continue;
-    const q = t.spot(b.s, T.blockD(b, time)), x = c.x - q.x, y = c.y - q.y, d = Math.hypot(x, y) || 0.01, r = b.r + SIZE * 0.85;
+    if (Math.abs(t.gap(c.s, b.s)) > 8 || c.done) continue;
+    const q = t.point(b.s, T.blockD(b, time)), x = c.x - q.x, y = c.y - q.y, d = Math.hypot(x, y) || 0.01, r = b.r + SIZE * 0.85;
     if (d >= r || c.z > t.at(b.s).z + b.r * 1.5) continue;
     const nx = x / d, ny = y / d, vn = c.vx * nx + c.vy * ny;
     c.x = q.x + nx * r; c.y = q.y + ny * r;
@@ -158,8 +158,8 @@ function walls(t: T.Track, c: Car, time: number, dt: number, hit: (e: Bump, c: C
   if (vn > 7) c.drift = 0;
   if (vn > 4.5) hit('thud', c);
   // The kerb turns the nose along the road, or back up it if that is nearer.
-  const off = T.turn(p.a - c.a), along = Math.abs(off) < Math.PI / 2 ? off : T.turn(off + Math.PI);
-  c.a = T.turn(c.a + along * Math.min(1, dt * 5));
+  const off = turn(p.a - c.a), along = Math.abs(off) < Math.PI / 2 ? off : turn(off + Math.PI);
+  c.a = turn(c.a + along * Math.min(1, dt * 5));
 }
 
 function collide(a: Car, b: Car, rules: Rules, hit: (e: Bump, c: Car, m?: Partial<Hit>) => void) {

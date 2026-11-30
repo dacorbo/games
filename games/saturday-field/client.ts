@@ -1,6 +1,7 @@
-// The part everyone downloads. The field itself, with three.js, is fetched the first time this game is opened.
+// The field itself, with three.js, is fetched once this has loaded, so that the tutorial doesn't wait for it.
 import './style.css';
 import * as A from '../../shared/client/audio.ts';
+import { Outdated, part } from '../../shared/client/load.ts';
 import { padReader, usingPad } from '../../shared/client/pad.ts';
 import { touchButton, touchStick, usingTouch } from '../../shared/client/touch.ts';
 import { INFO } from './rules.ts';
@@ -13,17 +14,8 @@ const tools = { effect: A.effect, padReader, usingPad, touchButton, touchStick, 
 export type Tools = typeof tools;
 type Arena = typeof import('./arena.ts');
 
-let loading: Promise<Arena> | null = null;
-/** The page knows the file's current address. A failed try isn't kept, so the next one starts over. */
-function load(): Promise<Arena> {
-  const at = document.querySelector<HTMLMetaElement>('meta[name=saturday-field]')?.content ?? 'saturday-field.js', url = new URL(at, document.baseURI);
-  // A browser remembers that an address failed, so a retry needs another.
-  if (tries++) url.searchParams.set('try', String(tries));
-  loading ??= import(url.href) as Promise<Arena>;
-  loading.catch(() => { loading = null; });
-  return loading;
-}
-let tries = 0;
+const field = part('games/saturday-field/arena.ts', (): Promise<Arena> => import('./arena.ts'));
+field.prefetch(); // this game has been picked, so it will be wanted soon
 
 function open(ctx: GameContext): GameScreen {
   const card = document.createElement('div'), words = document.createElement('p'), again = document.createElement('button');
@@ -36,7 +28,11 @@ function open(ctx: GameContext): GameScreen {
   async function start() {
     again.hidden = true; card.classList.remove('bad'); say('Getting the field ready…');
     let arena: Arena;
-    try { arena = await load(); } catch (e) { console.error(e); if (!gone) fail('The field didn’t load. Check your connection.', true); return; }
+    try { arena = await field(); } catch (e) {
+      console.error(e);
+      if (!gone && e instanceof Outdated) fail('The field didn’t load. Reload the page to try again.', false); else if (!gone) fail('The field didn’t load. Check your connection.', true);
+      return;
+    }
     if (gone) return;
     try {
       const s = arena.arena(ctx, tools, (text, bad) => { if (text === null) card.hidden = true; else if (bad) fail(text, false); else { card.hidden = false; say(text); } });

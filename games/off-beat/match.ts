@@ -1,6 +1,6 @@
 import * as G from './rules.ts';
 import { LEAD, stepLen } from '../../shared/music.ts';
-import { BRAWLS } from '../../shared/brawls.ts';
+import { BRAWLS } from './music.ts';
 import { MAX_PLAYERS } from '../../shared/protocol.ts';
 import type { Match, MatchContext, ServerGame } from '../../shared/server/match.ts';
 

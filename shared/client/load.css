@@ -1,0 +1,4 @@
+.loading{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1rem;padding:1.5rem;text-align:center;font-weight:700;font-size:1.15rem;text-wrap:balance}
+#stage>.loading{position:absolute;inset:0;color:var(--text)}
+/* Only worth mentioning if it takes a while. */
+.loading>p:only-child{animation:late .2s .25s backwards}@keyframes late{from{opacity:0}}

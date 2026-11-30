@@ -6,14 +6,14 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "build": "esbuild shared/client/main.ts --bundle --minify --outdir=dist --loader:.woff2=dataurl --loader:.woff=empty --loader:.svg=text && esbuild games/saturday-field/arena.ts --bundle --minify --format=esm --outfile=dist/saturday-field.js && cp shared/client/index.html dist/",
+    "build": "vite build",
+    "dev": "vite",
     "start": "npm run build && node shared/server/main.ts",
     "check": "tsc --noEmit",
     "test": "node --test shared/test/*.test.ts kit/*.test.ts kit/*/*.test.ts games/*/*.test.ts",
     "e2e": "playwright test"
   },
   "dependencies": {
-    "@fastify/compress": "^9.3.1",
     "@fastify/static": "^11.0.0",
     "fastify": "^5.12.8",
     "preact": "^11.2.0",
@@ -31,7 +31,6 @@
     "@types/three": "^0.187.0",
     "@types/ws": "^8.18.2",
     "chess.js": "^1.4.0",
-    "esbuild": "^0.28.2",
     "three": "^0.187.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.0"

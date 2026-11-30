@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as E from './engine.ts';
 import * as G from './rules.ts';
 import { DerbyMatch } from './match.ts';
-import { DERBIES } from '../../shared/derbies.ts';
+import { DERBIES, LINEUP, derbyOf } from './music.ts';
 import * as M from '../../shared/music.ts';
 import { Music } from '../../shared/server/music.ts';
 import { TICK } from '../../shared/protocol.ts';
@@ -25,7 +25,7 @@ test('the line-up lasts as long as the grid, and the song carries through to the
   let t = 100;
   const music = new Music(() => t), m = race(music), lineup = music.cues.at(-1)!;
   assert.equal(lineup.mode, 'lineup');
-  assert.ok(Math.abs(M.LINEUP * M.stepLen(lineup) - G.GRID) < 1e-9);
+  assert.ok(Math.abs(LINEUP * M.stepLen(lineup) - G.GRID) < 1e-9);
   const run = (s: number) => { for (let i = 0; i < s * 60; i++) { t += TICK; m.tick(); } };
   run(G.GRID + 1);
   const derby = music.playing()!;
@@ -43,7 +43,7 @@ test('the line-up lasts as long as the grid, and the song carries through to the
 test('back-to-back races never have the same song', () => {
   const music = new Music(() => 0);
   let last = -1;
-  for (let i = 0; i < 30; i++) { race(music); const s = M.derbyOf(music.cues.at(-1)!.seed); assert.notEqual(s, last); last = s; }
+  for (let i = 0; i < 30; i++) { race(music); const s = derbyOf(music.cues.at(-1)!.seed); assert.notEqual(s, last); last = s; }
 });
 
 const going = (v: number, change: Partial<E.Going> = {}): E.Going => ({ v, gas: true, drift: false, burn: false, air: false, racing: true, ...change });

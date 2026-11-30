@@ -1,7 +1,8 @@
 // What each ride looks like: solid boxes in its own frame, drawn far to near.
 import * as T from './track.ts';
-import { INK, fill, shadow, tone, words, type Box, type Eye, type V3 } from './scene.ts';
+import { INK, fill, shadow, tone, type Box, type Eye, type V3 } from './scene.ts';
 import { RIDES } from './rides.ts';
+import { label } from '../../kit/canvas/text.ts';
 import { COLORS } from '../../shared/protocol.ts';
 import { hash, shade } from '../../shared/client/draw.ts';
 
@@ -73,7 +74,7 @@ export function drawRide(e: Eye, t: T.Track | null, p: Pose) {
       wheels(0.75, 0.95, 0.5); B(0, 0, 0.35, 1.5, 2.7, 0.75, '#f3eee4', -0.16, -0.06); Q([[-0.74, -1.3, 1.12], [0.74, -1.3, 1.12], [0.74, 1.3, 1.12], [-0.74, 1.3, 1.12]], '#a6dff0', 0.1, 0.03); B(0, 1.2, 1.1, 0.16, 0.16, 0.7, '#e0b34a', 0, 0, 0.3); B(0, 1.05, 1.7, 0.14, 0.42, 0.12, '#e0b34a', 0, 0, 0.3); back(0, -1.42, 0.55, 1.2, 0.2, C); sides(0.82, 0, 0.6, 2.2, 0.18, C); head(0, 0.1, 1.15);
       ([[-0.4, -0.7], [0.45, -0.8], [0, -1], [-0.6, 0.2], [0.55, 0], [0.2, -0.6], [-0.1, -0.75], [-0.3, 0.8], [0.4, 0.7]] as const).forEach(([a, b], i) => dot(a, b, 1.18 + hash(i) * 0.16 + Math.sin(p.now * 5 + i) * 0.03, 0.15 + hash(i + 4) * 0.13, '#fff', 0.8, 0.014)); break;
     case 6: // ice cream truck
-      wheels(0.85, 1.4, 0.65); B(0, -0.45, 0.4, 2.2, 3.6, 2.1, '#f9d4df', 0.03); B(0, 1.75, 0.4, 2, 1.1, 1.15, C, 0.08, 0.2); back(0, -2.27, 0.45, 2.1, 0.22, C); back(0, -2.26, 1.2, 1.5, 0.78, '#fff6e8'); add(0, -2.3, 1.6, () => { if (away < 0.2) return; const q = e.at(...at(0, -2.3, 1.6)); words(g, 'MR DRIP', q.x, q.y, q.k * 0.36, '#c9406e', null); }, 2.4);
+      wheels(0.85, 1.4, 0.65); B(0, -0.45, 0.4, 2.2, 3.6, 2.1, '#f9d4df', 0.03); B(0, 1.75, 0.4, 2, 1.1, 1.15, C, 0.08, 0.2); back(0, -2.27, 0.45, 2.1, 0.22, C); back(0, -2.26, 1.2, 1.5, 0.78, '#fff6e8'); add(0, -2.3, 1.6, () => { if (away < 0.2) return; const q = e.at(...at(0, -2.3, 1.6)); if (q.k > 11) label(g, 'MR DRIP', q.x, q.y, q.k * 0.36, { color: '#c9406e', edge: null }); }, 2.4);
       for (let i = -4; i < 4; i++) back(i * 0.25 + 0.125, -2.3, 2.2, 0.25, 0.24, i % 2 ? '#e2402b' : '#fff', 1.6); lights(-2.28, 0.85, 0.78, 0.28, 0.2); lamps(2.31, 0.7, 0.75); sides(1.12, -0.5, 1.4, 1.8, 0.7, '#5b4a55'); sides(1.14, -0.5, 1.3, 2.1, 0.12, '#fff6e8', 1.3); Q([[0.85, 2.15, 1.05], [-0.85, 2.15, 1.05], [-0.8, 2, 1.5], [0.8, 2, 1.5]], '#8fc3d4', 0.6);
       Q([[-0.25, -0.4, 3.25], [0.25, -0.4, 3.25], [0, -0.4, 2.5]], '#d99a4e', 0.2, 0.03, true); dot(0, -0.4, 3.45, 0.33, '#fff0d2', 0.4); dot(0, -0.4, 3.82, 0.11, '#e2402b', 0.6); break;
     case 7: // sofa

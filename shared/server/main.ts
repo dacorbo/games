@@ -1,6 +1,4 @@
-import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
-import { createHash, randomInt, randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { CODE, MAX_SPECTATORS, TICK, type ServerMsg } from '../protocol.ts';
@@ -8,27 +6,11 @@ import { games } from '../../games/server.ts';
 import { clock } from './music.ts';
 import { Room, type Player, type Spectator } from './room.ts';
 import { LIMITS, Window, visitor } from './limits.ts';
+import { read } from './messages.ts';
+import { web } from './web.ts';
 
 const port = Number(process.env.PORT ?? 3000);
-const dist = new URL('../../dist/', import.meta.url);
-const files: Record<string, [string, string]> = {
-  '/': ['index.html', 'text/html; charset=utf-8'], '/main.js': ['main.js', 'text/javascript'], '/main.css': ['main.css', 'text/css'],
-  '/saturday-field.js': ['saturday-field.js', 'text/javascript'], // only fetched by people who open it
-};
-// Cloudflare overrides no-cache on scripts and styles, so their addresses change whenever their contents do.
-async function page(html: string) {
-  for (const name of ['main.js', 'main.css', 'saturday-field.js']) {
-    const v = createHash('sha256').update(await readFile(new URL(name, dist))).digest('hex').slice(0, 12);
-    html = html.replace(`"${name}"`, `"${name}?v=${v}"`);
-  }
-  return html;
-}
-const http = createServer(async (req, res) => {
-  const f = files[(req.url ?? '/').split('?')[0]];
-  if (!f) { res.writeHead(404).end('Not found'); return; }
-  try { const raw = await readFile(new URL(f[0], dist)), body = f[0] === 'index.html' ? await page(String(raw)) : raw; res.writeHead(200, { 'content-type': f[1], 'cache-control': 'no-cache' }).end(body); }
-  catch { res.writeHead(500).end('Run npm run build first'); }
-});
+const http = await web();
 
 const rooms = new Map<string, Room>();
 const creator = new Map<Room, string>();
@@ -115,13 +97,12 @@ wss.on('connection', (ws, req) => {
   };
   const receive = (data: string) => {
     if (--budget < 0) { ws.close(4002, 'too many messages'); return; }
-    let m: any;
-    try { m = JSON.parse(data); } catch { return; }
-    if (!m || typeof m !== 'object') return;
-    if (m.t === 'sync' && Number.isFinite(m.at) && (spectator || (me && sockets.get(me) === ws))) ws.send(JSON.stringify({ t: 'sync', at: m.at, clock: clock() } satisfies ServerMsg));
+    const m = read(data);
+    if (!m) return;
+    if (m.t === 'sync' && (spectator || (me && sockets.get(me) === ws))) ws.send(JSON.stringify({ t: 'sync', at: m.at, clock: clock() } satisfies ServerMsg));
     else if (spectator || unwait) { if (m.t === 'leave') ws.close(); } // anything else is for players
     else if (m.t === 'watch' && !me) {
-      const code = (typeof m.code === 'string' ? m.code : '').toUpperCase();
+      const { code } = m;
       if (!CODE.test(code)) return fail('Room codes are 3 letters or numbers.');
       if (badCodes.full(ip)) return fail('Too many tries. Try again in a minute.');
       const found = rooms.get(code);
@@ -129,15 +110,15 @@ wss.on('connection', (ws, req) => {
       badCodes.take(ip); // waiting also tells them nobody is using it
       wait(code);
     } else if (m.t === 'join' && !me) {
-      const name = (typeof m.name === 'string' ? m.name : '').replace(/[\p{C}]/gu, '').trim().slice(0, 14);
+      const { name } = m;
+      let { code } = m, created = false;
       if (!name) return fail('Enter a name first.');
-      let code = (typeof m.code === 'string' ? m.code : '').toUpperCase(), created = false;
       if (code && !CODE.test(code)) return fail('Room codes are 3 letters or numbers.');
       if (badCodes.full(ip)) return fail('Too many tries. Try again in a minute.');
       // An unused code starts a new room, so refused ones count as guesses at other people's codes.
       if (!rooms.has(code)) {
         const no = (text: string) => { if (code) badCodes.take(ip); fail(text); };
-        if (m.back === true) return no('That room has closed.');
+        if (m.back) return no('That room has closed.');
         if (rooms.size >= 200) return no('The server is full. Try again soon.');
         if ([...creator.values()].filter(v => v === ip).length >= LIMITS.openRoomsPerIp) return no('Your network has too many open rooms. Close one, or wait a minute.');
         if (!creates.take(ip)) return no('Too many new rooms. Try again in a few minutes.');
@@ -147,7 +128,7 @@ wss.on('connection', (ws, req) => {
         created = true;
       }
       room = rooms.get(code)!;
-      const token = typeof m.token === 'string' && m.token ? m.token.slice(0, 64) : randomUUID();
+      const token = m.token || randomUUID();
       const r = room.join(name, token, deliver);
       if (typeof r === 'string') return fail(r);
       const old = sockets.get(r);

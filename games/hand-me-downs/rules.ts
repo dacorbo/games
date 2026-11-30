@@ -1,6 +1,8 @@
 import { defaultsOf, type GameInfo, type Setting } from '../../shared/protocol.ts';
 import type { Bump } from './physics.ts';
 import type { Ran } from './predict.ts';
+import { defineGame } from '../../kit/game.ts';
+import type { Input } from './input.ts';
 import { tracks } from './tracks/index.ts';
 
 export const TOUR = -2, RANDOM = -1;
@@ -34,7 +36,7 @@ export const points = (place: number, racers: number) => (place >= racers ? 0 : 
 export const pickOrder = <R extends { tried: boolean }>(order: readonly R[]): R[] => [...order.filter(r => r.tried).reverse(), ...order.filter(r => !r.tried)];
 
 export type RacerView = {
-  id: number; color: number; name: string; bot: boolean;
+  id: number; color: number; name: string;
   score: number; gain: number; place: number; time: number | null; best: number | null;
   /** What they're in, as a place in the garage, and its condition when they took it. */
   slot: number; from: number;
@@ -53,8 +55,7 @@ export type View = {
   look: number;
   events: GameEvent[];
 };
-export type Input =
-  | { a: 'run'; seq: number; x: number; y: number; d: boolean }
-  | { a: 'honk' }
-  | { a: 'look'; lap: number; slot: number }
-  | { a: 'pick'; lap: number; slot: number };
+/** `ack`: the last of their controls that was used. */
+export type Own = { ack: number };
+export type { Input };
+export const GAME = defineGame<Settings, View, Own, Input>(INFO);

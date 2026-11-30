@@ -31,6 +31,8 @@ export type Stick = {
   dx: number; dy: number;
   /** What pushed it, if anything did. */
   from: Device | null;
+  /** The whole steps aren't what they were at the last read, and aren't nothing. For moving about a menu. */
+  hit: boolean;
 };
 export type Aim = {
   /** Where the mouse is on the page, unless a controller or finger took over. */
@@ -44,7 +46,7 @@ export type Aim = {
 /** Four lists of keys, or the usual ones. */
 export type Arrows = 'both' | 'wasd' | 'arrows' | 'none' | { up: readonly string[]; down: readonly string[]; left: readonly string[]; right: readonly string[] };
 type ButtonSpec = Press & { kind: 'button'; run?: () => void; watching?: boolean };
-type StickSpec = { kind: 'stick'; keys?: Arrows; pad?: 'left' | 'right' | 'none' | ((p: Pad) => Point); dpad?: boolean; touch?: Zone | (() => Point); release?: () => void };
+type StickSpec = { kind: 'stick'; across?: boolean; keys?: Arrows; pad?: 'left' | 'right' | 'none' | ((p: Pad) => Point); dpad?: boolean; touch?: Zone | (() => Point); release?: () => void };
 type AxisSpec = { kind: 'axis'; less: Press; more: Press; pad?: (p: Pad) => number };
 type AimSpec = { kind: 'aim'; pad?: 'left' | 'right' | 'none'; touch?: Zone };
 type Spec = ButtonSpec | StickSpec | AxisSpec | AimSpec;
@@ -52,7 +54,10 @@ type Value<S> = S extends { kind: 'button' } ? Button : S extends { kind: 'stick
 
 /** Something held or pressed. `run` happens the moment it is, rather than at the next read. Spectators only run it if `watching`. */
 export const button = (o: Omit<ButtonSpec, 'kind'>): ButtonSpec => ({ kind: 'button', ...o });
-/** Two ways at once: WASD and arrows, the left stick and D-pad, and a touch stick if it is given one. */
+/**
+ * Two ways at once: WASD and arrows, the left stick and D-pad, and a touch stick if it is given one.
+ * `across` is for steering: only left and right count, except that `y` still says how far a stick is pushed.
+ */
 export const stick = (o: Omit<StickSpec, 'kind'> = {}): StickSpec => ({ kind: 'stick', ...o });
 /** One way or the other, -1 to 1. On a controller or touch screen `less` wins when both are held, such as a brake over the gas. */
 export const axis = (o: Omit<AxisSpec, 'kind'>): AxisSpec => ({ kind: 'axis', ...o });
@@ -143,20 +148,22 @@ export function actions<M extends Record<string, Spec>>(ctx: Pick<GameContext, '
       };
     }
     if (s.kind === 'stick') {
-      const k = arrows(s.keys), src = s.pad ?? 'left', dpad = s.dpad ?? src === 'left';
+      const k = s.across ? { ...arrows(s.keys), up: [], down: [] } : arrows(s.keys), src = s.pad ?? 'left', dpad = s.dpad ?? src === 'left';
       for (const w of WAYS) want(k[w]);
       const readTouch = spectating || !s.touch ? () => ZERO : typeof s.touch === 'function' ? s.touch : touchStick(widget(name, s.touch, 'stick'), signal, s.release);
-      return (pad): Stick => {
+      const get = (pad: Pad | null): Omit<Stick, 'hit'> => {
         const x = keys.axis(k.left, k.right), y = keys.axis(k.up, k.down), t = readTouch();
         if (x || y) return { x, y, dx: x, dy: y, from: 'keys' };
         if (pad) {
-          const px = dpad ? +pad.held('right') - +pad.held('left') : 0, py = dpad ? +pad.held('down') - +pad.held('up') : 0;
-          if (px || py) return { x: px, y: py, dx: px, dy: py, from: 'pad' };
+          const px = dpad ? +pad.held('right') - +pad.held('left') : 0, py = dpad && !s.across ? +pad.held('down') - +pad.held('up') : 0;
           const p = typeof src === 'function' ? src(pad) : src === 'none' ? ZERO : pad[src];
+          if (px || py) return { x: px, y: s.across ? p.y : py, dx: px, dy: py, from: 'pad' };
           if (p.x || p.y) return { ...p, ...slant(p), from: 'pad' };
         }
         return t.x || t.y ? { ...t, ...slant(t), from: 'touch' } : { x: 0, y: 0, dx: 0, dy: 0, from: null };
       };
+      let was = 0;
+      return (pad): Stick => { const v = get(pad), n = v.dx + v.dy * 3, hit = !!n && n !== was; was = n; return { ...v, hit }; };
     }
     let way: Point | null = null, released = false;
     const mouse = cursor(signal, () => { way = null; }), src = s.pad ?? 'right';
@@ -206,6 +213,8 @@ export function actions<M extends Record<string, Spec>>(ctx: Pick<GameContext, '
       if (d === 'touch' && typeof s.touch === 'object') return s.touch.text ?? s.touch.label;
       return keyName(d === 'pad' && Array.isArray(s.pad) ? s.pad[0] : key);
     },
+    /** Hides the touch controls while there is nothing for them to do, such as under a card. */
+    show(on: boolean) { for (const e of [...zones.values(), ...boxes.values()]) if (e.hidden === on) e.hidden = !on; },
     /** Lets go of everything. */
     clear() { keys.clear(); },
   };

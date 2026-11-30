@@ -15,9 +15,9 @@ const { way, gas, drift } = input.read(); // once every tick, in every phase
 
 ## actions.ts
 
-- `actions(ctx, map, { surface?, into? }?)` gives `{ read(), zone(name), name(action, device?), clear() }`. Touch controls are added to `into` (the stage) at that moment, so call it where they belong among the stage's children. Spectators get none.
+- `actions(ctx, map, { surface?, into? }?)` gives `{ read(), zone(name), show(on), name(action, device?), clear() }`. Touch controls are added to `into` (the stage) at that moment, so call it where they belong among the stage's children. Spectators get none. `show(false)` hides them while a card is up.
 - `button({ keys?, pad?, touch?, mouse?, run?, watching? })`: `on` is held, or tapped since the last read. `hit` is a new press. `run` happens on the key or mouse press itself, and at the next read for a controller or touch. Spectators don't run it unless `watching`.
-- `stick({ keys?, pad?, dpad?, touch?, release? })`: `keys` is `'both' | 'wasd' | 'arrows' | 'none'` or four lists. `pad` is `'left' | 'right' | 'none'` or a function. `x, y` are analog, `dx, dy` whole steps. Keys win over the controller, which wins over touch. `from` says which it was.
+- `stick({ across?, keys?, pad?, dpad?, touch?, release? })`: `keys` is `'both' | 'wasd' | 'arrows' | 'none'` or four lists. `pad` is `'left' | 'right' | 'none'` or a function. `x, y` are analog, `dx, dy` whole steps. Keys win over the controller, which wins over touch. `from` says which it was. `hit` is a new way pushed, for menus. `across` is for steering: only left and right count, so W, S and the rest of the D-pad are free, though `y` still says how far a stick is pulled.
 - `axis({ less, more, pad? })`: two presses that oppose. Keys cancel out; on a controller or touch `less` wins, so make it the brake.
 - `aim({ pad?, touch? })`, and `aimAngle(aim, from, toWorld): number | null`.
 - `pad` and `touch` also take functions: `pad: p => p.left.y > 0.5`, or `touch: area('mid')` from `areas`.

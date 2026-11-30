@@ -85,7 +85,8 @@ export class Loop {
   mix(column: ArrayLike<number>) { return column[this.i] + (column[this.j] - column[this.i]) * this.f; }
   /** Which way it runs at `s`. */
   along(s: number) { this.seek(s); return this.facing(); }
-  private facing() { const { heading: H, i, j, f } = this; return H[i] + turn(H[j] - H[i]) * f; }
+  /** The same where `seek` last looked. */
+  facing() { const { heading: H, i, j, f } = this; return H[i] + turn(H[j] - H[i]) * f; }
   /** A spot `d` right of the line, as a spot in the world. */
   point(s: number, d = 0) {
     this.seek(s);

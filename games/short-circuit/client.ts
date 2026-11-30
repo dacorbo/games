@@ -4,140 +4,149 @@ import * as P from './physics.ts';
 import * as S from './sounds.ts';
 import * as T from './track.ts';
 import { tracks } from './tracks/index.ts';
-import { Predictor, type Ran } from './predict.ts';
-import { Stage, type Arc, type Shown, type Spark } from './scene.ts';
+import { predict, type Ran } from './predict.ts';
+import { Scene, type Arc, type Shown } from './scene.ts';
 import { tutorial } from './tutorial.ts';
 import art from './art.svg';
 import { COLORS, TICK } from '../../shared/protocol.ts';
 import * as A from '../../shared/client/audio.ts';
-import { controls } from '../../shared/client/controls.ts';
-import { fit } from '../../shared/client/draw.ts';
-import { padReader, usingPad } from '../../shared/client/pad.ts';
-import { touchButton, touchStick, usingTouch } from '../../shared/client/touch.ts';
-import type { ClientGame, GameContext, GameScreen } from '../../shared/client/game.ts';
+import { Flash, Floats, Particles, Shake } from '../../kit/canvas/fx.ts';
+import { still } from '../../kit/canvas/motion.ts';
+import { Owed, glide } from '../../kit/canvas/smooth.ts';
+import { Stage } from '../../kit/canvas/stage.ts';
+import { label } from '../../kit/canvas/text.ts';
+import { fitWorld } from '../../kit/canvas/view.ts';
+import { nth, plural } from '../../kit/format.ts';
+import type { Context, Screen } from '../../kit/game.ts';
+import { actions, axis, button, stick } from '../../kit/input/actions.ts';
+import { device, forDevice } from '../../kit/input/device.ts';
+import { areas } from '../../kit/input/pointer.ts';
+import { numberIn, preference } from '../../kit/input/store.ts';
+import { clamp, round, turn } from '../../kit/math.ts';
+import { ranked } from '../../kit/match/standings.ts';
+import { lapsDone } from '../../kit/racing/race.ts';
+import { isRobot } from '../../kit/robots.ts';
+import { el } from '../../kit/ui/dom.ts';
+import { mount } from '../../kit/ui/mount.ts';
+import { Card, Intro, Meter, Scores, h, type Column } from '../../kit/ui/parts.ts';
 
-const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const el = (tag: string, cls: string, ...kids: (Node | string)[]) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; };
-const text = (e: Element, s: string) => { if (e.textContent !== s) e.textContent = s; };
-const nth = (n: number) => ['', '1st', '2nd', '3rd'][n] ?? `${n}th`;
+const GOLD = '#ffd34d', RED = '#ff8a70';
 /** More pixels than this is work nobody can see. */
 const WIDEST = 1920;
 
-function open(ctx: GameContext): GameScreen {
-  const { myId, signal } = ctx, settings = ctx.settings as G.Settings;
-  const cv = document.createElement('canvas'), g = cv.getContext('2d', { alpha: false })!;
-  cv.setAttribute('aria-label', 'The room');
-  const room = el('div', 'sc-room', cv), toast = el('div', 'sc-toast', el('b', ''), el('span', '')), intro = el('div', 'sc-intro'), card = el('div', 'sc-card');
-  const place = el('div', 'sc-place'), lap = el('div', 'sc-lap'), power = el('div', 'sc-bar', el('span', '', 'Battery'), el('i', '', el('b', ''))), coil = el('div', 'sc-bar sc-coil', el('span', '', 'Boost'), el('i', '', el('b', '')));
-  const board = el('ol', 'sc-board'), drive = el('div', 'sc-thumb sc-drive'), drift = el('div', 'sc-act sc-drift', 'Drift'), boost = el('div', 'sc-act sc-boost', 'Boost');
-  for (const e of [toast, intro, card]) e.hidden = true;
-  drive.ariaLabel = 'Steer'; drift.ariaLabel = 'Drift'; boost.ariaLabel = 'Boost';
-  room.append(toast, intro, card);
-  ctx.stage.append(el('div', 'sc-me', place, lap, power, coil), board, room, ...(ctx.spectating ? [] : [drive, el('div', 'sc-thumb sc-acts', boost, drift)]));
-  const read = controls(signal), readPad = padReader(), stick = touchStick(drive, signal), readDrift = touchButton(drift, signal), readBoost = touchButton(boost, signal);
-  const ahead = new Predictor(myId);
-  let snap: G.View | null = null, track = T.build(tracks[0]), stage: Stage | null = null, arrived = 0, owed = 0, dark = 0, shake = 0;
-  let sizeKey = '', sizedAt = 0, beeped = 9, cardKey = '', boardKey = '', news = { b: '', s: '', c: '#ffd34d', until: 0 }, whirred = 0, sipped = 0, wrong = 0;
-  let sparks: (Spark & { vx: number; vy: number; vz: number; at: number; life: number })[] = [], arcs: (Arc & { at: number; by: number; id: number })[] = [], honks = new Map<number, number>(), words: { s: string; x: number; y: number; c: string; at: number }[] = [];
-  const shift = new Set<string>();
+function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, G.Own> {
+  const { myId, signal, settings } = ctx;
+  let snap: G.View | null = null, track = new T.Track(tracks[0]), scene: Scene | null = null, arrived = 0, dark = 0;
+  let sizeKey = '', sizedAt = 0, beeped = 9, whirred = 0, sipped = 0, wrong = 0, arcs: (Arc & { at: number; by: number; id: number })[] = [];
+  const rules = (): P.Rules => ({ drain: settings.battery, bump: !!settings.bump, catchUp: !!settings.catchUp, dark: !!snap?.lights.off });
+  const ahead = predict(myId, () => ({ track, rules: rules() })), owed = new Owed(), shake = new Shake(), news = new Flash(), honks = new Map<number, number>();
+  const sparks = new Particles({ max: 160, calm: 3, floor: true }), words = new Floats({ rise: 3.3, size: 1.9 });
 
   const who = (id: number) => ctx.players().find(p => p.id === id)?.name ?? (snap?.players.find(p => p.id === id)?.name || 'Someone');
   const color = (id: number) => snap?.players.find(p => p.id === id)?.color ?? 0;
-  const me = () => ahead.cars.find(c => c.id === myId);
-  const rules = (): P.Rules => ({ drain: settings.battery, bump: !!settings.bump, catchUp: !!settings.catchUp, dark: !!snap?.lights.off });
-  const going = () => !!snap && snap.phase !== 'grid';
   const clock = () => (snap ? snap.clock + performance.now() / 1000 - arrived : 0);
-  const bestKey = () => `short-circuit:best:${track.def.name}`;
-  const best = () => { try { return Number(localStorage.getItem(bestKey())) || 0; } catch { return 0; } };
-  const say = (b: string, s = '', c = '#ffd34d', secs = 1.6) => { news = { b, s, c, until: performance.now() / 1000 + secs }; };
+  const best = () => preference(`short-circuit:best:${track.def.name}`, 0, numberIn(0, 1e6));
+  const say = (text: string, sub = '', c = GOLD, secs = 1.6) => news.say(text, sub, c, secs);
+
+  // ---- the page ----
+  type Hud = { place: string; lap: string; car: { charge: number; coil: number; power: string; boost: string } | null };
+  const hud = mount<Hud>(ctx.stage, signal, ({ place, lap, car }) => [
+    place ? h('div', { class: 'sc-place' }, place.slice(0, -2), h('small', null, place.slice(-2))) : null,
+    h('div', { class: 'sc-lap' }, lap),
+    car && Meter({ cls: 'sc-bar', label: 'Battery', text: car.power, value: car.charge / 100, low: car.charge < 20, color: car.charge > 50 ? '#8ed04b' : car.charge > 22 ? '#f2c230' : '#ff5a4a' }),
+    car && Meter({ cls: 'sc-bar sc-coil', label: 'Boost', text: car.boost, value: car.coil / 100, color: '#6ac8ff' }),
+  ], { cls: 'sc-me' });
+  type Entry = { id: number; name: string; color: number; charge: number; done: boolean };
+  const board = mount<Entry[]>(ctx.stage, signal, list => list.map(c =>
+    h('li', { key: c.id, class: [c.id === myId && 'me', c.done && 'out'].filter(Boolean).join(' '), style: { '--c': COLORS[c.color] }, title: c.name }, h('span', null, c.id === myId ? 'You' : c.name), h('em', null, c.done ? '✓' : `${c.charge}%`))), { tag: 'ol', cls: 'sc-board' });
+  const box = el('div', 'sc-room'), stage = new Stage(box, 'The room', { opaque: true });
+  ctx.stage.append(box);
+  const toast = mount<{ text: string; sub: string; color: string }>(box, signal, t => [h('b', { style: { color: t.color } }, t.text), h('span', null, t.sub)], { cls: 'sc-toast' });
+  const intro = mount<{ name: string; tip: string; line: string }>(box, signal, i => Intro({ name: i.name, tip: i.tip, children: h('p', null, i.line) }));
+  type Row = G.PlayerView & { who: string };
+  const card = mount<{ title: string; rows: Row[]; tour: boolean; next: string }>(box, signal, ({ title, rows, tour, next }) => Card({ cls: 'sc-card', title, children: [
+    Scores({ rows, id: p => p.id, me: p => p.id === myId, color: p => p.color, columns: [
+      { name: true, cell: p => p.who },
+      { cell: p => (p.time ? `${p.time.toFixed(1)}s` : p.place ? 'on the road' : '') },
+      { cell: p => (p.best ? `best ${p.best.toFixed(2)}` : '') },
+      ...(tour ? [{ cls: 'gain', cell: p => (p.gain ? `+${p.gain}` : '') }, { cls: 'score', cell: p => p.score }] : [{ cls: 'score', cell: p => nth(p.place) }]) satisfies Column<Row>[],
+    ] }),
+    next && h('p', null, `Next: ${next}. Last place starts at the front.`),
+  ] }));
 
   // ---- controls ----
-  for (const type of ['keydown', 'keyup'] as const) addEventListener(type, e => {
-    if (e.target instanceof Element && e.target.closest('button,input,select')) return;
-    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyE') { if (type === 'keydown') shift.add(e.code); else shift.delete(e.code); }
-    else if (e.code === 'KeyH' && type === 'keydown' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) honk();
-  }, { signal });
-  addEventListener('blur', () => shift.clear(), { signal });
-  cv.addEventListener('pointerdown', () => honk(), { signal });
-  const honk = () => ctx.send({ a: 'honk' } satisfies G.Input);
+  const ACTS = 'sc-thumb sc-acts', honk = () => ctx.send({ a: 'honk' });
+  const input = actions(ctx, {
+    steer: stick({ across: true, touch: { label: 'Steer', cls: 'sc-thumb sc-drive' } }),
+    gas: axis({ less: { keys: ['KeyS', 'ArrowDown'], pad: ['B', 'LT', 'down'] }, more: { keys: ['KeyW', 'ArrowUp'], pad: ['A', 'RT'] } }),
+    push: button({ keys: ['ShiftLeft', 'ShiftRight', 'KeyE'], pad: ['Y', 'LB'], touch: { label: 'Boost', text: 'Boost', cls: 'sc-act sc-boost', in: ACTS } }),
+    slide: button({ keys: ['Space'], pad: ['X', 'RB'], touch: { label: 'Drift', text: 'Drift', cls: 'sc-act sc-drift', in: ACTS } }),
+    honk: button({ keys: ['KeyH'], pad: ['up'], mouse: 0, touch: areas(stage.cv, signal, () => 'honk')('honk'), run: honk }),
+  }, { surface: stage.cv });
   function control(): P.Control {
-    const k = read(), p = readPad(), s = stick(), hold = readDrift(), push = readBoost();
-    let c: P.Control = { st: k.dx, gas: -k.dy, slide: k.a, push: shift.size > 0 };
-    if (p && usingPad()) {
-      const x = p.held('right') ? 1 : p.held('left') ? -1 : p.left.x;
-      c = { st: Math.sign(x) * Math.abs(x) ** 1.4, gas: p.held('B', 'LT') || p.held('down') ? -1 : p.held('A', 'RT') ? 1 : 0, slide: p.held('X', 'RB'), push: p.held('Y', 'LB') };
-      if (p.hit('up')) honk();
-    } else if (usingTouch()) {
-      // A thumb drives by itself; pulling the stick right back brakes.
-      const back = s.y > 0.75 && Math.abs(s.x) < 0.5;
-      c = { st: back ? 0 : Math.max(-1, Math.min(1, s.x * 1.5)), gas: back ? -1 : 1, slide: hold, push };
-    }
-    return { ...c, st: Math.round(Math.max(-1, Math.min(1, c.st)) * 16) / 16 };
+    const { steer: { x, y, from }, gas, push, slide } = input.read(), touch = device() === 'touch';
+    // A thumb drives by itself; pulling the stick right back brakes.
+    const back = touch && y > 0.75 && Math.abs(x) < 0.5, st = back ? 0 : from === 'pad' ? Math.sign(x) * Math.abs(x) ** 1.4 : from === 'touch' ? x * 1.5 : x;
+    return { st: round(clamp(st, -1, 1), 16), gas: gas || (touch ? (back ? -1 : 1) : 0), slide: slide.on, push: push.on };
   }
   function tick() {
-    owed = Math.max(0, owed - TICK);
+    owed.tick();
     const k = control();
     if (!snap) return;
-    // The server never answers a spectator, so nothing of theirs waits to be used.
-    const run = ctx.spectating ? { ...k, seq: 0 } : ahead.send(k);
-    ctx.send({ a: 'run', ...run } satisfies G.Input);
-    if (snap.phase === 'race') {
-      ahead.tick(track, run, rules());
-      const c = me(), now = performance.now() / 1000;
-      if (c && !c.out && !c.done) {
-        const v = Math.hypot(c.vx, c.vy);
-        if (now - whirred > 0.13) { whirred = now; A.effect(S.whirr(Math.min(1, v / P.BOOST), c.boost, !c.charge), clock(), pan(c.x) * 0.4); }
-        if (c.pad && c.charge < 1 && now - sipped > 0.16) { sipped = now; A.effect(S.sip(c.charge), clock(), pan(c.x)); }
-        else if (!c.pad && c.charge > 0 && c.charge < 0.15 && now - sipped > 1.1) { sipped = now; A.effect(S.low, clock(), pan(c.x)); }
-        const off = Math.abs(T.turn(track.at(c.s).a - Math.atan2(c.vx, c.vy)));
-        wrong = v > 4 && off > 2.1 ? wrong + TICK : 0;
-      }
-      // Tyres.
-      for (const q of ahead.cars) if (!q.out && !q.air && q.drift) stage?.mark(q.x, q.y, q.a);
+    const sent = ahead.send(k, !ctx.spectating);
+    ctx.send({ a: 'run', ...sent });
+    if (snap.phase !== 'race') return;
+    ahead.run(sent);
+    const c = ahead.find(myId), now = performance.now() / 1000;
+    if (c && !c.out && !c.done) {
+      const v = Math.hypot(c.vx, c.vy);
+      if (now - whirred > 0.13) { whirred = now; A.effect(S.whirr(Math.min(1, v / P.BOOST), c.boost, !c.charge), clock(), pan(c.x) * 0.4); }
+      if (c.pad && c.charge < 1 && now - sipped > 0.16) { sipped = now; A.effect(S.sip(c.charge), clock(), pan(c.x)); }
+      else if (!c.pad && c.charge > 0 && c.charge < 0.15 && now - sipped > 1.1) { sipped = now; A.effect(S.low, clock(), pan(c.x)); }
+      const off = Math.abs(turn(track.at(c.s).a - Math.atan2(c.vx, c.vy)));
+      wrong = v > 4 && off > 2.1 ? wrong + TICK : 0;
     }
+    // Tyres.
+    for (const q of ahead.bodies) if (!q.out && !q.air && q.drift) scene?.mark(q.x, q.y, q.a);
   }
 
-  function view(m: G.View, own: { ack: number }) {
+  function view(m: G.View, own: G.Own) {
     const was = snap;
-    if (!was || was.track !== m.track) { track = T.build(tracks[m.track]); stage = null; sizeKey = ''; }
+    if (!was || was.track !== m.track) { track = new T.Track(tracks[m.track]); scene = null; sizeKey = ''; }
     snap = m; arrived = performance.now() / 1000;
     if (was?.phase !== m.phase) {
-      beeped = 9; cardKey = ''; news.until = 0;
-      if (m.phase === 'grid') { ahead.off.clear(); stage?.clearMarks(); dark = 0; sparks = []; arcs = []; }
+      beeped = 9; news.stop();
+      if (m.phase === 'grid') { scene?.clearMarks(); dark = 0; sparks.clear(); arcs = []; }
       if (m.phase === 'race' && was) A.effect(S.go, m.clock);
     }
-    ahead.snap(track, m.cars, m.t, own.ack, rules(), m.phase === 'race');
+    ahead.snap(m.cars, m.t, own.ack, m.phase === 'race');
     if (m.phase === 'grid') ahead.off.clear();
     if (m.phase === 'grid' && m.left <= 3 && Math.ceil(m.left) < beeped) { beeped = Math.ceil(m.left); A.effect(S.tick, m.clock); }
     for (const e of m.events) event(e);
-    hud(m);
+    page(m);
   }
 
   // ---- events ----
   const pan = (x: number) => Math.max(-1, Math.min(1, (x / T.W) * 2 - 1));
-  function burst(x: number, y: number, z: number, cs: string[], n: number, v: number, life = 0.6) {
-    if (still) n = Math.min(n, 3);
-    const at = performance.now() / 1000;
-    for (let i = 0; i < n; i++) { const a = Math.random() * 7, u = v * (0.3 + Math.random()); sparks.push({ x, y, z, r: 0.22 + Math.random() * 0.22, c: cs[i % cs.length], a: 1, vx: Math.cos(a) * u, vy: Math.sin(a) * u, vz: 2 + Math.random() * 6, at, life: life * (0.5 + Math.random()) }); }
-    if (sparks.length > 160) sparks.splice(0, sparks.length - 160);
-  }
-  const word = (s: string, x: number, y: number, c: string) => words.push({ s, x, y, c, at: performance.now() / 1000 });
+  const FALL = { gravity: 14, drag: 2.5 };
+  const burst = (x: number, y: number, z: number, cs: string[], n: number, speed: number, life = 0.6) => sparks.burst({ x, y, z }, n, cs, { speed: speed * 1.25, up: 7, r: 0.33, life: life * 1.1, ...FALL });
+  const word = (s: string, x: number, y: number, c: string) => words.add(s, x, y + 3, { color: c });
   function event(e: G.GameEvent) {
     const t = snap!.clock, now = performance.now() / 1000;
     if (e.e === 'back') { A.effect(S.lightsOn, t); return; }
     if (e.e === 'lap') {
       if (e.id !== myId) return;
-      const left = snap!.laps - e.n, was = best(), record = !was || e.time < was;
-      if (record) try { localStorage.setItem(bestKey(), String(e.time)); } catch { /* private mode */ }
+      const left = snap!.laps - e.n, was = best().get(), record = !was || e.time < was;
+      if (record) best().set(e.time);
       A.effect(S.lap(e.best), t); say(left === 1 ? 'Last lap!' : `Lap ${e.n + 1}`, `${e.time.toFixed(2)} sec${record ? ', your best here' : ''}`);
       return;
     }
     if (e.e === 'finish') {
-      const c = ahead.cars.find(q => q.id === e.id);
+      const c = ahead.find(e.id);
       A.effect(S.finish(e.place === 1), t);
-      if (c) burst(c.x, c.y, 1, [COLORS[color(e.id)], '#fff6e0', '#ffd34d'], 24, 12, 1);
+      if (c) burst(c.x, c.y, 1, [COLORS[color(e.id)], '#fff6e0', GOLD], 24, 12, 1);
       ctx.feed(`${who(e.id)} finished ${nth(e.place)}`);
-      if (e.id === myId) say(nth(e.place) + '!', e.place === 1 ? 'You won the race' : 'You made it home', '#ffd34d', 5);
+      if (e.id === myId) say(nth(e.place) + '!', e.place === 1 ? 'You won the race' : 'You made it home', GOLD, 5);
       return;
     }
     const mine = e.id === myId || ('by' in e && e.by === myId), p = pan(e.x);
@@ -148,128 +157,99 @@ function open(ctx: GameContext): GameScreen {
     } else if (e.e === 'dud') { if (mine) { A.effect(S.dud, t, p); word(snap!.lights.rest || snap!.t <= G.FIRST ? 'Not yet' : 'Not for the leader', e.x, e.y, '#d8d0e8'); } }
     else if (e.e === 'honk') { honks.set(e.id, now); A.effect(S.honk(color(e.id)), t, p); }
     else if (e.e === 'steal') {
-      const by = e.by!, thief = ahead.cars.find(c => c.id === by), mark = ahead.cars.find(c => c.id === e.id), pct = Math.round(e.n! * 100);
+      const by = e.by!, thief = ahead.find(by), mark = ahead.find(e.id), pct = Math.round(e.n! * 100);
       if (thief && mark) arcs.push({ x: mark.x, y: mark.y, x2: thief.x, y2: thief.y, a: 1, at: now, by, id: e.id });
-      burst(e.x, e.y, 0.5, ['#fff59a', '#ffffff', '#ffd34d'], mine ? 16 : 8, 11, 0.5);
-      if (mine) { A.effect(S.steal(by === myId), t, p); word(by === myId ? `+${pct}%` : `-${pct}%`, e.x, e.y + 2, by === myId ? '#9dffa5' : '#ff8a70'); ctx.feed(by === myId ? `You took ${pct}% off ${who(e.id)}` : `${who(by)} took ${pct}% off you`); if (!still && e.id === myId) shake = 0.25; }
+      burst(e.x, e.y, 0.5, ['#fff59a', '#ffffff', GOLD], mine ? 16 : 8, 11, 0.5);
+      if (mine) { A.effect(S.steal(by === myId), t, p); word(by === myId ? `+${pct}%` : `-${pct}%`, e.x, e.y + 2, by === myId ? '#9dffa5' : RED); ctx.feed(by === myId ? `You took ${pct}% off ${who(e.id)}` : `${who(by)} took ${pct}% off you`); if (e.id === myId) shake.hit(0.25); }
       else A.effect(S.bump, t, p);
     } else if (e.e === 'bump') { burst(e.x, e.y, 0.5, ['#ffe0a0'], 4, 7, 0.3); if (mine) A.effect(S.bump, t, p); }
-    else if (e.e === 'thud') { burst(e.x, e.y, 0.5, ['#ffd9a0', '#ffffff'], mine ? 7 : 4, 8, 0.35); if (mine) { A.effect(S.thud, t, p); if (!still) shake = 0.12; } }
+    else if (e.e === 'thud') { burst(e.x, e.y, 0.5, ['#ffd9a0', '#ffffff'], mine ? 7 : 4, 8, 0.35); if (mine) { A.effect(S.thud, t, p); shake.hit(0.12); } }
     else if (e.e === 'zip') { if (mine) A.effect(S.zip, t, p); burst(e.x, e.y, 0.2, ['#ff9a3a', '#ffe08a'], 5, 6, 0.4); }
     else if (e.e === 'jump') { if (mine) A.effect(S.jump, t, p); }
     else if (e.e === 'land') { burst(e.x, e.y, 0.1, ['#d8c8b0'], 5, 6, 0.3); if (mine) A.effect(S.land, t, p); }
     else if (e.e === 'plug') { if (mine) A.effect(S.plug, t, p); }
-    else if (e.e === 'dead') { burst(e.x, e.y, 1, ['#8a8296', '#5a5566'], 8, 4, 0.9); if (mine) { A.effect(S.dead, t, p); say('Flat battery!', 'Crawl to a green pad, or bump someone', '#ff8a70', 2.4); } ctx.feed(`${who(e.id)} ran flat`); }
+    else if (e.e === 'dead') { burst(e.x, e.y, 1, ['#8a8296', '#5a5566'], 8, 4, 0.9); if (mine) { A.effect(S.dead, t, p); say('Flat battery!', 'Crawl to a green pad, or bump someone', RED, 2.4); } ctx.feed(`${who(e.id)} ran flat`); }
     else if (e.e === 'rescue') { if (mine) { A.effect(S.rescue, t, p); word('Unstuck!', e.x, e.y, '#c4ecfb'); } }
   }
 
   // ---- words ----
-  const racing = () => ahead.cars.filter(c => !c.out).sort((a, b) => (a.done || 1e9) - (b.done || 1e9) || b.prog - a.prog);
-  function hud(m: G.View) {
-    const t = Math.ceil(m.left), mine = m.cars.find(c => c.id === myId), order = racing(), at = order.findIndex(c => c.id === myId) + 1, alone = order.length === 1;
-    ctx.clock(m.phase === 'over' ? '' : [m.races > 1 ? `Room ${m.race} of ${m.races}` : track.def.name, m.phase === 'race' && m.lights.off ? `Dark ${Math.ceil(m.lights.off)}` : '', m.phase === 'race' && m.rush ? `Hurry! ${t}` : ''].filter(Boolean).join(' · '));
-    ctx.marks(new Map(m.players.filter(p => p.id > 0).map(p => {
+  const racing = () => ranked(ahead.bodies.filter(c => !c.out), c => -(c.done || 1e9), c => c.prog);
+  const HINT = {
+    keys: 'W drives, A/D steer, S brakes, hold Space to drift, Shift boosts, H honks.',
+    pad: 'Stick steers, RT or A drives, LT or B brakes, RB or X drifts, LB or Y boosts.',
+    touch: 'Slide to steer, pull back to brake. Drifting fills your boost.',
+  };
+  function page(m: G.View) {
+    const t = Math.ceil(m.left), mine = m.cars.find(c => c.id === myId), order = racing(), at = order.findIndex(c => c.id === myId) + 1, grid = m.phase === 'grid', over = m.phase === 'over', tour = m.races > 1;
+    ctx.clock(over ? '' : [tour ? `Room ${m.race} of ${m.races}` : track.def.name, m.phase === 'race' && m.lights.off ? `Dark ${Math.ceil(m.lights.off)}` : '', m.phase === 'race' && m.rush ? `Hurry! ${t}` : ''].filter(Boolean).join(' · '));
+    ctx.marks(new Map(m.players.filter(p => !isRobot(p.id)).map(p => {
       const c = m.cars.find(q => q.id === p.id);
-      return [p.id, { out: !!c?.out, note: c?.out ? 'in next race' : m.races > 1 ? `${p.score} pts` : p.best ? `best ${p.best.toFixed(1)}s` : '' }];
+      return [p.id, { out: !!c?.out, note: c?.out ? 'in next race' : tour ? `${p.score} pts` : p.best ? `best ${p.best.toFixed(1)}s` : '' }];
     })));
-    ctx.banner(m.phase === 'grid' && m.left <= 3 ? String(Math.max(1, t)) : m.phase === 'race' && m.t < 0.8 ? 'GO!' : '');
-    intro.hidden = m.phase !== 'grid' || m.left <= 3;
-    if (!intro.hidden && intro.dataset.race !== String(m.race)) {
-      intro.dataset.race = String(m.race);
-      intro.replaceChildren(el('b', '', track.def.name), el('p', '', track.def.tip), el('p', '', best() ? `Your best lap: ${best().toFixed(2)} sec` : `${m.laps} laps`));
-    }
-    place.hidden = !at || alone || m.phase === 'grid';
-    if (!place.hidden && place.dataset.n !== String(at)) { place.dataset.n = String(at); const n = nth(at); place.replaceChildren(n.slice(0, -2), el('small', '', n.slice(-2))); }
-    const laps = mine ? Math.min(m.laps, G.lapsDone(mine.prog, track.len) + 1) : 0;
-    text(lap, ctx.spectating ? `Lap ${Math.min(m.laps, Math.max(0, ...order.map(c => G.lapsDone(c.prog, track.len))) + 1)}/${m.laps}` : !mine || mine.out ? 'You are in from the next race' : mine.done ? 'Finished' : `Lap ${laps}/${m.laps}`);
-    const alive = !!mine && !mine.out;
-    power.hidden = coil.hidden = !alive;
-    if (alive) {
-      const now = me() ?? mine!, pct = Math.ceil(now.charge * 100);
-      text(power.firstElementChild!, now.pad && pct < 100 ? `Charging ${pct}%` : now.charge ? `Battery ${pct}%` : 'Battery flat');
-      power.classList.toggle('sc-low', now.charge < 0.2);
-      const bar = power.querySelector('b')!, c2 = coil.querySelector('b')!;
-      bar.style.width = `${pct}%`; bar.style.background = now.charge > 0.5 ? '#8ed04b' : now.charge > 0.22 ? '#f2c230' : '#ff5a4a';
-      c2.style.width = `${now.coil * 100}%`;
-      text(coil.firstElementChild!, now.boost ? 'Boosting!' : now.draft ? 'Drafting' : now.drift ? 'Drifting' : 'Boost');
-    }
-    const key = JSON.stringify(order.map(c => [c.id, Math.ceil(c.charge * 100), !!c.done]));
-    if (key !== boardKey) {
-      boardKey = key;
-      board.replaceChildren(...order.map(c => { const li = el('li', [c.id === myId ? 'me' : '', c.done ? 'out' : ''].join(' '), el('span', '', c.id === myId ? 'You' : who(c.id)), el('em', '', c.done ? '✓' : `${Math.ceil(c.charge * 100)}%`)); li.style.setProperty('--c', COLORS[color(c.id)]); li.title = who(c.id); return li; }));
-    }
-    const now = performance.now() / 1000, turned = wrong > 0.7 && m.phase === 'race';
-    toast.hidden = m.phase !== 'race' || m.t < 0.8 || (now > news.until && !turned);
-    if (!toast.hidden) {
-      const [b, s, c] = turned ? ['Wrong way!', 'Turn around', '#ff8a70'] : [news.b, news.s, news.c];
-      text(toast.firstElementChild!, b); text(toast.lastElementChild!, s); toast.style.setProperty('--c', c);
-    }
-    ctx.hint(m.phase === 'over' || ctx.spectating ? '' : !alive ? 'A race is on. You are in from the next one.' : mine!.done ? 'You are home. H honks.' : usingPad() ? 'Stick steers, RT or A drives, LT or B brakes, RB or X drifts, LB or Y boosts.' : usingTouch() ? 'Slide to steer, pull back to brake. Drifting fills your boost.' : 'W drives, A/D steer, S brakes, hold Space to drift, Shift boosts, H honks.');
-    card.hidden = m.phase !== 'card' && m.phase !== 'over';
-    if (!card.hidden) standings(m);
-  }
-  function standings(m: G.View) {
-    const key = `${m.phase},${m.race},${m.players.map(p => [p.id, who(p.id), p.score]).join()}`;
-    if (key === cardKey) return;
-    cardKey = key;
-    const tour = m.races > 1, laid = [...m.players].filter(p => p.place || p.score).sort((a, b) => (m.phase === 'over' && tour ? b.score - a.score : a.place - b.place));
-    card.replaceChildren(el('h2', '', m.phase === 'over' && tour ? 'House tour' : track.def.name), el('table', '', ...laid.map(p => {
-      const dot = el('i', ''); dot.style.background = COLORS[p.color];
-      return el('tr', p.id === myId ? 'me' : '', el('th', '', dot, who(p.id)), el('td', '', p.time ? `${p.time.toFixed(1)}s` : p.place ? 'on the road' : ''), el('td', '', p.best ? `best ${p.best.toFixed(2)}` : ''), el('td', tour ? 'gain' : 'score', tour ? (p.gain ? `+${p.gain}` : '') : p.place ? nth(p.place) : ''), ...(tour ? [el('td', 'score', String(p.score))] : []));
-    })), ...(m.phase === 'card' ? [el('p', '', `Next: ${tracks[(m.track + 1) % tracks.length].name}. ${'Last place starts at the front.'}`)] : []));
+    ctx.banner(grid && m.left <= 3 ? String(Math.max(1, t)) : m.phase === 'race' && m.t < 0.8 ? 'GO!' : '');
+    const record = grid ? best().get() : 0;
+    intro.show(grid && m.left > 3 ? { name: track.def.name, tip: track.def.tip, line: record ? `Your best lap: ${record.toFixed(2)} sec` : plural(m.laps, 'lap') } : null);
+    const alive = !!mine && !mine.out, now = ahead.find(myId) ?? mine, lap = (...cars: Ran[]) => `Lap ${Math.min(m.laps, Math.max(0, ...cars.map(c => lapsDone(c.prog, track.length))) + 1)}/${m.laps}`;
+    const charge = now ? Math.ceil(now.charge * 100) : 0;
+    hud.show({
+      place: order.length > 1 && !grid ? nth(at) : '', lap: ctx.spectating ? lap(...order) : !alive ? 'You are in from the next race' : mine.done ? 'Finished' : lap(mine),
+      car: alive && now ? { charge, coil: Math.round(now.coil * 100), power: now.pad && charge < 100 ? `Charging ${charge}%` : charge ? `Battery ${charge}%` : 'Battery flat', boost: now.boost ? 'Boosting!' : now.draft ? 'Drafting' : now.drift ? 'Drifting' : 'Boost' } : null,
+    });
+    board.show(order.map(c => ({ id: c.id, name: who(c.id), color: color(c.id), charge: Math.ceil(c.charge * 100), done: !!c.done })));
+    const turned = wrong > 0.7, said = turned ? { text: 'Wrong way!', sub: 'Turn around', color: RED } : news;
+    toast.show(m.phase === 'race' && m.t >= 0.8 && (turned || news.on()) ? { text: said.text, sub: said.sub, color: said.color } : null);
+    ctx.hint(over || ctx.spectating ? '' : !alive ? 'A race is on. You are in from the next one.' : mine.done ? 'You are home. H honks.' : forDevice(HINT));
+    const total = over && tour;
+    card.show(m.phase !== 'card' && !over ? null : {
+      title: total ? 'House tour' : track.def.name, tour, next: over ? '' : tracks[(m.track + 1) % tracks.length].name,
+      rows: ranked(m.players.filter(p => p.place || p.score), p => (total ? p.score : -p.place)).map(p => ({ ...p, who: who(p.id) })),
+    });
   }
 
   // ---- drawing ----
   function frame(now: number, dt: number) {
-    const { w, h } = fit(g);
+    if (!stage.begin()) return;
+    const { g, w, h } = stage;
     g.fillStyle = '#1d1933'; g.fillRect(0, 0, w, h);
-    if (!snap || !w || !h) return;
-    const fits = Math.min(w / T.W, h / T.H), k = Math.min(fits, WIDEST / T.W), key = `${w},${h}`;
+    if (!snap) return;
+    const room = fitWorld(stage, { x: 0, y: 0, w: T.W, h: T.H }), k = Math.min(room.k, WIDEST / T.W), key = `${w},${h}`;
     // The room is painted again for a new size only once the size stops changing.
     if (key !== sizeKey) { sizeKey = key; sizedAt = now; }
-    if (!stage || (stage.k !== k && now - sizedAt > 0.15)) stage = new Stage(track, k);
-    ahead.fade(dt);
-    owed = Math.min(TICK, owed + dt);
-    const on = snap.phase === 'race' ? owed : 0;
-    const cars = ahead.cars.filter(c => !c.out).map(c => show(c, on));
+    if (!scene || (scene.k !== k && now - sizedAt > 0.15)) scene = new Scene(track, k);
+    ahead.off.fade(dt);
+    const part = owed.frame(dt), on = snap.phase === 'race' ? part : 0;
+    const cars = ahead.bodies.filter(c => !c.out).map(c => show(c, on));
     const off = snap.lights.off > 0;
-    dark += ((off ? 1 : 0) - dark) * (1 - Math.exp(-dt * (off ? 16 : 7)));
+    dark = glide(dark, +off, off ? 16 : 7, dt);
     // The lamps stutter as they come back on.
-    const flick = !off && dark > 0.12 && dark < 0.85 && !still && Math.sin(now * 46) > 0.55 ? 0.35 : 0;
+    const flick = !off && dark > 0.12 && dark < 0.85 && !still() && Math.sin(now * 46) > 0.55 ? 0.35 : 0;
     move(now, dt, cars);
-    shake = Math.max(0, shake - dt);
-    const ox = (w - T.W * fits) / 2 + (Math.random() - 0.5) * shake * fits * 2, oy = (h - T.H * fits) / 2 + (Math.random() - 0.5) * shake * fits * 2;
+    const jolt = shake.step(dt, room.k * 2), x = room.x + jolt.x, y = room.y + jolt.y;
     const armed = snap.phase === 'race' && settings.lights > 0 && !off && !snap.lights.rest && snap.t > G.FIRST;
-    stage.draw(g, { now, t: ahead.t + on, cars, dark: Math.min(1, dark + flick), beams: snap.lights.by, armed, sparks, arcs, still }, ox, oy, fits);
-    over(now, ox, oy, fits, cars);
+    scene.draw(g, { now, t: ahead.t + on, cars, dark: Math.min(1, dark + flick), beams: snap.lights.by, armed, sparks: sparks.bits, arcs, still: still() }, x, y, room.k);
+    // Words go on top of everything, whatever the light. The room's y runs up.
+    const at = (px: number, py: number, z = 0) => ({ x: x + px * room.k, y: y + (T.H - py - z) * room.k, k: room.k }), size = Math.max(13 * stage.dpr, room.k * 1.9);
+    stage.pixels();
+    words.draw(g, at, now, { min: 13 * stage.dpr, base: 'alphabetic' });
+    for (const c of cars) if (now - (honks.get(c.id) ?? -9) < 0.7) { const p = at(c.x, c.y + 5.6); label(g, 'Beep!', p.x, p.y, size, { color: '#fff6e0', base: 'alphabetic' }); }
   }
   function show(c: Ran, on: number): Shown {
-    const o = ahead.off.get(c.id), grid = snap!.phase === 'grid';
-    return { id: c.id, x: c.x + c.vx * on + (o?.x ?? 0), y: c.y + c.vy * on + (o?.y ?? 0), z: Math.max(0, c.z + (o?.z ?? 0)), a: c.a + (o?.a ?? 0), steer: c.steer, color: color(c.id), charge: c.charge, coil: c.coil, boost: c.boost, drift: !!c.drift, brake: c.gas < 0, pad: c.pad, ghost: !!c.done, mine: c.id === myId, speed: Math.hypot(c.vx, c.vy), ...(grid && c.id === myId ? { label: 'You' } : {}) };
+    const o = ahead.off.get(c.id);
+    return { id: c.id, x: c.x + c.vx * on + o.x, y: c.y + c.vy * on + o.y, z: Math.max(0, c.z + o.z), a: c.a + o.a, steer: c.steer, color: color(c.id), charge: c.charge, coil: c.coil, boost: c.boost, drift: !!c.drift, brake: c.gas < 0, pad: c.pad, ghost: !!c.done, mine: c.id === myId, speed: Math.hypot(c.vx, c.vy), ...(snap!.phase === 'grid' && c.id === myId ? { label: 'You' } : {}) };
   }
   function move(now: number, dt: number, cars: Shown[]) {
-    sparks = sparks.filter(s => now - s.at < s.life);
-    for (const s of sparks) { s.x += s.vx * dt; s.y += s.vy * dt; s.vz -= 14 * dt; s.z = Math.max(0, (s.z ?? 0) + s.vz * dt); s.vx *= 1 - 2.5 * dt; s.vy *= 1 - 2.5 * dt; s.a = 1 - (now - s.at) / s.life; }
+    sparks.step(dt);
     arcs = arcs.filter(a => now - a.at < 0.4);
     for (const a of arcs) { const p = cars.find(c => c.id === a.id), q = cars.find(c => c.id === a.by); if (p && q) Object.assign(a, { x: p.x, y: p.y, x2: q.x, y2: q.y }); a.a = 1 - (now - a.at) / 0.4; }
     for (const c of cars) {
-      if (still || Math.random() > dt * 60) continue;
+      if (still() || Math.random() > dt * 60) continue;
       const bx = c.x - Math.sin(c.a) * 1.8, by = c.y - Math.cos(c.a) * 1.8;
-      if (c.drift && Math.random() < 0.5) sparks.push({ x: bx + (Math.random() - 0.5) * 1.6, y: by + (Math.random() - 0.5) * 1.6, z: 0, r: 0.16, c: '#8ad4ff', a: 1, vx: (Math.random() - 0.5) * 5, vy: (Math.random() - 0.5) * 5, vz: 3, at: now, life: 0.3 });
-      if (c.pad && Math.random() < 0.2) sparks.push({ x: c.x + (Math.random() - 0.5) * 2, y: c.y + (Math.random() - 0.5) * 3, z: 0, r: 0.18, c: '#7dff9a', a: 1, vx: 0, vy: 2, vz: 4, at: now, life: 0.4 });
-      if (!c.charge && c.speed > 2 && Math.random() < 0.15) sparks.push({ x: c.x, y: c.y, z: 1, r: 0.3, c: '#6a6478', a: 0.7, vx: 0, vy: 3, vz: 3, at: now, life: 0.8 });
+      if (c.drift && Math.random() < 0.5) sparks.add({ x: bx + (Math.random() - 0.5) * 1.6, y: by + (Math.random() - 0.5) * 1.6, z: 0, r: 0.16, c: '#8ad4ff', vx: (Math.random() - 0.5) * 5, vy: (Math.random() - 0.5) * 5, vz: 3, ...FALL, life: 0.3 });
+      if (c.pad && Math.random() < 0.2) sparks.add({ x: c.x + (Math.random() - 0.5) * 2, y: c.y + (Math.random() - 0.5) * 3, z: 0, r: 0.18, c: '#7dff9a', vx: 0, vy: 2, vz: 4, ...FALL, life: 0.4 });
+      if (!c.charge && c.speed > 2 && Math.random() < 0.15) sparks.add({ x: c.x, y: c.y, z: 1, r: 0.3, c: '#6a6478', a: 0.7, vx: 0, vy: 3, vz: 3, ...FALL, life: 0.8 });
     }
-  }
-  /** Words on top of everything, whatever the light. */
-  function over(now: number, ox: number, oy: number, k: number, cars: Shown[]) {
-    const px = Math.max(13 * devicePixelRatio, k * 1.9), write = (s: string, x: number, y: number, c: string, font = 'Bagel Fat One') => { g.font = `${px}px "${font}"`; g.textAlign = 'center'; g.lineJoin = 'round'; g.lineWidth = px * 0.28; g.strokeStyle = '#33202a'; g.fillStyle = c; const X = ox + x * k, Y = oy + (T.H - y) * k; g.strokeText(s, X, Y); g.fillText(s, X, Y); };
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    words = words.filter(w => now - w.at < 1.1);
-    for (const w of words) { g.globalAlpha = Math.min(1, 2.2 - (now - w.at) * 2); write(w.s, w.x, w.y + 3 + (still ? 0 : (now - w.at) * 3), w.c); }
-    g.globalAlpha = 1;
-    for (const c of cars) if (now - (honks.get(c.id) ?? -9) < 0.7) write('Beep!', c.x, c.y + 5.6, '#fff6e0');
   }
   return { view, tick, frame };
 }
 
-export const shortCircuit: ClientGame = { info: G.INFO, art, tutorial, open };
+export const shortCircuit = G.GAME.client({ art, tutorial, open });

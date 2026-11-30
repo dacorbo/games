@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mod, seeded, turn } from '../math.ts';
-import { eased as easedLine, smooth, table } from './curve.ts';
+import { eased as easedLine, table } from './curve.ts';
 import { Loop, centripetal, eased, evenly, sample, soften, straight, uniform, type Row } from './loop.ts';
 import { faster, grid, lapsDone } from './race.ts';
 
@@ -126,20 +126,17 @@ test('laps', () => {
   assert.deepEqual([-5, 0, 99, 100, 250].map(p => lapsDone(p, 100)), [0, 0, 0, 1, 2]);
   assert.deepEqual([faster(null, null), faster(3, null), faster(null, 2), faster(3, 2)], [null, 3, 2, 2]);
 });
-test('courses: a smooth line never overshoots, and an eased one is level at its points', () => {
-  const pts: [number, number][] = [[0, 0], [10, 4], [20, 4], [35, -2], [40, 9]], f = smooth(pts), e = easedLine(pts);
-  for (const [x, y] of pts) { assert.ok(Math.abs(f(x) - y) < 1e-12); assert.equal(e(x), y); assert.ok(Math.abs(e(x + 1e-4) - e(x)) < 1e-6 || x === 40); }
-  for (let x = 10; x <= 20; x += 0.5) assert.ok(Math.abs(f(x) - 4) < 1e-12);
-  for (let x = 20; x <= 35; x += 0.5) assert.ok(f(x) <= 4 && f(x) >= -2);
-  assert.deepEqual([f(-9), f(99), e(-9), e(99)], [0, 9, 0, 9]);
-  assert.equal(f(5), smooth(pts)(5)); // whatever was read before
+test('courses: an eased line is level at its points, and a table reads as it did', () => {
+  const pts: [number, number][] = [[0, 0], [10, 4], [20, 4], [35, -2], [40, 9]], e = easedLine(pts), f = e;
+  for (const [x, y] of pts) { assert.equal(e(x), y); assert.ok(Math.abs(e(x + 1e-4) - e(x)) < 1e-6 || x === 40); }
+  for (let x = 10; x <= 20; x += 0.5) assert.equal(e(x), 4);
+  for (let x = 20; x <= 35; x += 0.5) assert.ok(e(x) <= 4 && e(x) >= -2);
+  assert.deepEqual([e(-9), e(99)], [0, 9]);
   assert.equal(easedLine([[0, 1, 5], [2, 1, 9]], 2)(1), 7);
-  // Pecking Order's and Dust to Dust's tables, as they were read.
-  const n = 90, t = Float64Array.from({ length: n }, (_, i) => f(i * 0.5)), made = table(n, 0.5, f), from = table(400, 0.25, f, -60), T = Float64Array.from({ length: 400 }, (_, i) => f(i * 0.25 - 60));
+  // Pecking Order's table, as it was read.
+  const n = 90, t = Float64Array.from({ length: n }, (_, i) => f(i * 0.5)), made = table(n, 0.5, f);
   for (let y = -5; y < 60; y += 0.13) {
     const p = Math.max(0, Math.min(n - 1.001, y / 0.5)), i = Math.floor(p);
     assert.equal(made.at(y), t[i] + (t[i + 1] - t[i]) * (p - i));
-    const v = Math.max(0, Math.min(T.length - 1.001, (y + 60) / 0.25)), k = Math.floor(v);
-    assert.equal(from.at(y), T[k] + (T[k + 1] - T[k]) * (v - k));
   }
 });

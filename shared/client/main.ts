@@ -1,10 +1,12 @@
 import './style.css';
+import './load.css';
 import { games } from '../../games/client.ts';
 import { CODE, COLORS, MAX_PLAYERS, SPECTATOR, TICK, cleanSettings, type ClientMsg, type RoomView, type ServerMsg, type Settings } from '../protocol.ts';
 import * as A from './audio.ts';
+import { fonts, part, showLoading, trouble } from './load.ts';
 import { menu } from './menu.ts';
 import { drawTutorial, showTutorial } from './tutorial.ts';
-import type { ClientGame, GameContext, GameScreen } from './game.ts';
+import type { ClientGame, GameContext, GameScreen, Manifest } from './game.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const el = (tag: string, cls: string, ...kids: (Node | string)[]) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; };
@@ -15,16 +17,18 @@ const save = (k: string, v: string) => { try { sessionStorage.setItem(k, v); } c
 const loadName = () => { try { return sessionStorage.getItem('name') || localStorage.getItem('name') || ''; } catch { return ''; } };
 const saveName = (n: string) => { save('name', n); try { localStorage.setItem('name', n); } catch { /* private mode */ } };
 // Settings this player picked as host. They carry over to the next room they host.
-const loadPicks = (g: ClientGame): Settings => {
+const loadPicks = (g: Manifest): Settings => {
   try { return cleanSettings(g.info.settings, JSON.parse(localStorage.getItem('settings:' + g.info.id) ?? '{}')); } catch { return {}; }
 };
-const savePicks = (g: ClientGame, p: Settings) => { try { localStorage.setItem('settings:' + g.info.id, JSON.stringify(p)); } catch { /* private mode */ } };
+const savePicks = (g: Manifest, p: Settings) => { try { localStorage.setItem('settings:' + g.info.id, JSON.stringify(p)); } catch { /* private mode */ } };
 
 let ws: WebSocket | null = null, myId = 0, code = '', token = '', name = loadName(), joined = false, spectating = false, waiting = false, retries = 0;
 let room: RoomView | null = null;
 let screen: GameScreen | null = null, closing: AbortController | null = null, marks: Parameters<GameContext['marks']>[0] = new Map();
 const send = (m: ClientMsg) => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
 const current = () => games.find(g => g.info.id === room?.game);
+/** Each game's own code, which is only loaded once somebody picks it. */
+const parts = new Map(games.map(g => [g, part(`games/${g.info.id}/client.ts`, async () => { const it = await g.load(); await fonts(); return it; })]));
 const isHost = () => room?.host === myId;
 
 // ---- joining ----
@@ -65,7 +69,7 @@ function enter(to: string, joining: boolean) {
 
 function connect() {
   const prev = ws; ws = null; prev?.close();
-  const sock = (ws = new WebSocket(location.origin.replace(/^http/, 'ws')));
+  const sock = (ws = new WebSocket(location.origin.replace(/^http/, 'ws') + (import.meta.env.DEV ? '/ws' : '')));
   sock.onopen = () => send(spectating ? { t: 'watch', code } : { t: 'join', name, code, token, back: joined });
   sock.onmessage = e => { if (sock === ws) receive(JSON.parse(e.data)); };
   sock.onclose = e => {
@@ -95,7 +99,7 @@ setInterval(sync, 2000);
 
 function receive(m: ServerMsg) {
   const sock = ws;
-  if (m.t === 'view') screen?.view(m.view, m.own);
+  if (m.t === 'view') seen(m.view, m.own);
   else if (m.t === 'sync') A.clockSample(m.at, m.clock);
   else if (m.t === 'error') { if (joined) { exit(m.text); sock?.close(); } $('error').textContent = m.text; }
   else if (m.t === 'joined' || m.t === 'watching' || m.t === 'waiting') {
@@ -142,7 +146,7 @@ function update(next: RoomView) {
     if (next.phase !== 'pick') text($('notice'), '');
   }
   if (!playing) closeGame();
-  else if (!screen || was?.matches !== next.matches) openGame(g);
+  else if (!closing || was?.matches !== next.matches) openGame(g);
   text($('mark'), playing ? g.info.name : 'Game Night');
   document.title = playing ? g.info.name : 'Game Night';
   $('endmatch').hidden = !isHost() || next.phase !== 'match';
@@ -161,7 +165,7 @@ function update(next: RoomView) {
 const host = () => room!.players.find(p => p.id === room!.host)?.name ?? 'the host';
 const headcount = () => room!.players.filter(p => p.connected).length;
 /** Why this many people can't play it, if they can't. */
-function blocked(g: ClientGame | undefined) {
+function blocked(g: Manifest | undefined) {
   if (!g) return '';
   const [min, max] = g.info.players, n = headcount();
   return n < min ? `Needs ${min} players` : n > max ? `Only fits ${max} players` : '';
@@ -206,7 +210,7 @@ function heirs() {
 $('handover').onclick = () => dialog.showModal();
 $('keephost').onclick = () => dialog.close();
 
-function cover(g: ClientGame) {
+function cover(g: Manifest) {
   const art = el('div', 'art');
   art.innerHTML = g.art; // our own files, bundled at build time
   art.ariaHidden = 'true';
@@ -222,7 +226,7 @@ function shelf() {
     const why = blocked(g), card = el('button', 'cover', cover(g), el('b', '', g.info.name), el('span', '', g.info.tagline), el('small', '', why || range(g.info.players))) as HTMLButtonElement;
     card.disabled = !isHost(); // one that doesn't fit still opens, to read how to play and set it up
     if (why) card.classList.add('unfit');
-    card.onclick = () => send({ t: 'pick', game: g.info.id, settings: loadPicks(g) });
+    card.onclick = () => { void parts.get(g)!().catch(() => {}); send({ t: 'pick', game: g.info.id, settings: loadPicks(g) }); };
     return card;
   });
   const empty = Array.from({ length: Math.max(0, SHELF - cards.length) }, () => { const e = el('div', 'slot'); e.ariaHidden = 'true'; return e; });
@@ -255,7 +259,7 @@ function setup() {
   if (key !== setupKey) {
     setupKey = key;
     for (const { key, select } of selects) { select.value = String(r.settings[key]); select.disabled = !isHost(); }
-    showTutorial($('howto'), g.info.name, g.tutorial(r.settings));
+    teach(g);
     $<HTMLButtonElement>('reset').disabled = selects.every(({ key }) => r.settings[key] === g.info.settings[key].value);
   }
   const why = blocked(g);
@@ -263,6 +267,13 @@ function setup() {
   $<HTMLButtonElement>('start').disabled = !!why;
   text($('start'), headcount() > 1 || why ? 'Start game' : 'Practice alone');
   text($('wait'), why || (isHost() ? '' : `Waiting for ${host()} to start`));
+}
+let lesson = 0;
+function teach(g: Manifest) {
+  const n = ++lesson, it = parts.get(g)!, show = (c: ClientGame) => showTutorial($('howto'), g.info.name, c.tutorial(room!.settings));
+  if (it.now) show(it.now);
+  // If they have gone elsewhere by then, it is shown when they come back.
+  else showLoading($('howto'), g.info.name, it, () => { if (n === lesson && current() !== g) setupKey = ''; return n === lesson && current() === g; }, show);
 }
 $('reset').onclick = () => { const g = current(); if (g) savePicks(g, {}); send({ t: 'reset' }); };
 $('learn').onclick = () => { $('howto').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); $('howto').focus({ preventScroll: true }); };
@@ -273,22 +284,45 @@ $('change').onclick = $('other').onclick = () => send({ t: 'pick', game: '' });
 
 // ---- the game on screen ----
 function closeGame() {
-  closing?.abort(); closing = null; screen = null; marks = new Map();
+  closing?.abort(); closing = null; screen = null; held = []; marks = new Map();
   $('stage').replaceChildren(); $('feed').replaceChildren();
   for (const id of ['clock', 'hint', 'banner']) text($(id), '');
 }
 function feed(s: string) { $('feed').prepend(el('p', '', s)); while ($('feed').children.length > 6) $('feed').lastChild!.remove(); }
-function openGame(g: ClientGame) {
+/** Views that came before the game was ready for them. It may need them all, as each can carry events of its own. */
+let held: [view: unknown, own: unknown][] | null = [];
+const HOLD = 300;
+function seen(view: unknown, own: unknown) {
+  if (screen) screen.view(view, own);
+  else if (closing && held && held.push([view, own]) > HOLD) held = null;
+}
+function openGame(g: Manifest) {
   closeGame();
-  closing = new AbortController();
-  screen = g.open({
-    stage: $('stage'), myId, spectating, settings: room!.settings, signal: closing.signal,
-    players: () => room?.players ?? [],
-    send: data => !spectating && send({ t: 'input', data }),
-    clock: s => text($('clock'), s), hint: s => text($('hint'), s), banner: s => text($('banner'), s),
-    feed,
-    marks: m => { marks = m; roster(); },
+  const c = (closing = new AbortController()), it = parts.get(g)!;
+  if (it.now) return showGame(g, it.now, c.signal);
+  showLoading($('stage'), g.info.name, it, () => closing === c, game => {
+    // Too late to catch up from what was held. Coming back in gets everything afresh.
+    if (!held) return connect();
+    const early = held;
+    $('stage').replaceChildren();
+    showGame(g, game, c.signal);
+    for (const [v, o] of early) screen?.view(v, o);
   });
+}
+function showGame(g: Manifest, game: ClientGame, signal: AbortSignal) {
+  try {
+    screen = game.open({
+      stage: $('stage'), myId, spectating, settings: room!.settings, signal,
+      players: () => room?.players ?? [],
+      send: data => !spectating && send({ t: 'input', data }),
+      clock: s => text($('clock'), s), hint: s => text($('hint'), s), banner: s => text($('banner'), s),
+      feed,
+      marks: m => { marks = m; roster(); },
+    });
+  } catch (e) {
+    console.error(e);
+    $('stage').replaceChildren(el('div', 'loading', ...trouble(`${g.info.name} couldn’t start in this browser.`, null)));
+  }
 }
 let rosterKey = '';
 function roster() {

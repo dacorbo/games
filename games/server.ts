@@ -1,18 +1,20 @@
 import type { ServerGame } from '../shared/server/match.ts';
-import { boomParty } from './boom-party/match.ts';
-import { divotDerby } from './divot-derby/match.ts';
-import { sealedBid } from './sealed-bid/match.ts';
-import { offBeat } from './off-beat/match.ts';
-import { switchboard } from './switchboard/match.ts';
-import { stoolPigeon } from './stool-pigeon/match.ts';
-import { peckingOrder } from './pecking-order/match.ts';
-import { nightShift } from './night-shift/match.ts';
-import { deadWeight } from './dead-weight/match.ts';
-import { repoDerby } from './repo-derby/match.ts';
-import { shortCircuit } from './short-circuit/match.ts';
-import { handMeDowns } from './hand-me-downs/match.ts';
-import { chessClub } from './chess-club/match.ts';
-import { saturdayField } from './saturday-field/match.ts';
-import { lastCageUp } from './last-cage-up/match.ts';
 
-export const games: ServerGame[] = [boomParty, divotDerby, sealedBid, offBeat, switchboard, stoolPigeon, peckingOrder, nightShift, deadWeight, repoDerby, shortCircuit, handMeDowns, chessClub, saturdayField, lastCageUp];
+/** A line for each game. */
+export const games: ServerGame[] = [
+  (await import('./boom-party/match.ts')).boomParty,
+  (await import('./divot-derby/match.ts')).divotDerby,
+  (await import('./sealed-bid/match.ts')).sealedBid,
+  (await import('./off-beat/match.ts')).offBeat,
+  (await import('./switchboard/match.ts')).switchboard,
+  (await import('./stool-pigeon/match.ts')).stoolPigeon,
+  (await import('./pecking-order/match.ts')).peckingOrder,
+  (await import('./night-shift/match.ts')).nightShift,
+  (await import('./dead-weight/match.ts')).deadWeight,
+  (await import('./repo-derby/match.ts')).repoDerby,
+  (await import('./short-circuit/match.ts')).shortCircuit,
+  (await import('./hand-me-downs/match.ts')).handMeDowns,
+  (await import('./chess-club/match.ts')).chessClub,
+  (await import('./saturday-field/match.ts')).saturdayField,
+  (await import('./last-cage-up/match.ts')).lastCageUp,
+];

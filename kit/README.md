@@ -4,12 +4,15 @@ Pieces shared by the games. Nothing in here imports `games/`, and every piece ca
 
 ## Net, match, racing, validate, game
 
-Type-only imports of `validate.ts` (and any file that uses it) are the most a browser may have. Everything else here is safe on both sides, except that `match/` is the server's.
+How to move a game onto all this is in [MIGRATING.md](MIGRATING.md).
+
+Type-only imports of `validate.ts` (and any file that uses it) are the most a browser may have. Everything else here is safe on both sides, though of `match/` only `standings.ts` is much use to a browser.
 
 ### `kit/game.ts`: one protocol, typed at both ends
 
 ```ts
 defineGame<Settings, View, Own, Input>(info): Game
+ServerContext<Settings>, Context<Settings, Input>   // what a match and a screen are given
 game.server({ input: Parse<Input>, start(ctx): GameMatch<View, Own, Input> }): ParsedGame   // ctx.settings: Settings
 game.client({ art, tutorial(settings), open(ctx: Context<Settings, Input>): Screen<View, Own> }): ClientGame
 deliver(game, match, id, data): void   // what the room does with an input: parse, then match.input unless it was null
@@ -65,26 +68,34 @@ class Smooth<Axis, Id = number>({ axes, angles?, angle?, jump?, across?, far?, r
   has(id)   forget(id)   clear()   fade(dt)
 ```
 
+```ts
+class Ahead<B, K, H>({ step(bodies, mine, t): H[], smooth, shown? })   // Predictor and Smooth together, for a browser that runs everybody
+  bodies: B[]   t   off: Smooth   keys: Predictor   find(id)
+  snap(bodies, t, ack, going)   send(k, keep): k & { seq }   run(sent): H[]
+```
+
+- Pecking-order, repo-derby, short-circuit and hand-me-downs: `predict.ts` is one function that makes an Ahead. The rest use the Predictor itself.
 - Order for racers: `sent = p.send(k)`, then `if (!p.full) step(sent)`. Saturday Field reads `full` before `send`. Last Cage Up doesn't send at all when full. Dead Weight (60), Boom Party, Night Shift and Stool Pigeon (120) never look, and call `clear()` when nothing moves.
 - Where an original wrote `pending = []` it must still `clear()`. The racers never do.
 - Repo Derby: `new Inbox(P.IDLE, (next, skipped) => ({ ...next, f: next.f || skipped.f }))`.
-- Smooth by game: short-circuit wraps as it comes. dust-to-dust (axes x, z, a, lane) and repo-derby (`across: ['x', 'y', 'z']`) give `angle: (o, w, c) => angle(o + w - c)`, hand-me-downs `angle: (o, w, c) => o + angle(w - c)`. saturday-field judges a jump by the correction alone, `far: (_, moved) => ...`. last-cage-up forgets its offset while riding. Things fading at different speeds, or with different axes, get a Smooth each. A repo-derby wreck or dust-to-dust coffin is another `shift(id, ...)`.
+- Smooth by game: short-circuit wraps as it comes. repo-derby (`across: ['x', 'y', 'z']`) gives `angle: (o, w, c) => angle(o + w - c)`, hand-me-downs `angle: (o, w, c) => o + angle(w - c)`. saturday-field judges a jump by the correction alone, `far: (_, moved) => ...`. last-cage-up forgets its offset while riding. Things fading at different speeds, or with different axes, get a Smooth each. A repo-derby wreck is another body, with an id of its own.
 - `saturday-field/inbox.ts` and Last Cage Up's Inbox stay as they are.
 
-### `kit/match`
+### `kit/robots.ts`, `kit/match`
 
 ```ts
-// seats.ts
+// robots.ts, for both sides
 robotId(n)  robotOf(id)  isRobot(id)  byId(a, b)  robotName(names, id)  freeName(names, taken, random?)
+// seats.ts
 class Seats<S extends { id; color }>(ctx, make: (id, color) => S, names = [])
   list: S[]   people: S[]   robots: S[]   find(id)   person(id)   connected(id)   here(id)   name(id)
   spare({ not?, but?, from? }): color | -1      recolor()
-  add(id, color): S   addRobot(color?): S   newRobotId(): number   drop(s)
+  addPeople()   add(id, color): S   addRobot(color?): S   newRobotId(): number   drop(s)
   staff(want, { worst?, gone? })                // makes there be `want` robots
   newcomer(id, color, take?: (robots) => S | undefined, hand?: (s, fromId) => void): S
   vacate(s, hand?)                              // a robot takes their seat
 // phase.ts
-class Phases<P>(phase, left = 0): phase  left  t  is(...phases)  enter(phase, left?)  tick(dt?): out of time  hurry(seconds): changed
+class Phases<P>(phase, left = 0): name  left  t  is(...phases)  enter(phase, left?)  tick(dt?): out of time  hurry(seconds): changed
 // standings.ts (keys: higher is better)
 ranked(list, ...keys): T[]   leaders(list, ...keys): T[]   placeOf(list, t, ...keys): number
 outcome(names, { win?(a), pair?(a, b), tie?(n), none? }): string
@@ -100,7 +111,7 @@ class Events<E>(most = 80): add(e)  must(...e)  latest(e)  take(): E[]  size
 ```
 
 - Robots are negative, people positive, 0 nobody. **Check every `id % n`, `id < 100`, `id >= ROBOT`, array index and sort by id when moving a game that used 100+ or 1000+.** `a.id - b.id` becomes `byId(a, b)`. `%` of a negative is negative: use `mod`.
-- Seats decides nothing about when. Policies: take over at once (short-circuit, last-cage-up: give `take`), wait (hand-me-downs: call `newcomer` when the waiting is over), join beside and `staff` later (dust-to-dust), or replace (saturday-field, repo-derby: `drop` then `add`).
+- Seats decides nothing about when. Policies: take over at once (short-circuit, last-cage-up: give `take`), wait (hand-me-downs: call `newcomer` when the waiting is over), or replace (saturday-field, repo-derby: `drop` then `add`).
 - `hand` runs after the seat has its new id and color. Move whatever else is filed under the old id there. `newcomer` trades colors with the robot taken over.
 - A dropped player keeps their seat: run the bot when `!isRobot(id) && !connected(id)`.
 - A headline with special cases (alone, nobody scored) checks those before calling `outcome`. Map names first if the game says 'Someone'.
@@ -112,13 +123,13 @@ class Events<E>(most = 80): add(e)  must(...e)  latest(e)  take(): E[]  size
 sample(path: Row[], columns: Curve[], us = evenly(48)): Row[]   soften(rows, w, passes): Row[]   evenly(n)
 class Loop(rows, step): n  step  length  X  Y  heading  bend  columns[]   i  j  f
   wrap(s)  gap(a, b)            // gap is from b forward to a
-  seek(s, wrapped?)  read(column, s)  mix(column)  along(s)  point(s, d): { x, y, h }
+  seek(s, wrapped?)  read(column, s)  mix(column)  along(s)  facing()  point(s, d): { x, y, h }
   scan(x, y, mid?, reach?): sample      // nearest in a window, or anywhere
   walk(x, y, from, most?): sample       // nearest, downhill from a hint
 // race.ts
 grid(i, n, { start, row, wide, apart, stagger?, center? }): { s, d }   lapsDone(prog, length)   faster(a, b)
 // curve.ts
-smooth(points): f   eased(points, column?): f   table(n, cell, f, from?): { values, at }   read(values, cells)
+eased(points, column?): f   table(n, cell, f): { values, at }   read(values, cells)
 ```
 
 To the last digit, on every track there is:
@@ -127,7 +138,7 @@ To the last digit, on every track there is:
 - hand-me-downs: `us` made by `for (let u = 0; u < 1; u += 0.01)`, then `new Loop(soften(sample(path, [uniform, uniform, straight], us), 26, 2), 2)`, `walk(x, y, from)`, `scan` when there is no hint (wrap what it returns).
 - repo-derby: `new Loop(sample(path, [uniform, uniform, uniform]), 1)`, `walk(x, y, from, 60)`. It keeps its own TX and TY, and reads with `seek(s, s - Math.floor(s / length) * length)`. Its `gap(t, a, b)` is `loop.gap(b, a)`.
 - Grids: short-circuit `{ start: -3, row: 4.1, wide: 2, apart: 4, stagger: 1.2 }`, hand-me-downs `{ start: -5, row: 8, wide: 2, apart: 2 * half, stagger: 4 }`, repo-derby `{ start: -5, row: 7, wide: 4, apart: 3.2, center: true }`.
-- Courses: dust-to-dust `table(n, 0.25, smooth(ground), -60)`, pecking-order `table(n, 0.5, eased(edge, column))`.
+- Courses: pecking-order `table(n, 0.5, eased(edge, column))`.
 - What is left to a game: refining what `scan` or `walk` found, ramps, zones, walls and rises in the ground.
 
 ### `kit/math.ts`, `kit/format.ts`
@@ -139,3 +150,14 @@ mmss(seconds, whole = Math.ceil)  nth(n)  plural(n, one, many?)  list(names)
 ```
 
 `shuffle` gives back a copy, though hand-me-downs, chess-club and switchboard used to shuffle in place. `turn` and `angle` agree but for the last digit: physics keeps whichever it had. stool-pigeon's secrets stay on `node:crypto`.
+
+### `kit/testing`
+
+```ts
+testMatch(game, people, settings?, { seed?, firstId? })
+  m  people  music  view()  own(id)  seen(...ids)  time  ticks  over
+  tick(n?)  run(seconds)  until(m => bool, seconds?)  input(id, raw)  join(id?, color?)  leave(id)  remove(id)  watch()  lucky(f)
+lagged(t, { id: { view, tick } }, { delay, jitter?, stall? }).run(seconds, each?)
+```
+
+`m` is the game's own class. Time stops once there is a result.

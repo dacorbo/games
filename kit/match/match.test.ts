@@ -7,13 +7,14 @@ import { seeded } from '../math.ts';
 import { Events } from './events.ts';
 import { NotTwice, countIn, cutTo, endMusic, generated, shift } from './music.ts';
 import { Phases } from './phase.ts';
-import { Seats, byId, freeName, isRobot, robotId, robotName, robotOf } from './seats.ts';
+import { byId, freeName, isRobot, robotId, robotName, robotOf } from '../robots.ts';
+import { Seats } from './seats.ts';
 import { leaders, outcome, placeOf, ranked } from './standings.ts';
 
 const setup = (n: number) => {
   const people: Person[] = Array.from({ length: n }, (_, i) => ({ id: i + 1, name: `P${i + 1}`, color: i, connected: true }));
   const seats = new Seats({ players: () => people }, (id, color) => ({ id, color, score: 0 }), ['Ann', 'Bob']);
-  for (const p of people) seats.add(p.id, p.color);
+  seats.addPeople();
   return { people, seats };
 };
 const colors = (s: { list: { color: number }[] }) => s.list.map(q => q.color);

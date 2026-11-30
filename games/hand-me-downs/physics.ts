@@ -1,6 +1,7 @@
 // How everything drives. The server runs this for everyone, and each browser runs it ahead of the server to hide lag,
 // so it depends on nothing but what it is given.
 import * as T from './track.ts';
+import { clamp, toward, turn } from '../../kit/math.ts';
 import { RIDES, type Ride } from './rides.ts';
 
 /** x: steering, -1 to 1. y: 1 gas, -1 brake and reverse. d: drift. */
@@ -29,20 +30,18 @@ export const spirit = (cond: number) => 1 - 0.15 * (1 - cond / 100) ** 1.25;
 export const speed = (c: Car) => Math.hypot(c.vx, c.vy);
 
 export function newCar(t: T.Track, id: number, ride: number, cond: number, s: number, x: number): Car {
-  const p = T.point(t, s, x);
-  return { id, ride, cond, life: 'run', ghost: false, x: p.x, y: p.y, h: p.h, vx: 0, vy: 0, z: 0, vz: 0, steer: 0, drift: 0, charge: 0, boost: 0, draft: 0, stun: 0, safe: 0, slick: 0, mend: 0, s: T.mod(s, t.length), prog: s, best: s, stuck: 0 };
+  const p = t.point(s, x);
+  return { id, ride, cond, life: 'run', ghost: false, x: p.x, y: p.y, h: p.h, vx: 0, vy: 0, z: 0, vz: 0, steer: 0, drift: 0, charge: 0, boost: 0, draft: 0, stun: 0, safe: 0, slick: 0, mend: 0, s: t.wrap(s), prog: s, best: s, stuck: 0 };
 }
-const toward = (v: number, to: number, by: number) => (v < to ? Math.min(to, v + by) : Math.max(to, v - by));
-const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 export function step(t: T.Track, cars: Car[], control: (id: number) => Control, time: number, dt: number): Hit[] {
   const hits: Hit[] = [], spots = cars.map(c => ({ ...c })); // so the order of cars doesn't matter
   for (const c of cars) if (c.life === 'in') coast(t, c, dt); else move(t, c, control(c.id), spots, time, dt, hits);
   for (let i = 0; i < cars.length; i++) for (let j = i + 1; j < cars.length; j++) meet(cars[i], cars[j], hits);
   for (const c of cars) {
-    const at = T.locate(t, c.x, c.y, c.s);
+    const at = t.locate(c.x, c.y, c.s);
     fence(t, c, at, hits);
-    c.prog += T.ahead(t, at.s, c.s); c.s = at.s;
+    c.prog += t.gap(at.s, c.s); c.s = at.s;
     if (c.life !== 'run') continue;
     if (c.prog >= t.length) { Object.assign(c, { life: 'in', drift: 0, charge: 0 }); hits.push(hit(c, 'finish')); continue; }
     if (c.prog > c.best + 1) { c.best = c.prog; c.stuck = 0; } else if (control(c.id).y || c.prog < c.best - 4) c.stuck += dt;
@@ -53,19 +52,19 @@ export function step(t: T.Track, cars: Car[], control: (id: number) => Control, 
 const hit = (c: Car, e: Bump, n = 0, by?: number): Hit => ({ e, id: c.id, x: c.x, y: c.y, n, ...(by === undefined ? {} : { by }) });
 
 function coast(t: T.Track, c: Car, dt: number) {
-  const p = T.point(t, c.s + 10, c.id % 2 ? 2.5 : -2.5), v = toward(speed(c), 9, 9 * dt), want = Math.atan2(p.x - c.x, p.y - c.y);
-  c.h += T.turn(want - c.h) * Math.min(1, dt * 4);
+  const p = t.point(c.s + 10, c.id % 2 ? 2.5 : -2.5), v = toward(speed(c), 9, 9 * dt), want = Math.atan2(p.x - c.x, p.y - c.y);
+  c.h += turn(want - c.h) * Math.min(1, dt * 4);
   c.vx = Math.sin(c.h) * v; c.vy = Math.cos(c.h) * v; c.x += c.vx * dt; c.y += c.vy * dt;
   c.vz -= GRAVITY * dt; c.z = Math.max(0, c.z + c.vz * dt); if (!c.z) c.vz = 0;
   c.boost = Math.max(0, c.boost - dt); c.draft = 0; c.steer = toward(c.steer, 0, dt * 4);
 }
 
 function move(t: T.Track, c: Car, held: Control, spots: readonly Car[], time: number, dt: number, hits: Hit[]) {
-  const r = RIDES[c.ride], k = c.stun > 0 ? IDLE : held, at = T.locate(t, c.x, c.y, c.s), air = c.z > 0, was = c.slick;
+  const r = RIDES[c.ride], k = c.stun > 0 ? IDLE : held, at = t.locate(c.x, c.y, c.s), air = c.z > 0, was = c.slick;
   c.stun = Math.max(0, c.stun - dt); c.safe = Math.max(0, c.safe - dt); c.slick = Math.max(0, c.slick - dt); c.boost = Math.max(0, c.boost - dt);
   let mending = false;
   for (const p of t.placed) {
-    const f = p.f, ds = T.ahead(t, at.s, p.s), dx = at.x - p.x;
+    const f = p.f, ds = t.gap(at.s, p.s), dx = at.x - p.x;
     if (ds < -8 || ds > 60 || air) continue;
     if (f.k === 'pad') { if (Math.abs(ds) < T.PAD.l && Math.abs(dx) < T.PAD.w + r.w * 0.3 && c.boost < PAD_BOOST - 0.2) { c.boost = PAD_BOOST; hits.push(hit(c, 'pad')); } }
     else if (f.k === 'ramp') { const v = c.vx * Math.sin(p.h) + c.vy * Math.cos(p.h); if (Math.abs(ds) < T.RAMP / 2 && Math.abs(dx) < f.w / 2 + 0.4 && v > 8) { c.vz = 3 + v * 0.17; c.z = 1e-3; c.drift = c.charge = 0; hits.push(hit(c, 'ramp')); } }
@@ -92,7 +91,7 @@ function move(t: T.Track, c: Car, held: Control, spots: readonly Car[], time: nu
 
   // Pace.
   const grass = !air && Math.abs(at.x) > at.half + 0.4, sx = Math.sin(c.h), sy = Math.cos(c.h);
-  const grade = (T.height(t, c.x + sx * 2, c.y + sy * 2) - T.height(t, c.x - sx * 2, c.y - sy * 2)) / 4;
+  const grade = (t.height(c.x + sx * 2, c.y + sy * 2) - t.height(c.x - sx * 2, c.y - sy * 2)) / 4;
   let tow = 0;
   for (const o of spots) {
     if (o.id === c.id || o.life === 'in' || o.ghost || c.ghost || f < 12) continue;
@@ -124,8 +123,8 @@ function move(t: T.Track, c: Car, held: Control, spots: readonly Car[], time: nu
 
   // Things in the road.
   for (const p of t.placed) {
-    if ((p.f.k !== 'block' && p.f.k !== 'mover') || c.z > 0.9 || Math.abs(T.ahead(t, c.s, p.s)) > 14) continue;
-    const o = p.f.k === 'mover' ? T.point(t, p.s, T.moverX(p, time)) : { x: p.wx, y: p.wy };
+    if ((p.f.k !== 'block' && p.f.k !== 'mover') || c.z > 0.9 || Math.abs(t.gap(c.s, p.s)) > 14) continue;
+    const o = p.f.k === 'mover' ? t.point(p.s, T.moverX(p, time)) : { x: p.wx, y: p.wy };
     for (const [bx, by, br] of discs(c, r)) {
       const dx = bx - o.x, dy = by - o.y, d = Math.hypot(dx, dy) || 1e-6, gap = p.f.r + br;
       if (d >= gap) continue;
@@ -152,7 +151,7 @@ function knock(c: Car, r: Ride, by: number, hits: Hit[]) {
 function fence(t: T.Track, c: Car, at: T.Spot, hits: Hit[]) {
   const r = RIDES[c.ride];
   let out = 0;
-  for (const [bx, by, br] of discs(c, r)) { const p = T.locate(t, bx, by, at.s), o = Math.abs(p.x) + br - p.wall; if (o > Math.abs(out)) out = o * Math.sign(p.x); }
+  for (const [bx, by, br] of discs(c, r)) { const p = t.locate(bx, by, at.s), o = Math.abs(p.x) + br - p.wall; if (o > Math.abs(out)) out = o * Math.sign(p.x); }
   if (!out) return;
   const nx = -Math.cos(at.h) * Math.sign(out), ny = Math.sin(at.h) * Math.sign(out), vn = c.vx * nx + c.vy * ny;
   c.x += nx * Math.abs(out); c.y += ny * Math.abs(out);
@@ -160,7 +159,7 @@ function fence(t: T.Track, c: Car, at: T.Spot, hits: Hit[]) {
   const keep = vn < -4 ? 0.9 : 0.995;
   c.vx = (c.vx - nx * vn * (1 + r.bounce * 0.5)) * keep; c.vy = (c.vy - ny * vn * (1 + r.bounce * 0.5)) * keep;
   // The nose comes round along the fence, so a scrape isn't the end of the lap.
-  const rel = T.turn(c.h - at.h);
+  const rel = turn(c.h - at.h);
   if (Math.abs(rel) < 1.3 && c.life === 'run') c.h = at.h + rel * 0.94;
   if (vn < -6 && c.safe <= 0 && c.life === 'run') { hits.push(hit(c, 'wall', -vn)); if (c.drift && vn < -9) c.drift = c.charge = 0; knock(c, r, (-vn - 4) * 0.85, hits); }
 }
@@ -186,8 +185,8 @@ function meet(a: Car, b: Car, hits: Hit[]) {
 }
 /** Back onto the road, pointing the right way. */
 function rescue(t: T.Track, c: Car, hits: Hit[]) {
-  const s = c.s + 2, p = T.point(t, s);
-  Object.assign(c, { x: p.x, y: p.y, h: p.h, vx: Math.sin(p.h) * 6, vy: Math.cos(p.h) * 6, z: 0, vz: 0, s: T.mod(s, t.length), prog: c.prog + 2, stuck: 0, stun: 0, safe: 1, drift: 0, charge: 0, steer: 0 });
+  const s = c.s + 2, p = t.point(s);
+  Object.assign(c, { x: p.x, y: p.y, h: p.h, vx: Math.sin(p.h) * 6, vy: Math.cos(p.h) * 6, z: 0, vz: 0, s: t.wrap(s), prog: c.prog + 2, stuck: 0, stun: 0, safe: 1, drift: 0, charge: 0, steer: 0 });
   c.best = c.prog;
   hits.push(hit(c, 'rescue'));
 }

@@ -6,6 +6,7 @@ import { tracks } from './tracks/index.ts';
 import { Inbox, type Ran } from './predict.ts';
 import { COLORS, TICK } from '../../shared/protocol.ts';
 import * as M from '../../shared/music.ts';
+import { derbyOf } from './music.ts';
 import type { Match, MatchContext, ServerGame } from '../../shared/server/match.ts';
 
 type Player = { id: number; color: number; name: string; bot: Bot | null; truck: P.Truck; inbox: Inbox; control: P.Control; steals: number; whams: number };
@@ -44,8 +45,8 @@ export class DerbyMatch implements Match {
     for (const p of ctx.players()) this.add(p.id, p.color, '', null);
     this.seatRobots();
     this.lineUp();
-    while (M.derbyOf(this.seed) === heard.get(ctx.music)) this.seed++;
-    heard.set(ctx.music, M.derbyOf(this.seed));
+    while (derbyOf(this.seed) === heard.get(ctx.music)) this.seed++;
+    heard.set(ctx.music, derbyOf(this.seed));
     this.ctx.music.cue('lineup', undefined, this.seed);
   }
   private find(id: number) { return this.players.find(p => p.id === id); }

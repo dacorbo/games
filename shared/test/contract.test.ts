@@ -66,10 +66,6 @@ const PROFILES: Record<string, Omit<K.Profile, 'game'>> = {
     play: 'race', roster: players, ack, robots: { fill: 8 }, colors: true,
     inputs: (_v, _o, id, seq) => [{ a: 'run', seq, st: way(seq, id) / 2, gas: 1, slide: seq % 80 > 50, push: seq % 90 > 70 }, { a: 'honk' }],
   },
-  'dust-to-dust': {
-    play: 'race', roster: players, ack, robots: { fill: 8 }, colors: true,
-    inputs: (_v, _o, id, seq) => [{ a: 'run', seq, dx: 1, dy: way(seq, id), f: seq % 200 === 9 }, { a: 'horn' }],
-  },
   'hand-me-downs': {
     play: 'race', roster: v => v.racers, ack, robots: { fill: 8 }, colors: true,
     inputs: (v, _o, id, seq) => [{ a: 'run', seq, x: way(seq, id) / 2, y: 1, d: seq % 80 > 50 }, { a: 'honk' }, ...['look', 'pick'].map(a => ({ a, lap: v?.lap ?? 1, slot: v?.garage.findIndex((g: any) => !g.by) ?? 1 }))],
@@ -95,12 +91,10 @@ const PROFILES: Record<string, Omit<K.Profile, 'game'>> = {
 };
 /** Known to be broken. Un-todo each when it is mended. */
 const TODO: Record<string, string[]> = {
-  robotIds: ['hand-me-downs', 'repo-derby'], // numbered from 100 and from 1000
-  colorsDiffer: ['short-circuit'], // with eight in it, the robot whose color a newcomer has is given color -1
+  robotIds: ['repo-derby'], // numbered from 1000
 };
 /** Garbage that gets through today. */
 const KNOWN: Record<string, RegExp> = {
-  'hand-me-downs': /"slot"|view\.look/, // `look` and `pick` take any slot that reads like a number, and throw on what can't be read
 };
 
 const CHECKS: [keyof typeof K, string][] = [

@@ -1,6 +1,6 @@
 import * as G from './rules.ts';
 import { INK, instrument } from './fighters.ts';
-import { BRAWLS } from '../../shared/brawls.ts';
+import { BRAWLS } from './music.ts';
 import { ramp, type Kit, type Picture, type Tutorial } from '../../shared/client/tutorial.ts';
 import type { Settings } from '../../shared/protocol.ts';
 

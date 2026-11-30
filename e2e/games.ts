@@ -13,7 +13,6 @@
 //  dead-weight     WASD/arrows, Space                            no                                      no
 //  repo-derby      WASD/arrows, Space, Shift/K/X drift, T, H     steer, hook and drift thumbs            yes
 //  short-circuit   WASD/arrows, Space drift, Shift/E boost, H    steer, drift and boost thumbs           yes
-//  dust-to-dust    WASD/arrows, Space candle, H                  drive, candle and brake thumbs          yes
 //  hand-me-downs   WASD/arrows, Space drift, H, Enter picks      steer, drift, brake and honk thumbs     yes
 //  chess-club      arrows, Enter/Space, 1-5, Shift 1-5, ZXCVB    tap or drag                             yes
 //  saturday-field  WASD, Space, C/Shift, R, Tab, [ ], Esc        move and look drags, four buttons       yes
@@ -130,11 +129,6 @@ export const GAMES: Row[] = [
   },
   {
     id: 'short-circuit', name: 'Short Circuit', play: 'race', wait: 15,
-    keys: g => hold(g, ['KeyW'], 400), touch: g => finger(g, [0.15, 0.75], [0.15, 0.7], 400), pad: g => pad(g, ['RT'], 400),
-    heard: (s, id, was) => acked(s) && s.view.phase === 'race' && moved(by(s.view.cars, id), was, 2),
-  },
-  {
-    id: 'dust-to-dust', name: 'Dust to Dust', play: 'race', wait: 15,
     keys: g => hold(g, ['KeyW'], 400), touch: g => finger(g, [0.15, 0.75], [0.15, 0.7], 400), pad: g => pad(g, ['RT'], 400),
     heard: (s, id, was) => acked(s) && s.view.phase === 'race' && moved(by(s.view.cars, id), was, 2),
   },

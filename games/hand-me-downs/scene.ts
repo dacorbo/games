@@ -1,5 +1,7 @@
 // Paints the road, the land around it and everything on it, from a low camera that turns with whoever it follows.
 import * as T from './track.ts';
+import { turn } from '../../kit/math.ts';
+import { label } from '../../kit/canvas/text.ts';
 import { hash, shade } from '../../shared/client/draw.ts';
 
 export const INK = '#33202a';
@@ -39,13 +41,13 @@ export const LOOKS: Record<T.Theme, Look> = {
 type Prop = { x: number; y: number; z: number; h: number; kind: string; n: number };
 export type Land = { t: T.Track; props: Prop[]; Z: Float64Array };
 export function grow(t: T.Track): Land {
-  const props: Prop[] = [], theme = t.def.theme, Z = Float64Array.from({ length: t.n }, (_, i) => T.height(t, t.X[i], t.Y[i]));
+  const props: Prop[] = [], theme = t.def.theme, Z = Float64Array.from({ length: t.n }, (_, i) => t.height(t.X[i], t.Y[i]));
   const clear = (x: number, y: number, r: number) => { for (let i = 0; i < t.n; i += 2) if ((t.X[i] - x) ** 2 + (t.Y[i] - y) ** 2 < (t.wall[i] + r) ** 2) return false; return true; };
   const add = (s: number, side: number, out: number, kind: string, r: number, n: number) => {
-    const i = Math.floor(T.mod(s, t.length) / t.step) % t.n, p = T.point(t, s, side * (t.wall[i] + r + out));
+    const i = Math.floor(t.wrap(s) / t.step) % t.n, p = t.point(s, side * (t.wall[i] + r + out));
     if (!clear(p.x, p.y, r * 0.85)) return;
     if (props.some(q => (q.x - p.x) ** 2 + (q.y - p.y) ** 2 < (r + 1) ** 2)) return;
-    props.push({ x: p.x, y: p.y, z: T.height(t, p.x, p.y), h: side > 0 ? p.h : p.h + Math.PI, kind, n });
+    props.push({ x: p.x, y: p.y, z: t.height(p.x, p.y), h: side > 0 ? p.h : p.h + Math.PI, kind, n });
   };
   const kinds: Record<T.Theme, [big: string[], r: number, gap: number, small: string[]]> = {
     suburb: [['house'], 6.5, 15, ['tree', 'tree', 'tree', 'box']],
@@ -85,7 +87,7 @@ export function paintSky(shot: Shot) {
   const q = g.createLinearGradient(0, 0, 0, Math.max(10, hor)); q.addColorStop(0, L.sky[0]); q.addColorStop(1, L.sky[1]);
   g.fillStyle = q; g.fillRect(0, 0, w, h);
   /** Where a compass bearing is across the screen. */
-  const across = (a: number) => { const r = T.turn(a - yaw); return Math.abs(r) > 1.4 ? null : e.ox + Math.tan(r) * e.F; };
+  const across = (a: number) => { const r = turn(a - yaw); return Math.abs(r) > 1.4 ? null : e.ox + Math.tan(r) * e.F; };
   if (L.night) for (let i = 0; i < 90; i++) { const x = across(hash(i) * 6.283), y = hor - (0.08 + hash(i + 9) * 0.6) * h; if (x !== null && y < hor) { g.fillStyle = '#fff3dcaa'; g.fillRect(x, y, 2 + hash(i + 3) * 1.5, 2); } }
   if (L.glow) { const x = across(0.5), r = h * 0.3; if (x !== null) { const y = hor - h * 0.1, s = g.createRadialGradient(x, y, 0, x, y, r); s.addColorStop(0, L.glow + 'cc'); s.addColorStop(1, L.glow + '00'); g.fillStyle = s; g.fillRect(x - r, y - r, r * 2, r * 2); g.fillStyle = L.glow; g.beginPath(); g.arc(x, y - (L.night ? h * 0.12 : 0), h * (L.night ? 0.04 : 0.08), 0, 7); g.fill(); } }
   if (!L.night) { g.fillStyle = L.glow ? '#fff3dc66' : '#ffffffbb'; for (let i = 0; i < 14; i++) { const x = across((i + hash(i) * 0.7) / 14 * 6.283), y = hor - h * (0.12 + hash(i + 40) * 0.2); if (x !== null) for (let j = 0; j < 4; j++) { g.beginPath(); g.ellipse(x + (j - 1.5) * h * 0.04, y - (j % 2 ? h * 0.018 : 0), h * 0.045, h * 0.027, 0, 0, 7); g.fill(); } } }
@@ -106,7 +108,7 @@ export function paintWorld(shot: Shot, more: Item[]) {
     items.push({ d: f, draw: () => {
       g.beginPath();
       for (const [dd, dir] of [[n, 1], [f, -1]] as const) for (let i = 0; i <= cols; i++) {
-        const r = ((dir > 0 ? i : cols - i) / cols * 2 - 1) * wide * dd * 1.03, x = e.x + e.sin * dd + e.cos * r, y = e.y + e.cos * dd - e.sin * r, p = e.at(x, y, T.height(t, x, y));
+        const r = ((dir > 0 ? i : cols - i) / cols * 2 - 1) * wide * dd * 1.03, x = e.x + e.sin * dd + e.cos * r, y = e.y + e.cos * dd - e.sin * r, p = e.at(x, y, t.height(x, y));
         if (dir > 0 && !i) g.moveTo(p.x, p.y); else g.lineTo(p.x, p.y);
       }
       if (n < 3) { g.lineTo(e.w, e.h * 1.5); g.lineTo(0, e.h * 1.5); }
@@ -120,9 +122,9 @@ export function paintWorld(shot: Shot, more: Item[]) {
     i += n;
   }
   function roadPiece(i: number, n: number) {
-    const j = (i + n) % t.n, ext = 0.35, band = Math.floor(i / 2) % 2, si = Math.sin(t.H[i]), ci = Math.cos(t.H[i]), sj = Math.sin(t.H[j]), cj = Math.cos(t.H[j]);
+    const j = (i + n) % t.n, ext = 0.35, band = Math.floor(i / 2) % 2, si = Math.sin(t.heading[i]), ci = Math.cos(t.heading[i]), sj = Math.sin(t.heading[j]), cj = Math.cos(t.heading[j]);
     const a = (x: number): V3 => [t.X[i] + ci * x - si * ext, t.Y[i] - si * x - ci * ext, 0], b = (x: number): V3 => [t.X[j] + cj * x + sj * ext, t.Y[j] - sj * x + cj * ext, 0];
-    const up = (p: V3, u: number): V3 => [p[0], p[1], T.height(t, p[0], p[1]) + u], w0 = t.wall[i], w1 = t.wall[j], h0 = t.half[i], h1 = t.half[j];
+    const up = (p: V3, u: number): V3 => [p[0], p[1], t.height(p[0], p[1]) + u], w0 = t.wall[i], w1 = t.wall[j], h0 = t.half[i], h1 = t.half[j];
     const edges = [a(-w0), a(w0), b(-w1), b(w1)], near = Math.min(...edges.map(p => depth(p[0], p[1]))), d = Math.max(0, near), c = (s: string) => mist(s, haze, d);
     const strip = (l0: number, r0: number, l1: number, r1: number, color: string) => fill(e, [up(a(l0), 0.01), up(a(r0), 0.01), up(b(r1), 0.01), up(b(l1), 0.01)], c(color));
     items.push({ d: near + 0.01, draw: () => {
@@ -145,21 +147,21 @@ export function paintWorld(shot: Shot, more: Item[]) {
   function chequers() {
     const h = t.half[0], n = 12;
     for (let r = 0; r < 2; r++) for (let k = 0; k < n; k++) {
-      const c = [[k, r], [k + 1, r], [k + 1, r + 1], [k, r + 1]].map(([u, v]): V3 => { const p = T.point(t, v * 0.9, -h + (u / n) * h * 2); return [p.x, p.y, T.height(t, p.x, p.y) + 0.03]; });
+      const c = [[k, r], [k + 1, r], [k + 1, r + 1], [k, r + 1]].map(([u, v]): V3 => { const p = t.point(v * 0.9, -h + (u / n) * h * 2); return [p.x, p.y, t.height(p.x, p.y) + 0.03]; });
       fill(e, c, (k + r) % 2 ? '#fff6e6' : INK);
     }
   }
   { const near = depth(t.X[0], t.Y[0]); if (near > -12 && near < FAR) items.push({ d: near - t.wall[0] - 2.4, draw: chequers }); }
   gantry();
   function gantry() {
-    const h = t.wall[0] - 0.4, l = T.point(t, 0, -h), r = T.point(t, 0, h), z = Z[0], d = Math.max(depth(l.x, l.y), depth(r.x, r.y));
+    const h = t.wall[0] - 0.4, l = t.point(0, -h), r = t.point(0, h), z = Z[0], d = Math.max(depth(l.x, l.y), depth(r.x, r.y));
     if (d < 1 || d > FAR) return;
     tall.push({ d: Math.max(0.2, Math.min(depth(l.x, l.y), depth(r.x, r.y))) - 0.3, at: [t.X[0], t.Y[0]], draw: () => {
-      for (const p of [l, r]) { const zz = T.height(t, p.x, p.y); if (depth(p.x, p.y) > 1) box(e, p.x, p.y, zz, p.h, [0, 0, 0, 0.4, 0.4, z - zz + 5.2], '#6b4a3c'); }
+      for (const p of [l, r]) { const zz = t.height(p.x, p.y); if (depth(p.x, p.y) > 1) box(e, p.x, p.y, zz, p.h, [0, 0, 0, 0.4, 0.4, z - zz + 5.2], '#6b4a3c'); }
       if (Math.min(depth(l.x, l.y), depth(r.x, r.y)) < 1.2) return;
       const up = (p: { x: number; y: number }, u: number): V3 => [p.x, p.y, z + u];
       fill(e, [up(l, 4.4), up(r, 4.4), up(r, 6.1), up(l, 6.1)], '#c9406e', 0.06);
-      const m = e.at(t.X[0], t.Y[0], z + 5.2); words(g, 'HAND-ME-DOWNS', m.x, m.y, m.k * 1.0, '#fff6e6', INK);
+      const m = e.at(t.X[0], t.Y[0], z + 5.2); if (m.k > 4) label(g, 'HAND-ME-DOWNS', m.x, m.y, m.k * 1.0, { color: '#fff6e6' });
     } });
   }
   for (const p of land.props) { const d = seen(p.x, p.y, 9); if (d !== null && d > 2.5 && (d < 110 || !/^(box|drum|bulbs|stump|rock)$/.test(p.kind))) tall.push({ d, at: [p.x, p.y], draw: () => prop(shot, p) }); }
@@ -174,19 +176,12 @@ export function paintWorld(shot: Shot, more: Item[]) {
   }
   /** How far down the screen you can see something standing there, if a hill is in the way. */
   function crest(x: number, y: number) {
-    const foot = e.at(x, y, T.height(t, x, y)).y;
+    const foot = e.at(x, y, t.height(x, y)).y;
     let top = foot;
-    for (let k = 1; k < 10; k++) { const u = k / 10, px = e.x + (x - e.x) * u, py = e.y + (y - e.y) * u, p = e.at(px, py, T.height(t, px, py)); if (p.d > 3) top = Math.min(top, p.y); }
+    for (let k = 1; k < 10; k++) { const u = k / 10, px = e.x + (x - e.x) * u, py = e.y + (y - e.y) * u, p = e.at(px, py, t.height(px, py)); if (p.d > 3) top = Math.min(top, p.y); }
     return foot - top > 1.5 ? top : e.h;
   }
 }
-export function words(g: CanvasRenderingContext2D, s: string, x: number, y: number, px: number, c: string, edge: string | null, align: CanvasTextAlign = 'center', font = 'Bagel Fat One') {
-  if (px < 4) return;
-  g.font = `${font === 'Bagel Fat One' ? 400 : 700} ${px}px "${font}"`; g.textAlign = align; g.textBaseline = 'middle'; g.lineJoin = 'round';
-  if (edge) { g.lineWidth = px * 0.22; g.strokeStyle = edge; g.strokeText(s, x, y); }
-  g.fillStyle = c; g.fillText(s, x, y);
-}
-
 // ---- solid shapes ----
 /** Right, forward and up of the middle of its base; then how wide, long and tall; then how far each end of the top leans in. */
 export type Box = readonly [a: number, b: number, u: number, w: number, l: number, t: number, lean?: number, leanL?: number];
@@ -273,7 +268,7 @@ function tree(e: Eye, p: Prop, leaf: string, h: number, trunk: string) {
 /** Everything on the road that does something. */
 function feature(shot: Shot, p: T.Placed, items: Item[], tall: Item[]) {
   const { e, land, now, time, still } = shot, { t } = land, f = p.f;
-  const at = (ds: number, x: number, u = 0.04): V3 => { const q = T.point(t, p.s + ds, p.x + x); return [q.x, q.y, T.height(t, q.x, q.y) + u]; };
+  const at = (ds: number, x: number, u = 0.04): V3 => { const q = t.point(p.s + ds, p.x + x); return [q.x, q.y, t.height(q.x, q.y) + u]; };
   const depth = (v: V3) => (v[0] - e.x) * e.sin + (v[1] - e.y) * e.cos, quad = (s0: number, s1: number, x0: number, x1: number, c: string, edge = 0) => fill(e, [at(s0, x0), at(s0, x1), at(s1, x1), at(s1, x0)], c, edge);
   const flat = (s0: number, s1: number, draw: (a: number, b: number) => void) => { for (let s = s0; s < s1 - 0.01; s += 2) { const b = Math.min(s1, s + 2), near = Math.min(depth(at(s, 0)), depth(at(b, 0))); if (near > -4) items.push({ d: near - t.wall[0] - 2.5, draw: () => draw(s, b) }); } };
   // Painted on the road, so it has to come after every bit of road it touches, but before what stands on it.
@@ -292,7 +287,7 @@ function feature(shot: Shot, p: T.Placed, items: Item[], tall: Item[]) {
     quad(a, b + 0.1, -T.MEND, T.MEND, '#2f8a5a'); quad(a, b + 0.1, -T.MEND, -T.MEND + 0.25, '#fff6e6'); quad(a, b + 0.1, T.MEND - 0.25, T.MEND, '#fff6e6');
     if (Math.floor(a / 2) % 3 === 1) { quad(a + 0.2, b - 0.2, -0.22, 0.22, '#c9ffdb'); quad(a + 0.75, b - 0.75, -0.75, 0.75, '#c9ffdb'); }
   });
-  if (f.k === 'mend') for (const s of [0, f.len]) { const v = at(s, T.MEND + 0.6, 0), d = depth(v); if (d > 9) tall.push({ d: d - 0.2, at: v, draw: () => { const h = T.point(t, p.s + s).h; box(e, v[0], v[1], v[2], h, [0, 0, 0, 0.15, 0.15, 2.4], '#6b4a3c'); const m = e.at(v[0], v[1], v[2] + 2.7); e.g.fillStyle = '#2f8a5a'; e.g.strokeStyle = '#fff6e6'; e.g.lineWidth = Math.max(1, m.k * 0.07); e.g.beginPath(); e.g.roundRect(m.x - m.k * 0.85, m.y - m.k * 0.4, m.k * 1.7, m.k * 0.8, m.k * 0.15); e.g.fill(); e.g.stroke(); words(e.g, 'REPAIRS', m.x, m.y, m.k * 0.4, '#fff6e6', null); } }); }
+  if (f.k === 'mend') for (const s of [0, f.len]) { const v = at(s, T.MEND + 0.6, 0), d = depth(v); if (d > 9) tall.push({ d: d - 0.2, at: v, draw: () => { const h = t.point(p.s + s).h; box(e, v[0], v[1], v[2], h, [0, 0, 0, 0.15, 0.15, 2.4], '#6b4a3c'); const m = e.at(v[0], v[1], v[2] + 2.7); e.g.fillStyle = '#2f8a5a'; e.g.strokeStyle = '#fff6e6'; e.g.lineWidth = Math.max(1, m.k * 0.07); e.g.beginPath(); e.g.roundRect(m.x - m.k * 0.85, m.y - m.k * 0.4, m.k * 1.7, m.k * 0.8, m.k * 0.15); e.g.fill(); e.g.stroke(); if (m.k > 10) label(e.g, 'REPAIRS', m.x, m.y, m.k * 0.4, { color: '#fff6e6', edge: null }); } }); }
   else if (f.k === 'ramp') { const draw = () => {
     const L = T.RAMP / 2, w = f.w / 2, top = 0.85;
     const n = 6;
@@ -300,11 +295,11 @@ function feature(shot: Shot, p: T.Placed, items: Item[], tall: Item[]) {
     for (let i = n - 1; i >= 0; i--) { const s0 = -L + i / n * L * 2, s1 = -L + (i + 1) / n * L * 2; fill(e, [at(s0, -w, i / n * top), at(s0, w, i / n * top), at(s1, w, (i + 1) / n * top), at(s1, -w, (i + 1) / n * top)], i % 2 ? '#f0a04b' : '#e8913a', 0.02); }
     for (const s of [-0.6, 0.6]) fill(e, [at(-L + 1, s - 0.5, top * 0.25), at(-L + 2.6, s, top * 0.6), at(-L + 1, s + 0.5, top * 0.25), at(-L + 1.5, s, top * 0.36)], '#fff3dc');
   }, d = depth(at(0, 0)); if (d > -3) tall.push({ d: Math.max(0.5, d + 1.5), at: [p.wx, p.wy], draw }); }
-  else if (f.k === 'block') { const d = depth([p.wx, p.wy, 0]); if (d > 1) tall.push({ d, at: [p.wx, p.wy], draw: () => solid(shot, p, p.wx, p.wy, T.height(t, p.wx, p.wy), p.h, f.r) }); }
+  else if (f.k === 'block') { const d = depth([p.wx, p.wy, 0]); if (d > 1) tall.push({ d, at: [p.wx, p.wy], draw: () => solid(shot, p, p.wx, p.wy, t.height(p.wx, p.wy), p.h, f.r) }); }
   else if (f.k === 'mover') {
-    const q = T.point(t, p.s, T.moverX(p, time)), d = depth([q.x, q.y, 0]);
+    const q = t.point(p.s, T.moverX(p, time)), d = depth([q.x, q.y, 0]);
     spot(1, () => fill(e, [at(-0.5, -f.reach - f.r), at(-0.5, f.reach + f.r), at(0.5, f.reach + f.r), at(0.5, -f.reach - f.r)], '#33202a33'));
-    if (d > 1) tall.push({ d, at: [q.x, q.y], draw: () => solid(shot, p, q.x, q.y, T.height(t, q.x, q.y), p.h + (Math.cos(time / f.period * Math.PI * 2) > 0 ? 1 : -1) * Math.PI / 2, f.r) });
+    if (d > 1) tall.push({ d, at: [q.x, q.y], draw: () => solid(shot, p, q.x, q.y, t.height(q.x, q.y), p.h + (Math.cos(time / f.period * Math.PI * 2) > 0 ? 1 : -1) * Math.PI / 2, f.r) });
   }
 }
 function solid(shot: Shot, p: T.Placed, x: number, y: number, z: number, h: number, r: number) {
@@ -325,6 +320,6 @@ function solid(shot: Shot, p: T.Placed, x: number, y: number, z: number, h: numb
 }
 /** Lies on whatever slope is under it. */
 export function shadow(e: Eye, t: T.Track | null, x: number, y: number, h: number, w: number, l: number, z = 0) {
-  const s = Math.sin(h), c = Math.cos(h), n = 12, pts = Array.from({ length: n }, (_, i): V3 => { const a = i / n * 6.283 + 0.26, k = 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))) * 0.5, q = Math.cos(a) * w * Math.min(0.56, k), r = Math.sin(a) * l * Math.min(0.56, k), px = x + q * c + r * s, py = y - q * s + r * c; return [px, py, (t ? T.height(t, px, py) : z) + 0.05]; });
+  const s = Math.sin(h), c = Math.cos(h), n = 12, pts = Array.from({ length: n }, (_, i): V3 => { const a = i / n * 6.283 + 0.26, k = 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))) * 0.5, q = Math.cos(a) * w * Math.min(0.56, k), r = Math.sin(a) * l * Math.min(0.56, k), px = x + q * c + r * s, py = y - q * s + r * c; return [px, py, (t ? t.height(px, py) : z) + 0.05]; });
   fill(e, pts, '#1b101a55');
 }

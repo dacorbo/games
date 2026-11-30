@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { angle, seeded, turn } from '../math.ts';
+import { Ahead } from './ahead.ts';
 import { Predictor } from './predictor.ts';
 import { Smooth } from './smooth.ts';
 
@@ -42,17 +43,22 @@ for (const [name, kind] of Object.entries(kinds)) test(`predicting and smoothing
   let held = 0, jumps = 0;
   for (let seed = 1; seed <= 40; seed++) {
     const r = seeded(seed), was = new Was(kind.angle, kind.deep), now = new Predictor<K>();
-    const off = new Smooth({ axes: ['x', 'y', 'z', 'a'], angles: ['a'], angle: kind.option, jump: 6, across: kind.deep ? ['x', 'y', 'z'] : ['x', 'y'], rate: 11 });
+    const smooth = { axes: ['x', 'y', 'z', 'a'] as const, angles: ['a'] as const, angle: kind.option, jump: 6, across: kind.deep ? (['x', 'y', 'z'] as const) : (['x', 'y'] as const), rate: 11 };
+    const off = new Smooth(smooth);
+    const both = new Ahead({ step(cars: Car[], k: K) { drive(cars, k); return [1]; }, smooth, shown: c => !c.out });
     const server: Car[] = [1, 2].map(id => ({ id, x: id, y: 0, z: 0, a: 0, out: false }));
     let cars: Car[] = [], ack = 0;
     const lag = Math.floor(r() * 60), log: K[] = [];
     for (let t = 0; t < 400; t++) {
       const k = { dx: Math.floor(r() * 3) - 1, dy: r() }, sent = was.send(k);
       assert.deepEqual(now.send(k), sent);
+      const also = both.send(k);
+      assert.deepEqual(also, sent);
       log.push(k);
       const moved = was.tick(sent);
       assert.equal(!now.full, moved);
       if (moved) drive(cars, sent); else held++;
+      assert.equal(both.run(also).length, +moved);
       if (t % 2 === 0 && t >= lag) {
         while (ack <= t - lag) drive(server, r() < 0.02 ? { dx: 0, dy: 0 } : log[ack++] ?? { dx: 0, dy: 0 });
         if (r() < 0.03) server[1].out = !server[1].out;
@@ -63,8 +69,11 @@ for (const [name, kind] of Object.entries(kinds)) test(`predicting and smoothing
         cars = seen.map(c => ({ ...c }));
         now.snap(ack, going ? p => drive(cars, p) : null);
         off.shiftAll(before, cars, c => !c.out);
+        both.snap(seen, t, ack, going);
       }
-      was.fade(1 / 60); off.fade(1 / 60);
+      was.fade(1 / 60); off.fade(1 / 60); both.off.fade(1 / 60);
+      assert.deepEqual(both.bodies, cars);
+      for (const c of cars) assert.deepEqual(both.off.get(c.id), off.get(c.id));
       assert.deepEqual(cars, was.cars); assert.deepEqual(now.pending, was.pending);
       for (const c of cars) assert.deepEqual({ ...off.get(c.id) }, was.off.get(c.id) ?? { x: 0, y: 0, z: 0, a: 0 });
     }
@@ -106,7 +115,7 @@ test('Dead Weight: a load may jump by turning too far', () => {
   s.shift(0, { x: 0, y: 0, a: 0.6 }, { x: 0, y: 0, a: 0 });
   assert.deepEqual({ ...s.get(0) }, { x: 0, y: 0, a: 0 });
 });
-test('Dust to Dust: anything can start from where something else was drawn, and the resting offset can’t be spoiled', () => {
+test('anything can start from where something else was drawn, and the resting offset can’t be spoiled', () => {
   const s = new Smooth({ axes: ['x', 'z', 'a', 'lane'], angles: ['a'], jump: 7, rate: 11 }), at = { x: 0, z: 0, a: 0, lane: 0 };
   s.shift(1, { x: 1, z: 0.5, a: 3, lane: 1 }, { ...at, a: -3 });
   assert.ok(Math.abs(s.get(1).a - (6 - Math.PI * 2)) < 1e-12);

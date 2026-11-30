@@ -1,7 +1,9 @@
 import { defaultsOf, type GameInfo, type Setting } from '../../shared/protocol.ts';
 import { tracks } from './tracks/index.ts';
 import type { Bump } from './physics.ts';
+import type { Input } from './input.ts';
 import type { Ran } from './predict.ts';
+import { defineGame } from '../../kit/game.ts';
 
 export const SETTINGS = {
   track: { label: 'Room', value: -1, options: [[-1, 'Surprise me'], ...tracks.map((t, i): [number, string] => [i, t.name]), [-2, 'House tour (all four)']] },
@@ -38,7 +40,6 @@ export const REACH = 1.9;
 export const POINTS = [10, 8, 6, 5, 4, 3, 2, 1];
 export const BOTS = ['Sprocket', 'Fizz', 'Dynamo', 'Tinny', 'Widget', 'Gizmo', 'Ratchet', 'Beep'];
 
-/** People have their own id; bots' are below zero. */
 export type PlayerView = { id: number; color: number; name: string; score: number; gain: number; place: number; time: number; best: number; laps: number };
 export type Lights = { off: number; by: number; rest: number };
 export type GameEvent =
@@ -52,5 +53,7 @@ export type View = {
   time: number; clock: number; phase: Phase; left: number; t: number; race: number; races: number; laps: number; track: number;
   cars: Ran[]; players: PlayerView[]; lights: Lights; rush: boolean; events: GameEvent[];
 };
-export type Input = { a: 'run'; seq: number; st: number; gas: number; slide: boolean; push: boolean } | { a: 'honk' };
-export const lapsDone = (prog: number, len: number) => Math.max(0, Math.floor(prog / len));
+/** `ack`: the last of their controls that was used. */
+export type Own = { ack: number };
+export type { Input };
+export const GAME = defineGame<Settings, View, Own, Input>(INFO);

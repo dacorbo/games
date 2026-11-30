@@ -10,9 +10,11 @@ export type GameMatch<View, Own, Input> = Omit<Match, 'input' | 'view' | 'viewFo
   input(id: number, data: Input): void;
   view(): View;
 } & (null extends Own ? { viewFor?(id: number): Own } : { viewFor(id: number): Own });
-export type ServerHalf<Settings, View, Own, Input> = {
+/** What a match is given. */
+export type ServerContext<Settings> = Omit<MatchContext, 'settings'> & { settings: Settings };
+export type ServerHalf<Settings, View, Own, Input, M extends GameMatch<View, Own, Input> = GameMatch<View, Own, Input>> = {
   input: Parse<Input>;
-  start(ctx: Omit<MatchContext, 'settings'> & { settings: Settings }): GameMatch<View, Own, Input>;
+  start(ctx: ServerContext<Settings>): M;
 };
 export type Context<Settings, Input> = Omit<GameContext, 'settings' | 'send'> & { settings: Settings; send(data: Input): void };
 export type Screen<View, Own> = Omit<GameScreen, 'view'> & { view(view: View, own: Own): void };
@@ -21,11 +23,11 @@ export type ClientHalf<Settings, View, Own, Input> = {
   tutorial(settings: Settings): ReturnType<ClientGame['tutorial']>;
   open(ctx: Context<Settings, Input>): Screen<View, Own>;
 };
-/** A ServerGame whose input the room parses first. */
-export type ParsedGame = ServerGame & { parse: Parse<unknown> };
+/** A ServerGame whose input the room parses first. It knows its own kind of match, for tests. */
+export type ParsedGame<M = unknown> = Omit<ServerGame, 'start'> & { parse: Parse<unknown>; start(ctx: MatchContext): M & Match };
 export type Game<Settings, View, Own, Input> = {
   info: GameInfo;
-  server(half: ServerHalf<Settings, View, Own, Input>): ParsedGame;
+  server<M extends GameMatch<View, Own, Input>>(half: ServerHalf<Settings, View, Own, Input, M>): ParsedGame<M>;
   client(half: ClientHalf<Settings, View, Own, Input>): ClientGame;
 };
 
@@ -36,7 +38,7 @@ export type Game<Settings, View, Own, Input> = {
 export function defineGame<Settings extends AnySettings, View, Own, Input>(info: GameInfo): Game<Settings, View, Own, Input> {
   return {
     info,
-    server: ({ input, start }) => ({ info, parse: input, start: ctx => start(ctx as typeof ctx & { settings: Settings }) as Match }),
+    server: ({ input, start }) => ({ info, parse: input, start: ctx => start(ctx as typeof ctx & { settings: Settings }) as any }),
     client: ({ art, tutorial, open }) => ({ info, art, tutorial: s => tutorial(s as Settings), open: ctx => open(ctx as typeof ctx & { settings: Settings }) as GameScreen }),
   };
 }

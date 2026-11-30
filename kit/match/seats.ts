@@ -1,20 +1,6 @@
 // Who is in a match: people, and robots for the seats they leave empty.
-import { COLORS, MAX_PLAYERS, SPECTATOR, type Person } from '../../shared/protocol.ts';
-import { shuffle } from '../math.ts';
-
-// People are numbered from 1 and 0 is nobody, so robots go down from -1, stepping over SPECTATOR.
-/** The id of robot `n`, from 0. */
-export const robotId = (n: number) => (-1 - n > SPECTATOR ? -1 - n : -2 - n);
-/** Which robot that is, from 0. */
-export const robotOf = (id: number) => (id > SPECTATOR ? -1 - id : -2 - id);
-export const isRobot = (id: number) => id < 0 && id !== SPECTATOR;
-/** For sorting ties: people as they joined, then robots as they were made. */
-export const byId = (a: { id: number }, b: { id: number }) => +(a.id < 0) - +(b.id < 0) || Math.abs(a.id) - Math.abs(b.id);
-/** A robot's name by its id alone, so browsers needn't be told it. */
-export const robotName = (names: readonly string[], id: number) => names[robotOf(id) % names.length];
-/** A name nobody has yet, for a game that tells browsers its robots' names. */
-export const freeName = (names: readonly string[], taken: readonly string[], random?: () => number) =>
-  (random ? shuffle(names, random) : names).find(n => !taken.includes(n)) ?? `Robot ${taken.length + 1}`;
+import { COLORS, MAX_PLAYERS, type Person } from '../../shared/protocol.ts';
+import { isRobot, robotId, robotName } from '../robots.ts';
 
 export type Seat = { id: number; color: number };
 export type Room = { players: () => readonly Person[] };
@@ -47,6 +33,8 @@ export class Seats<S extends Seat> {
     for (const s of this.robots) if (this.room.players().some(p => p.color === s.color)) { const c = this.spare({ but: s }); if (c >= 0) s.color = c; }
   }
 
+  /** Everyone who is there as the match starts. */
+  addPeople() { for (const p of this.room.players()) if (p.connected) this.add(p.id, p.color); }
   add(id: number, color: number): S { const s = this.make(id, color); this.list.push(s); return s; }
   drop(s: S) { this.list = this.list.filter(q => q !== s); }
   /** An id no robot in this match has had. */

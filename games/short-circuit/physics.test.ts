@@ -2,13 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as P from './physics.ts';
 import * as T from './track.ts';
-import { Inbox, Predictor, type Ran } from './predict.ts';
+import { predict, type Ran } from './predict.ts';
 import { steer } from './bot.ts';
+import { Inbox } from '../../kit/net/inbox.ts';
 import { tracks } from './tracks/index.ts';
 
 const DT = 1 / 60, RULES: P.Rules = { drain: 1, bump: true, catchUp: false, dark: false };
 /** A plain oval with whatever is under test on it. Its first straight runs up the map for 60 metres. */
-const oval = (more: Partial<T.TrackDef> = {}) => T.build({ name: '', room: 'attic', tip: '', half: 6, knots: [[0, 0], [0, 20], [0, 40], [0, 60], [20, 84], [40, 60], [40, 40], [40, 20], [40, 0], [20, -24]], zones: [], ramps: [], blocks: [], switches: [], props: [], overs: [], lamps: [], ...more });
+const oval = (more: Partial<T.TrackDef> = {}) => new T.Track({ name: '', room: 'attic', tip: '', half: 6, knots: [[0, 0], [0, 20], [0, 40], [0, 60], [20, 84], [40, 60], [40, 40], [40, 20], [40, 0], [20, -24]], zones: [], ramps: [], blocks: [], switches: [], props: [], overs: [], lamps: [], ...more });
 const go: P.Control = { ...P.IDLE, gas: 1 };
 function run(t: T.Track, cars: P.Car[], seconds: number, k: (c: P.Car, time: number) => P.Control = () => go, rules: Partial<P.Rules> = {}) {
   const hits: P.Hit[] = [];
@@ -20,8 +21,8 @@ const speed = (c: P.Car) => Math.hypot(c.vx, c.vy);
 
 test('a spot on the track is found again from where it is', () => {
   for (const def of tracks) {
-    const t = T.build(def);
-    for (let s = 0; s < t.len; s += 7) for (const d of [-4, 0, 4]) { const p = t.spot(s, d), q = t.locate(p.x, p.y, s + 2); assert.ok(Math.abs(T.gap(q.s, s, t.len)) < 0.8 && Math.abs(q.d - d) < 0.4, `${def.name} ${s} ${d} ${JSON.stringify(q)}`); }
+    const t = new T.Track(def);
+    for (let s = 0; s < t.length; s += 7) for (const d of [-4, 0, 4]) { const p = t.point(s, d), q = t.locate(p.x, p.y, s + 2); assert.ok(Math.abs(t.gap(q.s, s)) < 0.8 && Math.abs(q.d - d) < 0.4, `${def.name} ${s} ${d} ${JSON.stringify(q)}`); }
   }
 });
 test('steering is the car\'s own: right is clockwise', () => {
@@ -94,24 +95,24 @@ test('a wedged car is set back on the road, clear of anything solid', () => {
 });
 test('blocks can\'t be driven through', () => {
   const t = oval({ blocks: [{ kind: 'cube', s: 24, d: 0, r: 1.2 }] }), c = at(t, 10, 0.3, 18);
-  for (let i = 0; i < 120; i++) { P.step(t, [c], () => go, 0, DT, RULES); const p = t.spot(24, 0); assert.ok(Math.hypot(c.x - p.x, c.y - p.y) > 1.2 + 0.8); }
+  for (let i = 0; i < 120; i++) { P.step(t, [c], () => go, 0, DT, RULES); const p = t.point(24, 0); assert.ok(Math.hypot(c.x - p.x, c.y - p.y) > 1.2 + 0.8); }
 });
 test('finished cars are ghosts', () => {
   const t = oval(), a = at(t, 4, 0, 18), b = at(t, 8, 0, 0, 2); b.done = 9;
   assert.equal(run(t, [a, b], 0.5, c => (c.id === 1 ? go : P.IDLE)).filter(h => h.e === 'steal' || h.e === 'bump').length, 0);
 });
 test('prediction over a slow, uneven connection lands where the server does', () => {
-  const t = T.build(tracks[1]), server = [at(t, 0), at(t, 6, 2, 0, 2)], inbox = new Inbox(), pre = new Predictor(1), up: { at: number; m: ReturnType<Predictor['send']> }[] = [], down: { at: number; cars: Ran[]; ack: number; t: number }[] = [];
+  const t = new T.Track(tracks[1]), server = [at(t, 0), at(t, 6, 2, 0, 2)], inbox = new Inbox(P.IDLE), pre = predict(1, () => ({ track: t, rules: RULES })), up: { at: number; m: ReturnType<typeof pre.send> }[] = [], down: { at: number; cars: Ran[]; ack: number; t: number }[] = [];
   const held = new Map<number, P.Control>(); let time = 0, worst = 0;
-  pre.snap(t, server.map(c => ({ ...c, ...P.IDLE })), 0, 0, RULES);
+  pre.snap(server.map(c => ({ ...c, ...P.IDLE })), 0, 0, true);
   for (let i = 0; i < 600; i++) {
-    const me = pre.cars.find(c => c.id === 1)!, m = pre.send(steer(t, me, [], i * DT, 0.8, false));
-    up.push({ at: i + 6 + (i % 5), m }); pre.tick(t, m, RULES);
+    const me = pre.find(1)!, m = pre.send(steer(t, me, [], i * DT, 0.8, false));
+    up.push({ at: i + 6 + (i % 5), m }); pre.run(m);
     up.filter(u => u.at <= i).forEach(u => inbox.push(u.m.seq, u.m)); up.splice(0, up.length, ...up.filter(u => u.at > i));
     held.set(1, inbox.next()); held.set(2, steer(t, server[1], [], i * DT, 0.8, false)); time += DT;
     P.step(t, server, id => held.get(id)!, time, DT, RULES);
     if (i % 2) down.push({ at: i + 6, cars: server.map(c => ({ ...c, ...held.get(c.id)! })), ack: inbox.ack, t: time });
-    while (down.length && down[0].at <= i) { const d = down.shift()!, was = { ...pre.cars.find(c => c.id === 1)! }; pre.snap(t, d.cars, d.t, d.ack, RULES); const now = pre.cars.find(c => c.id === 1)!; if (i > 120) worst = Math.max(worst, Math.hypot(was.x - now.x, was.y - now.y)); }
+    while (down.length && down[0].at <= i) { const d = down.shift()!, was = { ...pre.find(1)! }; pre.snap(d.cars, d.t, d.ack, true); const now = pre.find(1)!; if (i > 120) worst = Math.max(worst, Math.hypot(was.x - now.x, was.y - now.y)); }
   }
   assert.ok(worst < 1.2, `${worst}`);
 });

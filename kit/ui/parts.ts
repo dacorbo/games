@@ -12,11 +12,13 @@ export const Name = ({ color, children }: { color: number; children?: ComponentC
 /** A picture from our own art. Never give it anything a player wrote. */
 export const Icon = ({ svg, cls, label }: { svg: string; cls?: string; label?: string }) =>
   h('span', { class: cx('kit-icon', cls), ...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': 'true' }), dangerouslySetInnerHTML: { __html: svg } });
-/** `label` is for one that only has a picture. `pressed` makes it a switch. `focus` names it, so a redraw gives the focus back to it. */
-export const Button = ({ act, cls, label, title, pressed, disabled, focus, color, children }: { act: () => void; cls?: string; label?: string; title?: string; pressed?: boolean; disabled?: boolean; focus?: string; color?: number; children?: ComponentChildren }) =>
+/** `label` is for one that only has a picture. `pressed` makes it a switch. `focus` names it, so a redraw gives the focus back to it. `over` runs when a mouse moves onto it. */
+export const Button = ({ act, over, cls, label, title, pressed, disabled, focus, color, children }: { act: () => void; over?: () => void; cls?: string; label?: string; title?: string; pressed?: boolean; disabled?: boolean; focus?: string; color?: number; children?: ComponentChildren }) =>
   h('button', {
     type: 'button', class: cls || undefined, 'aria-label': label, title, 'aria-pressed': pressed === undefined ? undefined : pressed ? 'true' : 'false', disabled, 'data-focus': focus,
     style: color === undefined ? undefined : { '--c': COLORS[color] }, onClick: (e: MouseEvent) => { unfocus(e); act(); },
+    // Browsers also say so when it is the button that moved.
+    onPointerEnter: over && ((e: PointerEvent) => { if (e.pointerType === 'mouse' && (e.movementX || e.movementY)) over(); }),
   }, children);
 
 /** A panel over the middle of the stage. */

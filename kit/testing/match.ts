@@ -2,7 +2,7 @@
 import { deliver } from '../game.ts';
 import { COLORS, SPECTATOR, TICK, defaultsOf, type Person, type Settings } from '../../shared/protocol.ts';
 import { Music } from '../../shared/server/music.ts';
-import type { Match, ServerGame } from '../../shared/server/match.ts';
+import type { Match, MatchContext, ServerGame } from '../../shared/server/match.ts';
 
 /** The same numbers every time, between 0 and 1. */
 export function dice(seed: number) {
@@ -20,8 +20,8 @@ type Options = {
   firstId?: number;
 };
 export type TestMatch = ReturnType<typeof testMatch>;
-/** What `m` is, when the game's own match class is worth having: `testMatch(...).m as DustMatch`. */
-export function testMatch(game: ServerGame, n: number, settings: Settings = {}, { seed = 1, firstId = 1 }: Options = {}) {
+/** `m` is the game's own kind of match, if it was made by `defineGame`. */
+export function testMatch<M extends Match>(game: Pick<ServerGame, 'info' | 'parse'> & { start(ctx: MatchContext): M }, n: number, settings: Settings = {}, { seed = 1, firstId = 1 }: Options = {}) {
   const roll = dice(seed);
   /** Luck is only fixed while the match itself is running. */
   const lucky = <T>(f: () => T): T => {
@@ -33,7 +33,7 @@ export function testMatch(game: ServerGame, n: number, settings: Settings = {}, 
   // The room's own list, so it must stay the one array the match was given.
   const people: Person[] = Array.from({ length: n }, (_, i) => ({ id: firstId + i, name: `p${firstId + i}`, color: i, connected: true }));
   const music = new Music(() => time);
-  const m: Match = lucky(() => game.start({ players: () => people, settings: { ...defaultsOf(game.info.settings), ...settings }, music }));
+  const m: M = lucky(() => game.start({ players: () => people, settings: { ...defaultsOf(game.info.settings), ...settings }, music }));
   const person = (id: number) => people.find(p => p.id === id);
   const view = () => lucky(() => m.view()) as any;
   const own = (id: number) => lucky(() => m.viewFor?.(id) ?? null) as any;
@@ -46,19 +46,19 @@ export function testMatch(game: ServerGame, n: number, settings: Settings = {}, 
     get ticks() { return ticks; },
     get over() { return m.result !== null; },
     /** Plays on until it's so. Says whether it ever was. */
-    until(done: (m: Match) => boolean, seconds = 300) {
+    until(done: (m: M) => boolean, seconds = 300) {
       for (let i = 0; i < seconds / TICK && !m.result && !done(m); i++) tick();
       return done(m);
     },
     /** What one person is sent. Nothing is thrown away between: the room asks for `view` once and hands it to everyone. */
     seen(...ids: number[]) { const v = view(); return ids.map(id => ({ view: v, own: own(id) })); },
     input: (id: number, data: unknown) => lucky(() => deliver(game, m, id, data)),
-    /** Someone new, in the first color nobody has, or someone who had dropped out. Says who. */
-    join(id = nextId) {
+    /** Someone new, in the first color nobody has unless told otherwise, or someone who had dropped out. Says who. */
+    join(id = nextId, color = COLORS.findIndex((_, c) => !people.some(q => q.color === c))) {
       nextId = Math.max(nextId, id + 1);
       let p = person(id);
       if (p) p.connected = true;
-      else people.push(p = { id, name: `p${id}`, color: COLORS.findIndex((_, c) => !people.some(q => q.color === c)), connected: true });
+      else people.push(p = { id, name: `p${id}`, color, connected: true });
       lucky(() => m.join(id, p.color));
       return p;
     },

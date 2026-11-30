@@ -1,6 +1,10 @@
 // Racing songs for Repo Derby: distorted guitars over hard drums. A part is 8 bars of 16 steps.
 // Riff: 'x' is a muted chug on the root, a digit an open power chord on that scale degree, '.' holds it and '_' rests.
-// Lead: as in songs.ts. Rhythms: X loud, x soft, '.' silent.
+// Lead: as in shared/songs.ts. Rhythms: X loud, x soft, '.' silent.
+import { BAR, SECTION, chordIn, pitch, register, sectioned, type Key, type Mode, type Note, type Style, type Voice } from '../../shared/music.ts';
+
+declare module '../../shared/music.ts' { interface Modes { lineup: true; derby: true; showdown: true; trophy: true; deadlock: true } }
+
 type Part = { chords: number[]; riff: string[]; lead: string[]; harmony?: number; kick: string; snare: string; hat: string; fill?: boolean };
 export type Derby = { name: string; bpm: number; root: number; scale: number[]; parts: Part[]; order: number[] };
 
@@ -78,3 +82,76 @@ export const DERBIES: Derby[] = [
     ],
   },
 ];
+
+/** Races have songs of their own. The line-up before one and the fanfare after it share its key. */
+export const derbyOf = (seed: number) => seed % DERBIES.length;
+const song = (seed: number) => DERBIES[derbyOf(seed)];
+/** How many steps the line-up lasts: the 5 seconds before a race. */
+export const LINEUP = 40;
+
+function race(s: Derby, index: number, mode: Mode): Note[][] {
+  const out: Note[][] = Array.from({ length: SECTION }, () => []), p = s.parts[s.order[index % s.order.length]];
+  const hot = mode === 'showdown', up = hot ? 2 : 0, riff = p.riff.join(''), tune = p.lead.join('');
+  const put = (at: number, v: Voice, n: number, d: number, g: number) => out[at].push({ v, n: n + up, d, g });
+  const at = (deg: number) => s.root + s.scale[((deg % 7) + 7) % 7] + 12 * Math.floor(deg / 7);
+  const held = (line: string, k: number) => { let d = 1; while (line[k + d] === '.') d++; return d; };
+  const loud = (ch: string) => (ch === 'X' ? 1 : ch === 'x' ? 0.5 : 0);
+  for (let k = 0; k < SECTION; k++) {
+    const i = k % BAR, last = k >= SECTION - BAR, fill = p.fill && last;
+    if (riff[k] === 'x') { put(k, 'chug', s.root, 0.9, i % 4 ? 0.7 : 0.9); put(k, 'growl', s.root - 12, 0.9, 0.6); }
+    else if (/[0-9]/.test(riff[k])) { const d = held(riff, k), n = at(+riff[k]); put(k, 'power', n, d * 0.95, 0.8); put(k, 'growl', n - 12, d * 0.95, 0.75); }
+    const deg = parseInt(tune[k], 36);
+    if (Number.isFinite(deg)) {
+      const d = held(tune, k) * 0.95;
+      put(k, 'shred', at(deg + 14), d, 0.7);
+      if (p.harmony && (hot || index >= s.order.length / 2)) put(k, 'shred', at(deg + 14 + p.harmony), d, 0.4);
+    }
+    // The showdown never lets up on the kick.
+    const kick = loud(p.kick[i]) || (hot && i % 2 === 0 ? 0.6 : 0), snare = loud(p.snare[i]), hat = loud(p.hat[i]);
+    if (kick) put(k, 'boom', 36, 1, kick === 1 ? 1 : 0.65);
+    if (fill && (i % 2 === 0 || i >= 8)) put(k, i >= 8 && i < 12 ? 'tom' : 'crack', 50 - (i >= 8 && i < 12 ? i - 4 : 0), 1, 0.4 + i / 32);
+    else if (snare) put(k, 'crack', 50, 1, snare === 1 ? 0.9 : 0.35);
+    else if (last && !fill && i >= 12) put(k, 'tom', 62 - i, 1.5, 0.75);
+    if (hat) put(k, 'hat', 80, hat === 1 ? 1.5 : 0.5, hat === 1 ? 0.45 : 0.22);
+    else if (hot && i % 2 === 0) put(k, 'hat', 80, 0.5, 0.2);
+    if (i === 0 && (k === 0 || k === SECTION / 2)) put(k, 'crash', 60, 12, k ? 0.45 : 0.7);
+  }
+  return out;
+}
+
+/** Waiting on the grid: a held growl, then a heartbeat that quickens into the start. */
+function lineup(s: Key, k: number): Note[] {
+  const out: Note[] = [], put = (v: Voice, n: number, d: number, g: number) => out.push({ v, n, d, g });
+  if (k >= LINEUP) return out;
+  if (k === 0) { put('crash', 60, 14, 0.4); put('growl', s.root - 12, 16, 0.6); put('power', s.root, 10, 0.6); }
+  if (k === 16) put('growl', s.root - 12 + s.scale[1], 16, 0.6);
+  if (k === 8) put('riser', 40, LINEUP - 8, 0.4);
+  if (k < 16 ? k % 8 === 0 || k % 8 === 3 : k < 32 ? k % 4 === 0 : k % 2 === 0) put('boom', 36, 1, 0.5 + k / 80);
+  // A count in threes lands on the start: one strike a second.
+  if (k >= 16 && k % 8 === 0) { put('power', s.root, 4, 0.8); put('crack', 50, 1, 0.8); }
+  else if (k >= 24 && k % (k < 32 ? 2 : 1) === 0) put('chug', s.root, 0.9, 0.5 + k / 90);
+  if (k >= 32) put('tom', 72 - k / 2, 1, 0.3 + k / 80);
+  return out;
+}
+/** How a race ends: three blows and a chord left to ring, with a lead over it if somebody won. */
+function ending(s: Key, k: number, won: boolean): Note[] {
+  const out: Note[] = [], put = (v: Voice, n: number, d: number, g: number) => out.push({ v, n, d, g }), at = [0, 3, 6, 10].indexOf(k);
+  if (at >= 0) {
+    const n = pitch(s, [0, 5, 6, 0][at]) + (at < 3 || !won ? 0 : 12), d = at === 3 ? 18 : 2;
+    put('power', n, d, 0.85); put('growl', n - (at < 3 || !won ? 12 : 24), d, 0.8); put('boom', 36, 1, 1); put('crack', 50, 1, 0.9);
+    put('crash', 60, at === 3 ? 18 : 4, at === 3 ? 0.8 : 0.4);
+    if (won) put('shred', pitch(s, [14, 16, 18, 21][at]), d, 0.75);
+  }
+  if (won && k === 10) put('shred', pitch(s, 18), 18, 0.45);
+  return out;
+}
+
+const raceStyle = (mode: Mode, bpm: number): Style => ({
+  bpm: seed => song(seed).bpm * bpm / 160, key: song, chord: (seed, step) => chordIn(song(seed), step),
+  notes: sectioned(mode, (seed, i) => race(song(seed), i, mode)),
+});
+const around = (bpm: number, notes: (s: Key, k: number) => Note[]): Style => ({ bpm: () => bpm, key: song, notes: (c, k) => notes(song(c.seed), k) });
+register({
+  lineup: around(120, lineup), derby: raceStyle('derby', 160), showdown: { ...raceStyle('showdown', 171), up: 2 },
+  trophy: around(150, (s, k) => ending(s, k, true)), deadlock: around(110, (s, k) => ending(s, k, false)),
+});

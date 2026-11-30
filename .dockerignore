@@ -1,5 +1,8 @@
 *
 !package.json
 !package-lock.json
+!vite.config.ts
+!tsconfig.json
 !shared
+!kit
 !games

@@ -6,7 +6,7 @@ import { tutorial } from './tutorial.ts';
 import art from './art.svg';
 import { LEAD } from '../../shared/music.ts';
 import { COLORS } from '../../shared/protocol.ts';
-import { BRAWLS } from '../../shared/brawls.ts';
+import { BRAWLS } from './music.ts';
 import * as A from '../../shared/client/audio.ts';
 import { fit, pen, shade } from '../../shared/client/draw.ts';
 import type { ClientGame, GameContext, GameScreen } from '../../shared/client/game.ts';

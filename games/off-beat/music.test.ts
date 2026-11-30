@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as G from './rules.ts';
-import { BRAWLS } from '../../shared/brawls.ts';
+import { BRAWLS } from './music.ts';
 import * as M from '../../shared/music.ts';
 
 const cue = (seed: number): M.Cue => ({ mode: 'brawl', seed, start: 0, from: 0 });

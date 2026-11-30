@@ -38,3 +38,5 @@ export type ClientGame = {
   tutorial(settings: Settings): Tutorial;
   open(ctx: GameContext): GameScreen;
 };
+/** What the lobby needs of a game before anyone picks it. */
+export type Manifest = { info: GameInfo; art: string; load: () => Promise<ClientGame> };

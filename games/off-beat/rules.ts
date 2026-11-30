@@ -1,6 +1,6 @@
 // Off Beat's rules, shared by the server and browsers.
 import { BAR, SECTION, random, stepLen } from '../../shared/music.ts';
-import { BRAWLS } from '../../shared/brawls.ts';
+import { BRAWLS } from './music.ts';
 import { defaultsOf, type GameInfo, type Setting } from '../../shared/protocol.ts';
 
 export const SETTINGS = {

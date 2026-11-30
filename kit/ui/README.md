@@ -1,6 +1,6 @@
 # kit/ui
 
-Cards, tables and meters in Preact, without JSX, and helpers for building the page by hand. Every component takes `cls`, and every rule in `style.css` is `:where()` and reads `--card`, `--card-ink`, `--edge`, `--go`, `--text`, `--deep`, `--display`, so a game keeps its own look.
+Cards, tables and meters in Preact, without JSX, and helpers for building the page by hand. Every component takes `cls`, and every rule in `style.css` is (or is one class plus) `:where()` and reads `--card`, `--card-ink`, `--edge`, `--go`, `--text`, `--deep`, `--display`, so a game keeps its own look.
 
 ```ts
 const sheet = mount<G.View>(room, signal, m => [
@@ -20,7 +20,7 @@ sheet.show(m.phase === 'over' ? m : null);
   - `Scores({ rows, columns, id, me?, color?, cls?, caption? })`, with `Column = { head?, cls?, name?, cell(row, i) }`
   - `Card({ title?, cls?, children? })`, `Intro({ over?, name, tip?, cls?, children? })`
   - `Meter({ value, label, text?, color?, low?, cls? })`, `Countdown({ left, from?, go?, cls? })`
-  - `Button({ act, label?, title?, pressed?, disabled?, focus?, color?, cls?, children? })`
+  - `Button({ act, over?, label?, title?, pressed?, disabled?, focus?, color?, cls?, children? })`
   - `Dot({ color, cls? })`, `Name({ color, children? })`, `Icon({ svg, label?, cls? })` (our own art only)
 - `dom.ts`, for hot paths and games that build the page by hand (no Preact):
   - `el(tag, cls?, ...kids)`, `button(cls, act, ...kids)`, `drawn(cls, svg, label?)` (our own art only), `dot(color, cls?)`

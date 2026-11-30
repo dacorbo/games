@@ -1,6 +1,7 @@
-// Songs for Off Beat, written like the ones in songs.ts but with the beat up front. Part 0 is the
+// Songs for Off Beat, written like the ones in shared/songs.ts but with the beat up front. Part 0 is the
 // soundcheck; then verse, big part, half-time break, and turntable bridge. `order` follows the game's set list.
-import type { Track } from './songs.ts';
+import { register, writtenStyle } from '../../shared/music.ts';
+import type { Track } from '../../shared/songs.ts';
 
 const SILENT = Array<string>(8).fill('________________');
 const REST = { lead: SILENT, voice: 'bell', comp: '................', kick: 'X...X...X...X...', snare: '....X.......X...', hat: 'X...x...x...x...', bass: 'X.......X.......' } as const;
@@ -63,3 +64,6 @@ export const BRAWLS: Track[] = [
     ],
   },
 ];
+
+declare module '../../shared/music.ts' { interface Modes { brawl: true } }
+register({ brawl: writtenStyle('brawl', seed => BRAWLS[seed % BRAWLS.length]) });
