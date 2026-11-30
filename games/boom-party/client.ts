@@ -98,7 +98,7 @@ function open(ctx: GameContext): GameScreen {
     const me = m.players.find(p => p.id === myId);
     if (!me || (me.life !== 'alive' && me.life !== 'ghost')) { body = prev = null; pending = []; return; }
     const before = body;
-    body = { x: me.x, y: me.y, angle: me.angle }; prev = body; reload = me.reload;
+    body = { x: me.x, y: me.y, angle: me.angle, go: me.go }; prev = body; reload = me.reload;
     pending = pending.filter(i => i.seq > ack);
     if (m.phase === 'play') for (const i of pending) {
       prev = { ...body };

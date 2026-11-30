@@ -450,14 +450,14 @@ test('a shot turns at the face of the wall, whatever its start, and comes back t
 
 test('a tank driving into a wall stops flush against it, and slides along it at full speed', () => {
   const { grid, map } = yard(), speed = 7.5;
-  const b = { x: 5.3, y: 4.5, angle: 0 };
+  const b = { x: 5.3, y: 4.5, angle: 0, go: 1 };
   for (let i = 0; i < 60; i++) grid.moveTank(b, 1, 0, 1, map, [], speed);
   assert.ok(Math.abs(b.x + G.HALF - 8) < 1e-6, String(b.x));
   assert.ok(!map.some((v, c) => v !== G.FLOOR && grid.overlaps(b, c)));
   const y = b.y;
   grid.moveTank(b, 1, 1, 1, map, [], speed);
   assert.ok(Math.abs(b.y - y - speed / 60) < 1e-9);
-  const free = { x: 3.5, y: 3.5, angle: 0 };
+  const free = { x: 3.5, y: 3.5, angle: 0, go: 1 };
   grid.moveTank(free, 1, 1, 1, map, [], speed);
   assert.ok(Math.abs(Math.hypot(free.x - 3.5, free.y - 3.5) - speed / 60) < 1e-9);
 });
@@ -465,7 +465,7 @@ test('a tank driving into a wall stops flush against it, and slides along it at 
 test('driving at a gap slightly off line still eases the tank into it', () => {
   const { grid, map } = yard();
   map[4 * 12 + 8] = G.FLOOR; // one gap in the column
-  const b = { x: 7, y: 4.3, angle: 0 };
+  const b = { x: 7, y: 4.3, angle: 0, go: 1 };
   for (let i = 0; i < 60; i++) grid.moveTank(b, 1, 0, 1, map, [], 7.5);
   assert.ok(b.x > 9, String(b.x));
 });
@@ -496,4 +496,26 @@ test('shots hit the round tank that is drawn, not the square around it', () => {
     room.tick();
     assert.equal(p.life, dead ? 'dying' : 'alive', `${dx},${dy}`);
   }
+});
+
+test('a tank builds up to full speed, rolls to a stop, keeps its speed through a turn and loses it when it reverses', () => {
+  const { grid, map } = yard(), speed = 6, full = speed / 60;
+  const b = { x: 2.5, y: 4.5, angle: 0, go: 0 };
+  const step = (dx: number, dy: number) => { const was = { ...b }; grid.moveTank(b, dx, dy, 1, map, [], speed); return Math.hypot(b.x - was.x, b.y - was.y); };
+  const first = step(1, 0);
+  assert.ok(first > 0 && first < full / 2, String(first));
+  let ticks = 1;
+  while (b.go < 1) { step(1, 0); ticks++; }
+  assert.ok(Math.abs(ticks / 60 - G.SPEED_UP) < 1 / 60 + 1e-9, String(ticks));
+  assert.ok(Math.abs(step(1, 0) - full) < 1e-9);
+  assert.ok(Math.abs(step(0, 1) - full) < 1e-9); // a turn
+  assert.equal(b.angle, Math.PI / 2);
+  const rolled = step(0, 0);
+  assert.ok(rolled > 0 && rolled < full, String(rolled));
+  let rolls = 1;
+  while (step(0, 0) > 0) rolls++;
+  assert.ok(rolls / 60 <= G.SLOW_DOWN + 1e-9, String(rolls));
+  assert.equal(b.go, 0);
+  while (b.go < 1) step(0, 1);
+  assert.ok(step(0, -1) < full / 2); // back the way it came
 });

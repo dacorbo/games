@@ -59,7 +59,7 @@ export class BoomMatch implements Match {
     this.mapDirty = true;
     const back = this.find(id);
     if (back) this.letGo(back, { ack: 0 });
-    else this.players.push({ id, color, x: 0, y: 0, angle: -Math.PI / 2, aim: -Math.PI / 2, reload: 0, life: 'spectator', cooldown: 0, gas: 0, charge: 0, lives: 0, kills: 0, shield: 0, dying: 0, queue: [], ack: 0, credit: 0, held: false, holding: 0 });
+    else this.players.push({ id, color, x: 0, y: 0, angle: -Math.PI / 2, go: 0, aim: -Math.PI / 2, reload: 0, life: 'spectator', cooldown: 0, gas: 0, charge: 0, lives: 0, kills: 0, shield: 0, dying: 0, queue: [], ack: 0, credit: 0, held: false, holding: 0 });
   }
   leave(id: number) { const p = this.find(id); if (p) this.letGo(p); }
   remove(id: number) { this.players = this.players.filter(p => p.id !== id); }
@@ -188,7 +188,7 @@ export class BoomMatch implements Match {
       const d = Math.min(99, ...others.map(q => Math.hypot(q.x - at.x, q.y - at.y)));
       if (d > bestD) { best = c; bestD = d; }
     }
-    Object.assign(p, grid.center(best), { life: 'alive', shield: G.SHIELD, gas: 0, cooldown: 0, reload: 0, charge: 0, holding: 0, held: true });
+    Object.assign(p, grid.center(best), { life: 'alive', go: 0, shield: G.SHIELD, gas: 0, cooldown: 0, reload: 0, charge: 0, holding: 0, held: true });
   }
 
   private moveShots(dt: number) {
@@ -208,7 +208,7 @@ export class BoomMatch implements Match {
     p.lives--;
     const killer = by === p.id ? undefined : this.find(by);
     if (killer) killer.kills++;
-    p.life = 'dying'; p.dying = 1.5; p.holding = 0; p.charge = 0;
+    p.life = 'dying'; p.dying = 1.5; p.holding = 0; p.charge = 0; p.go = 0;
     this.events.push({ e: 'dead', id: p.id, by, shot });
   }
 
@@ -274,7 +274,7 @@ export class BoomMatch implements Match {
   }
 
   view(): G.View {
-    const players: G.PlayerView[] = this.players.map(({ id, color, x, y, angle, life, cooldown, charge, gas, aim, reload, lives, kills, shield }) => ({ id, color, x, y, angle, life, cooldown, charge, gas, aim, reload, lives, kills, shield }));
+    const players: G.PlayerView[] = this.players.map(({ id, color, x, y, angle, go, life, cooldown, charge, gas, aim, reload, lives, kills, shield }) => ({ id, color, x, y, angle, go, life, cooldown, charge, gas, aim, reload, lives, kills, shield }));
     const view: G.View = {
       time: this.time, clock: this.ctx.music.now(), phase: this.phase, left: this.left, winner: this.winner, solo: this.size === 1,
       players, bombs: this.bombs.map(({ owner, ...b }) => b), lobs: this.lobs.map(({ owner, ...l }) => l), shots: this.shots.map(({ owner, armed, ...s }) => s), gas: this.gas, events: this.events,

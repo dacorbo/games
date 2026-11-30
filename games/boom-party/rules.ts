@@ -3,6 +3,7 @@ import { TICK, defaultsOf, type GameInfo, type Setting } from '../../shared/prot
 // Rules used by both sides: the server runs them, the client predicts with them.
 export const FLOOR = 0, BOX = 1, FIXED = 2;
 export const GHOST_SPEED = 6, HALF = 0.36;
+export const SPEED_UP = 0.15, SLOW_DOWN = 0.08; // seconds a tank takes to reach full speed, and to roll to a stop
 export const LOB_FLIGHT = 0.9, LOB_FUSE = 1.2, LOB_BLAST = 1, LOB_CHARGE = 1;
 export const DIG = 2; // how far from a bomb bricks break; the blast itself can reach further
 // Turret shots bounce off everything solid and break nothing. They go twice as fast as a Turbo tank.
@@ -64,7 +65,7 @@ export type Vec = { x: number; y: number };
 export type Phase = 'countdown' | 'play' | 'over';
 export type Life = 'alive' | 'dying' | 'ghost' | 'spectator';
 export type PlayerView = Vec & {
-  id: number; color: number; angle: number; life: Life;
+  id: number; color: number; angle: number; go: number; life: Life;
   cooldown: number; charge: number; gas: number; // seconds of gas breathed
   lives: number; kills: number; shield: number; // lives left, counting this one; seconds of shield left
   aim: number; reload: number; // where the turret points, and seconds until it can fire
@@ -91,7 +92,7 @@ export type View = {
 export type Snapshot = View & { ack: number };
 export type Input = { seq: number; dx: number; dy: number; a: boolean; f: boolean; aim: number | null }; // no aim points the turret straight ahead
 
-export type Body = Vec & { angle: number };
+export type Body = Vec & { angle: number; go: number }; // go is the share of full speed it has built up
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 /** Everything that depends on the size of the map. Matches on one server can differ, so each has its own. */
@@ -149,8 +150,17 @@ export function makeGrid(W: number, H: number) {
   };
 
   function moveTank(b: Body, dx: number, dy: number, id: number, map: number[], bombs: BombView[], speed: number) {
-    if (!dx && !dy) return;
-    b.angle = Math.atan2(dy, dx);
+    if (dx || dy) {
+      // Turning keeps its speed, but going back the way it came starts from a standstill.
+      const angle = Math.atan2(dy, dx);
+      if (Math.cos(angle - b.angle) < -0.5) b.go = 0;
+      b.go = Math.min(1, b.go + TICK / SPEED_UP); b.angle = angle;
+    } else {
+      // With nothing held it rolls on the way it faces for a moment.
+      if (!(b.go = Math.max(0, b.go - TICK / SLOW_DOWN))) return;
+      dx = Math.round(Math.cos(b.angle)); dy = Math.round(Math.sin(b.angle));
+    }
+    speed *= b.go;
     const solid = (x: number, y: number) => {
       if (x < 0 || y < 0 || x >= W || y >= H) return true;
       const c = cellOf(x, y);
