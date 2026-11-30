@@ -77,10 +77,12 @@ export const GUNS = [
 export const MARKER = 0, SNIPER = 1;
 export type Gun = typeof MARKER | typeof SNIPER;
 
-// The hotbar, in the order of its number keys. The guns come first, so a Gun is an item too.
+// The hotbar, in order. The guns come first, so a Gun is an item too, and share the first slot.
 export const GRENADE = 2, SENTRY = 3, THERMAL = 4;
 export type Item = Gun | typeof GRENADE | typeof SENTRY | typeof THERMAL;
 export const ITEMS = ['Marker', 'Sniper', 'Grenade', 'Sentry', 'Thermal'] as const;
+/** The hotbar slot an item is in, which is its number key. */
+export const slotOf = (i: Item) => Math.max(1, i);
 /** Splats in a row, without being splatted, that earn one of each. Every time, so twice as many earn two. */
 export const GRENADE_STREAK = 3, SENTRY_STREAK = 10;
 /** Ticks between two uses. */

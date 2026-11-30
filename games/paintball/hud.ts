@@ -54,7 +54,7 @@ export type State = {
 
 /** The guns, to choose one of for this life. */
 export const Guns = ({ on, choose }: { on: G.Gun; choose: (g: G.Gun) => void }) => h('div', { class: 'pb-guns', role: 'group', 'aria-label': 'Your gun for this life' }, G.GUNS.map((g, i) =>
-  h('button', { type: 'button', class: i === on ? 'on' : '', 'aria-pressed': i === on, onClick: () => choose(i as G.Gun) }, h('b', null, h('kbd', null, i + 1), g.name), h('span', null, ['Fast, holds 20', 'Long range, holds 5'][i]))));
+  h('button', { type: 'button', class: i === on ? 'on' : '', 'aria-pressed': i === on, onClick: () => choose(i as G.Gun) }, h('b', null, i !== on && h('kbd', null, 1), g.name), h('span', null, ['Fast, holds 20', 'Long range, holds 5'][i]))));
 
 export class Hud {
   readonly root = el('div', 'pb-hud');
@@ -164,7 +164,7 @@ export class Hud {
       this.ammo.classList.toggle('low', s.ammo <= g.hopper / 5 || s.reload > 0);
     }
     const kit = own.kit ?? { streak: 0, grenades: 0, sentries: 0 }, count = [null, null, kit.grenades, kit.sentries, null];
-    this.bar.show(mine ? { slots: G.ITEMS.map((name, i) => ({ name, n: count[i], on: i === s.item, key: i + 1 })).filter((_, i) => i === G.THERMAL ? s.light !== null : i > G.SNIPER || i === s.gun), light: s.light, streak: kit.streak } : null);
+    this.bar.show(mine ? { slots: G.ITEMS.map((name, i) => ({ name, n: count[i], on: i === s.item, key: G.slotOf(i as G.Item) })).filter((_, i) => i === G.THERMAL ? s.light !== null : i > G.SNIPER || i === s.gun), light: s.light, streak: kit.streak } : null);
     // The middle of the screen.
     let big = '', sub: { words: string; by?: Who } = { words: '' };
     const out = !s.spectating && own.back !== undefined;

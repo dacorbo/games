@@ -1,6 +1,6 @@
 // Mouse, keys, controller and touch, as one held state and a place to look.
 import { CROUCH, FIRE, JUMP, LIGHT, MAX_PITCH, RELOAD, USE, ZOOM, holding, type Control } from './protocol.ts';
-import { GRENADE, ITEMS, MARKER, SENTRY, THERMAL, type Gun, type Item } from './rules.ts';
+import { GRENADE, ITEMS, MARKER, SENTRY, SNIPER, THERMAL, slotOf, type Gun, type Item } from './rules.ts';
 import { isGun } from './physics.ts';
 import { MOVE, heldOf } from './held.ts';
 import { padReader } from '../../shared/client/pad.ts';
@@ -155,7 +155,9 @@ export class Input {
     this.scores = down.has('scores');
     let press = this.tapped.has('zoom'), flick = this.tapped.has('light');
     if (this.tapped.has('swap')) this.swap();
-    ITEMS.forEach((_, i) => { if (this.tapped.has(`item${i}`)) this.pick(i as Item); });
+    // The first slot is the gun, and pressing it again is the other gun while there is a choice.
+    if (this.tapped.has('slot1')) this.pick(this.choosing && isGun(this.item) ? this.item === MARKER ? SNIPER : MARKER : this.gun);
+    for (const i of [GRENADE, SENTRY, THERMAL] as const) if (this.tapped.has(`slot${slotOf(i)}`)) this.pick(i);
     let sight = this.sighting || this.sighted;
     this.sighted = false;
     this.tapped.clear(); this.clicked = false;
