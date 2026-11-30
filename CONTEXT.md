@@ -21,7 +21,7 @@ One play-through of a game in a room, from start to result. A rematch is a new m
 _Avoid_: Round, session, game
 
 **Spectator**:
-Someone watching a room without being in it. They take no seat, can't play or host, and never see what only one player knows.
+Someone watching a room without being in it. They take no seat, can't play or host, and never see what only one player knows. They can wait for a room nobody has created yet.
 _Avoid_: Viewer, watcher, audience
 
 **Host**:

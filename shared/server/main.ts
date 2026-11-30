@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { CODE, TICK, type ServerMsg } from '../protocol.ts';
+import { CODE, MAX_SPECTATORS, TICK, type ServerMsg } from '../protocol.ts';
 import { games } from '../../games/server.ts';
 import { clock } from './music.ts';
 import { Room, type Player, type Spectator } from './room.ts';
@@ -37,6 +37,8 @@ const creates = new Window(LIMITS.createsPer10Min, 600_000);
 const badCodes = new Window(LIMITS.badCodesPerMin, 60_000);
 setInterval(() => { connects.sweep(); creates.sweep(); badCodes.sweep(); }, 60_000);
 const sockets = new Map<Player, WebSocket>();
+/** Would-be spectators of rooms nobody has created yet, by code. Each is called once its room is. */
+const waiting = new Map<string, Set<(r: Room) => void>>();
 const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O or 1/I mix-ups
 function newCode(): string {
   for (;;) {
@@ -70,8 +72,8 @@ wss.on('connection', (ws, req) => {
   if (open >= LIMITS.perIp || !connects.take(ip)) return refuse('Too many connections from your network. Try again in a minute.');
   online.set(ip, open + 1);
   // Sockets that never join a room don't get to hold a slot.
-  const joinBy = setTimeout(() => { if (!me && !spectator) ws.terminate(); }, 10_000);
-  let room: Room | undefined, me: Player | undefined, spectator: Spectator | undefined, budget = 200, alive = true;
+  const joinBy = setTimeout(() => { if (!me && !spectator && !unwait) ws.terminate(); }, 10_000);
+  let room: Room | undefined, me: Player | undefined, spectator: Spectator | undefined, unwait: (() => void) | undefined, budget = 200, alive = true;
   const refill = setInterval(() => (budget = 200), 1000);
   const beat = setInterval(() => { if (!alive) ws.terminate(); alive = false; ws.ping(); }, 10000);
   const fail = (text: string) => ws.send(JSON.stringify({ t: 'error', text }));
@@ -82,6 +84,7 @@ wss.on('connection', (ws, req) => {
     const left = online.get(ip)! - 1;
     if (left) online.set(ip, left); else online.delete(ip);
     clearInterval(refill); clearInterval(beat);
+    unwait?.();
     if (spectator) room!.unwatch(spectator);
     if (me && sockets.get(me) === ws) {
       sockets.delete(me);
@@ -93,23 +96,37 @@ wss.on('connection', (ws, req) => {
     try { receive(String(data)); } catch (e) { console.error(e); ws.terminate(); }
   });
   const deliver = (s: string) => { if (ws.bufferedAmount < 65536) ws.send(s); else ws.terminate(); };
+  const wait = (code: string) => {
+    const queue = waiting.get(code) ?? new Set();
+    if (queue.size >= MAX_SPECTATORS) return fail('That room has too many spectators.');
+    const ready = (r: Room) => { unwait = undefined; watch(r); };
+    unwait = () => { queue.delete(ready); if (!queue.size && waiting.get(code) === queue) waiting.delete(code); };
+    waiting.set(code, queue.add(ready));
+    deliver(JSON.stringify({ t: 'waiting', code } satisfies ServerMsg));
+  };
+  const watch = (found: Room) => {
+    // When the room closes, they wait on the same socket for the next one with its code.
+    const close = () => { room = spectator = undefined; if (ws.readyState === ws.OPEN) wait(found.code); };
+    const s: Spectator = { send: deliver, close }, no = found.watch(s);
+    if (no) return fail(no);
+    room = found; spectator = s;
+    deliver(JSON.stringify({ t: 'watching', code: found.code } satisfies ServerMsg));
+  };
   const receive = (data: string) => {
     if (--budget < 0) { ws.close(4002, 'too many messages'); return; }
     let m: any;
     try { m = JSON.parse(data); } catch { return; }
     if (!m || typeof m !== 'object') return;
     if (m.t === 'sync' && Number.isFinite(m.at) && (spectator || (me && sockets.get(me) === ws))) ws.send(JSON.stringify({ t: 'sync', at: m.at, clock: clock() } satisfies ServerMsg));
-    else if (spectator) { if (m.t === 'leave') ws.close(); } // anything else is for players
+    else if (spectator || unwait) { if (m.t === 'leave') ws.close(); } // anything else is for players
     else if (m.t === 'watch' && !me) {
       const code = (typeof m.code === 'string' ? m.code : '').toUpperCase();
       if (!CODE.test(code)) return fail('Room codes are 3 letters or numbers.');
       if (badCodes.full(ip)) return fail('Too many tries. Try again in a minute.');
       const found = rooms.get(code);
-      if (!found) { badCodes.take(ip); return fail(m.back === true ? 'That room has closed.' : 'No room is using that code.'); }
-      const s: Spectator = { send: deliver, close: () => ws.close(1011) }, no = found.watch(s);
-      if (no) return fail(no);
-      room = found; spectator = s;
-      ws.send(JSON.stringify({ t: 'watching', code } satisfies ServerMsg));
+      if (found) return watch(found);
+      badCodes.take(ip); // waiting also tells them nobody is using it
+      wait(code);
     } else if (m.t === 'join' && !me) {
       const name = (typeof m.name === 'string' ? m.name : '').replace(/[\p{C}]/gu, '').trim().slice(0, 14);
       if (!name) return fail('Enter a name first.');
@@ -136,6 +153,11 @@ wss.on('connection', (ws, req) => {
       me = r; sockets.set(me, ws);
       old?.close(4001, 'opened in another tab');
       ws.send(JSON.stringify({ t: 'joined', id: me.id, code, token, created } satisfies ServerMsg));
+      if (created) {
+        const queue = waiting.get(code);
+        waiting.delete(code);
+        for (const ready of queue ?? []) ready(room);
+      }
     } else if (me && room && sockets.get(me) === ws) {
       if (m.t === 'start') room.start(me);
       else if (m.t === 'pick') room.pick(me, m.game, m.settings);

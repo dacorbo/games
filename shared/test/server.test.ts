@@ -58,11 +58,28 @@ test('bad messages and broken rooms never take the server down', { timeout: 20_0
     assert.equal(child.exitCode, null);
     assert.equal((await go(join('Friend', 'AAA'))).reply.created, false);
 
-    const watch = (code: unknown, back = false) => go({ t: 'watch', code, back });
+    const watch = (code: unknown) => go({ t: 'watch', code });
     assert.equal((await watch(hostile)).reply.text, 'Room codes are 3 letters or numbers.');
     assert.equal((await watch('??')).reply.text, 'Room codes are 3 letters or numbers.');
-    assert.equal((await watch('ZZZ')).reply.text, 'No room is using that code.');
-    assert.equal((await watch('ZZZ', true)).reply.text, 'That room has closed.');
+    const gone = await watch('new'), early = await watch('new');
+    assert.deepEqual(gone.reply, { t: 'waiting', code: 'NEW' });
+    assert.deepEqual(early.reply, { t: 'waiting', code: 'NEW' });
+    for (const m of [join('Sneak', 'NEW'), { t: 'watch', code: 'AAA' }]) early.ws.send(JSON.stringify(m)); // ignored while waiting
+    gone.ws.send(JSON.stringify({ t: 'leave' })); await gone.closed;
+    const heard = new Promise<any[]>(done => { const all: any[] = []; early.ws.on('message', d => { all.push(JSON.parse(String(d))); if (all.length === 2) done(all); }); });
+    assert.equal((await go(join('Maker', 'new'))).reply.created, true);
+    const [first, second] = await heard;
+    assert.deepEqual(first, { t: 'watching', code: 'NEW' });
+    assert.deepEqual([second.t, second.room.spectators, second.room.players.length], ['room', 1, 1]);
+    // Spectators of a room that closes wait for the next one, without reconnecting.
+    const again = await go(join('Bye', 'BYE')), fan = await watch('BYE');
+    assert.equal(fan.reply.t, 'watching');
+    const told = (t: string) => new Promise<void>(done => fan.ws.on('message', d => { if (JSON.parse(String(d)).t === t) done(); }));
+    const closedOn = told('waiting');
+    again.ws.close(); await closedOn;
+    const reopened = told('watching');
+    assert.equal((await go(join('Bye', 'BYE'))).reply.created, true);
+    await reopened;
     const eye = await watch('aaa');
     assert.deepEqual(eye.reply, { t: 'watching', code: 'AAA' });
     for (const m of [{ t: 'pick', game: 'boom-party' }, join('Sneak', 'AAA'), { t: 'start' }, { t: 'host', id: 1 }, { t: 'input', data: 1 }]) eye.ws.send(JSON.stringify(m));

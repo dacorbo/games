@@ -38,10 +38,11 @@ export type ServerMsg =
   | { t: 'sync'; at: number; clock: number }
   | { t: 'joined'; id: number; code: string; token: string; created: boolean }
   | { t: 'watching'; code: string }
+  | { t: 'waiting'; code: string } // no such room yet, or it closed; `watching` follows once someone creates it
   | { t: 'error'; text: string };
 export type ClientMsg =
   | { t: 'join'; name: string; code: string; token: string; back?: boolean } // no code makes one up; `back` never starts a new room
-  | { t: 'watch'; code: string; back?: boolean } // spectate a room that is already open
+  | { t: 'watch'; code: string } // spectate a room, or wait for it to be created
   | { t: 'pick'; game: string; settings?: Settings } // host: choose a game, or '' to go back to choosing
   | { t: 'set'; key: string; value: number } // host
   | { t: 'reset' } // host: default settings

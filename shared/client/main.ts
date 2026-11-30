@@ -20,7 +20,7 @@ const loadPicks = (g: ClientGame): Settings => {
 };
 const savePicks = (g: ClientGame, p: Settings) => { try { localStorage.setItem('settings:' + g.info.id, JSON.stringify(p)); } catch { /* private mode */ } };
 
-let ws: WebSocket | null = null, myId = 0, code = '', token = '', name = loadName(), joined = false, spectating = false, retries = 0;
+let ws: WebSocket | null = null, myId = 0, code = '', token = '', name = loadName(), joined = false, spectating = false, waiting = false, retries = 0;
 let room: RoomView | null = null;
 let screen: GameScreen | null = null, closing: AbortController | null = null, marks: Parameters<GameContext['marks']>[0] = new Map();
 const send = (m: ClientMsg) => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
@@ -43,7 +43,7 @@ function showMode() {
   const on = watchMode();
   $('who').hidden = $('create').hidden = nameBox.disabled = on;
   text($('enter'), on ? 'Spectate room' : 'Join room');
-  text($('codehelp'), on ? 'Type the code of a room to watch it on this screen. You won’t take a player’s place.' : 'Type a friend’s code to join them, or make up your own to start a new room.');
+  text($('codehelp'), on ? 'Type the code of a room to watch it on this screen. If nobody has created it yet, you can wait for it. You won’t take a player’s place.' : 'Type a friend’s code to join them, or make up your own to start a new room.');
 }
 modes[+new URLSearchParams(location.search).has('watch')].checked = true;
 for (const m of modes) m.onchange = () => { showMode(); text($('error'), ''); };
@@ -66,7 +66,7 @@ function enter(to: string, joining: boolean) {
 function connect() {
   const prev = ws; ws = null; prev?.close();
   const sock = (ws = new WebSocket(location.origin.replace(/^http/, 'ws')));
-  sock.onopen = () => send(spectating ? { t: 'watch', code, back: joined } : { t: 'join', name, code, token, back: joined });
+  sock.onopen = () => send(spectating ? { t: 'watch', code } : { t: 'join', name, code, token, back: joined });
   sock.onmessage = e => { if (sock === ws) receive(JSON.parse(e.data)); };
   sock.onclose = e => {
     if (sock !== ws) return;
@@ -75,12 +75,13 @@ function connect() {
     if (++retries > 12) return exit('Lost the connection.');
     text($('banner'), 'Reconnecting…');
     text($('notice'), 'Reconnecting…');
+    text($('waitstatus'), 'Reconnecting…');
     setTimeout(() => { if (joined && sock === ws) connect(); }, 1000);
   };
 }
 function exit(message: string) {
   A.stopMusic(); closeGame();
-  joined = false; ws = null; room = null;
+  joined = waiting = false; ws = null; room = null;
   dialog.close();
   $('error').textContent = message;
   document.body.dataset.screen = 'join'; delete document.body.dataset.watching;
@@ -97,20 +98,28 @@ function receive(m: ServerMsg) {
   if (m.t === 'view') screen?.view(m.view, m.own);
   else if (m.t === 'sync') A.clockSample(m.at, m.clock);
   else if (m.t === 'error') { if (joined) { exit(m.text); sock?.close(); } $('error').textContent = m.text; }
-  else if (m.t === 'joined' || m.t === 'watching') {
+  else if (m.t === 'joined' || m.t === 'watching' || m.t === 'waiting') {
     A.resetClock(); for (let i = 0; i < 8; i++) setTimeout(() => { if (ws === sock) sync(); }, i * 120);
     text($('notice'), m.t === 'joined' && m.created && code ? `No one was using ${m.code}, so you started a new room with it.` : '');
     text($('banner'), '');
     closeGame(); // a reconnect starts the game's screen afresh
-    joined = true; retries = 0; room = null; code = m.code;
+    joined = true; waiting = m.t === 'waiting'; retries = 0; room = null; code = m.code;
     if (m.t === 'joined') { myId = m.id; token = m.token; save('token:' + code, token); }
     else myId = SPECTATOR;
     history.replaceState(null, '', spectating ? watchLink() : inviteLink());
     document.body.toggleAttribute('data-watching', spectating);
-    $('badge').hidden = !spectating; text($('badge'), `Spectating ${code}`); $('full').hidden = !spectating || !document.fullscreenEnabled;
-    text($('leave'), spectating ? 'Stop watching' : 'Leave room');
+    $('badge').hidden = !spectating; text($('badge'), waiting ? `Waiting for ${code}` : `Spectating ${code}`); $('full').hidden = !spectating || !document.fullscreenEnabled;
+    text($('leave'), spectating ? waiting ? 'Stop waiting' : 'Stop watching' : 'Leave room');
     text($('code'), code); $('bigcode').replaceChildren(...[...code].map(c => el('i', '', c)));
     $('error').textContent = '';
+    if (waiting) {
+      A.stopMusic(); document.title = 'Game Night'; text($('mark'), 'Game Night'); // the room may have just closed
+      document.body.dataset.game = '';
+      $('waitcode').replaceChildren(...[...code].map(c => el('i', '', c)));
+      text($('waithead'), `Waiting for room ${code}`); text($('waitstatus'), 'Nobody is using this code right now. The room will show up here as soon as someone creates it.');
+      document.body.dataset.screen = 'waiting';
+      (document.activeElement as HTMLElement | null)?.blur();
+    }
   } else update(m.room);
 }
 
@@ -336,6 +345,8 @@ addEventListener('gamepadconnected', e => {
 });
 addEventListener('click', e => { if ((e.target as Element).closest?.('button')) A.click(); });
 $('copy').onclick = () => invite($('copy'));
+$('copywait').onclick = () => invite($('copywait'));
+$('waitart').append(document.querySelector('.pieces')!.cloneNode(true));
 $('copywatch').onclick = () => invite($('copywatch'), watchLink());
 $('full').onclick = () => { $('full').blur(); void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); };
 document.addEventListener('fullscreenchange', () => text($('full'), document.fullscreenElement ? 'Exit full screen' : 'Full screen'));
