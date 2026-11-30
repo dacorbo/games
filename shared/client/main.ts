@@ -158,7 +158,8 @@ const dialog = $<HTMLDialogElement>('heirs');
 let heirsKey = '';
 function heirs() {
   const others = room!.players.filter(p => p.id !== myId);
-  $('handover').hidden = !isHost() || !others.some(p => p.connected);
+  const { phase } = room!, inLobby = phase === 'pick' || phase === 'setup';
+  $('handover').hidden = !inLobby || !isHost() || !others.some(p => p.connected);
   if ($('handover').hidden) dialog.close();
   const key = JSON.stringify(others);
   if (key === heirsKey) return;
@@ -176,8 +177,6 @@ function heirs() {
 }
 $('handover').onclick = () => dialog.showModal();
 $('keephost').onclick = () => dialog.close();
-dialog.onclose = () => $('handover').blur(); // so Space goes to the game
-dialog.addEventListener('keydown', e => e.stopPropagation()); // a match going on behind it shouldn't react
 
 function cover(g: ClientGame) {
   const art = el('div', 'art');

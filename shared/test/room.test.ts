@@ -91,14 +91,22 @@ test('only the host hands over the role, and only to someone else who is here', 
   room.leave(c);
   for (const id of [c.id, 99, String(b.id), null, undefined, {}]) room.handOver(a, id);
   assert.equal(room.host, a.id);
-  room.pick(a, 'one'); room.start(a); run(0.1);
-  const match = room.match;
   room.handOver(a, b.id); run(0.1);
   assert.equal(seen(0).host, b.id);
-  assert.equal(room.match, match);
-  room.toSetup(a); assert.equal(room.phase, 'match');
-  room.toSetup(b); assert.equal(room.phase, 'setup');
+  room.pick(a, 'one'); assert.equal(room.phase, 'pick');
+  room.pick(b, 'one'); assert.equal(room.phase, 'setup');
   room.handOver(b, a.id); assert.equal(room.host, a.id);
+});
+
+test('the host cannot hand over during a match or on its result', () => {
+  const { room, ps: [a, b], run, match } = setup(2);
+  room.pick(a, 'one'); room.start(a);
+  room.handOver(a, b.id); assert.equal(room.host, a.id);
+  match().result = 'done'; run(0.1);
+  assert.equal(room.phase, 'ended');
+  room.handOver(a, b.id); assert.equal(room.host, a.id);
+  room.toSetup(a);
+  room.handOver(a, b.id); assert.equal(room.host, b.id);
 });
 
 test('a room holds eight players, each with their own color', () => {

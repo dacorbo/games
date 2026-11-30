@@ -42,7 +42,7 @@ export type ClientMsg =
   | { t: 'reset' } // host: default settings
   | { t: 'start' } // host: begin, or rematch
   | { t: 'setup' } // host: back to settings, ending any match in progress
-  | { t: 'host'; id: number } // host: make someone else the host
+  | { t: 'host'; id: number } // host: make someone else the host, outside a match
   | { t: 'input'; data: unknown }
   | { t: 'sync'; at: number } // measures the clock difference
   | { t: 'leave' };

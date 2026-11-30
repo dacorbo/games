@@ -82,9 +82,10 @@ export class Room {
     this.dirty = true;
   }
 
-  /** Allowed at any time, even mid-match. Nobody away can be made host. */
+  /** Only in the lobby, never during a match or on its result. Nobody away can be made host. */
   handOver(p: Player, id: unknown) {
-    if (p.id !== this.host || id === p.id || !this.players.some(q => q.id === id && q.connected)) return;
+    if (p.id !== this.host || (this.phase !== 'pick' && this.phase !== 'setup')) return;
+    if (id === p.id || !this.players.some(q => q.id === id && q.connected)) return;
     this.host = id as number;
     this.dirty = true;
   }
