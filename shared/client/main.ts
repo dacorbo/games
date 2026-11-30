@@ -220,7 +220,7 @@ function shelf() {
   shelfKey = key;
   const cards = games.map(g => {
     const why = blocked(g), card = el('button', 'cover', cover(g), el('b', '', g.info.name), el('span', '', g.info.tagline), el('small', '', why || range(g.info.players))) as HTMLButtonElement;
-    card.disabled = !isHost() || !!why;
+    card.disabled = !isHost(); // one that doesn't fit still opens, to read how to play and set it up
     if (why) card.classList.add('unfit');
     card.onclick = () => send({ t: 'pick', game: g.info.id, settings: loadPicks(g) });
     return card;
@@ -261,8 +261,8 @@ function setup() {
   const why = blocked(g);
   $('reset').hidden = $('start').hidden = $('change').hidden = !isHost();
   $<HTMLButtonElement>('start').disabled = !!why;
-  text($('start'), headcount() > 1 ? 'Start game' : 'Practice alone');
-  text($('wait'), isHost() ? why : `Waiting for ${host()} to start`);
+  text($('start'), headcount() > 1 || why ? 'Start game' : 'Practice alone');
+  text($('wait'), why || (isHost() ? '' : `Waiting for ${host()} to start`));
 }
 $('reset').onclick = () => { const g = current(); if (g) savePicks(g, {}); send({ t: 'reset' }); };
 $('learn').onclick = () => { $('howto').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); $('howto').focus({ preventScroll: true }); };
