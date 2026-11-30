@@ -1,6 +1,7 @@
 import './style.css';
 import * as G from './rules.ts';
 import * as P from './physics.ts';
+import { spoken } from './robot.ts';
 import * as S from './sounds.ts';
 import * as T from './track.ts';
 import { NAMES } from './tracks/names.ts';
@@ -35,6 +36,7 @@ function open(ctx: GameContext): GameScreen {
   for (const e of [card, intro, dash]) e.hidden = true;
   ctx.stage.append(cv, ...(ctx.spectating ? [] : [steerZone, driftZone, brakeZone, dash]), intro, card);
   const read = controls(signal), readPad = padReader(), readStick = touchStick(steerZone, signal), readDrift = touchButton(driftZone, signal), readBrake = touchButton(brakeZone, signal);
+  signal.addEventListener('abort', A.hush);
   const ahead = new Predictor();
   let view: G.View | null = null, own: G.Own = null, road: T.Road = EMPTY, drawn: Drawn | null = null, arrived = 0;
   let yaw = 0, pitch = 0, sway = 0, bounce = 0, lift = 0, owed = 0, lead = 0, steer = 0, shake = 0, brake = false, ouch = -9, cheer = -9, beeped = 9, putt = 0, heard = 0, saidAt = -9, cardKey = '', wheel = { m: 0, x: 0, y: 0, init: false };
@@ -53,6 +55,7 @@ function open(ctx: GameContext): GameScreen {
     if (was && (was.race !== v.race || was.phase !== v.phase && v.phase === 'grid')) beeped = 9;
     if (o?.role !== role || ctx.spectating && o?.car !== car) {
       // A new seat starts with nothing of what the last one knew.
+      A.hush();
       ahead.cars = []; ahead.off.clear(); road = EMPTY; drawn = null; dots.clear(); wheel.init = false; dash.hidden = o?.role !== 'nav'; saidAt = -9;
       steerZone.hidden = driftZone.hidden = brakeZone.hidden = o?.role !== 'driver';
       cv.setAttribute('aria-label', o?.role === 'nav' ? 'The map' : 'The road, through fog');
@@ -70,11 +73,12 @@ function open(ctx: GameContext): GameScreen {
       gadgets(o);
     }
     if (v.phase === 'grid' && v.left <= 3 && Math.ceil(v.left) < beeped) { beeped = Math.ceil(v.left); A.effect(S.tick, v.clock); }
+    if (was?.phase === 'race' && v.phase !== 'race') A.hush();
     if (was?.phase === 'grid' && v.phase === 'race') A.effect(S.go, v.clock);
     if (o?.said && o.said.n !== heard) {
       heard = o.said.n; saidAt = arrived;
       const mate = v.cars.find(c => c.id === o!.car);
-      if (mate && head(mate.nav).robot) A.effect(S.speak(/!$/.test(o.said.text), o.said.text.split(' ').length), v.clock, 0.5);
+      if (mate && head(mate.nav).robot) { const { text } = o.said; A.speak(spoken(text), () => A.effect(S.speak(/!$/.test(text), text.split(' ').length), clock(), 0.5)); }
     }
     for (const e of o?.events ?? []) event(e);
     hud();

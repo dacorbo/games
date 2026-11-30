@@ -91,7 +91,7 @@ export function tutorial(all: Settings): Tutorial {
       { title: 'Two heads', steps: [
         { title: 'One car, two screens', text: 'You share a car, not a view. The driver looks out through the fog. The navigator looks down at the map. Neither can win alone, so get on a call and **talk**.', picture: together },
         { title: 'Seats swap every lap', text: `Cross the line and you change places. The car steers itself for ${G.SWAP} seconds while you do. The card on the dash counts down to it.`, picture: swap },
-        { title: 'Robot partners', text: 'An odd player out gets a robot. A robot navigator calls bends, hazards and shortcuts. A robot driver follows the road but can’t see hazards coming, and **does what you shout**.', picture: robot },
+        { title: 'Robot partners', text: 'An odd player out gets a robot. A robot navigator **says out loud** what’s coming: bends, hazards and shortcuts. Keep sound effects on to hear it. A robot driver follows the road but can’t see hazards coming, and **does what you shout**.', picture: robot },
       ] },
       { title: 'Driving', steps: [
         { title: 'Keep it between the hedges', text: 'Steer with [A] and [D]. Grass is slow and hedges are slower. Glance up at the mirror to see who is behind.', picture: steer },

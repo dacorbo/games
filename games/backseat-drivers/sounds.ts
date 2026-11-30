@@ -23,7 +23,7 @@ export const cones = ({ t, out, tone }: Kit) => { [0, 0.06, 0.13].forEach((d, i)
 export const moo = ({ t, out, tone }: Kit) => { tone({ wave: 'sawtooth', from: 150, to: 205, t, len: 0.25, vol: 0.13, out, hold: true }); tone({ wave: 'sawtooth', from: 205, to: 120, t: t + 0.24, len: 0.5, vol: 0.13, out, vibrato: true }); };
 export const land = ({ t, out, tone }: Kit) => { tone({ wave: 'triangle', from: 110, to: 50, t, len: 0.12, vol: 0.4, out }); };
 export const rescue = ({ t, out, n, tone }: Kit) => { [6, 4, 6].forEach((k, i) => tone({ wave: 'sine', from: n(k), t: t + i * 0.06, len: 0.08, vol: 0.2, out })); };
-/** A robot's voice: a chirrup for each word, higher when it matters. */
+/** A robot's voice where the browser has none: a chirrup for each word, higher when it matters. */
 export const speak = (urgent: boolean, words: number) => ({ t, out, tone }: Kit) => { for (let i = 0; i < Math.min(5, words); i++) tone({ wave: 'p25', from: (urgent ? 620 : 420) * (1 + (i % 2) * 0.18), to: urgent ? 780 : 460, t: t + i * 0.09, len: 0.07, vol: 0.1, out }); };
 export const swap = ({ t, out, n, tone }: Kit) => { [3, 5, 4, 6, 5, 7].forEach((k, i) => tone({ wave: 'p25', from: n(k), t: t + i * 0.07, len: 0.1, vol: 0.18, out })); };
 export const finish = (first: boolean) => ({ t, out, n, tone, duck }: Kit) => { (first ? [3, 4, 5, 6, 8] : [4, 6]).forEach((k, i) => tone({ wave: 'p25', from: n(k), t: t + i * 0.08, len: 0.18, vol: 0.2, out })); if (first) duck(); };

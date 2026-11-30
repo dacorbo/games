@@ -181,6 +181,7 @@ Two to a car, racing through fog. The driver can barely see out, and the navigat
 
 - Driver: A/D or arrows steer, W gas, S brake, hold Space in a bend to drift. A drift ends in a turbo and fills the nitro, as does a slipstream.
 - Navigator: 1 horn, 2 wipers, 3 nitro, 4 anchor. A, D, W, S, Q and E shout left, right, floor it, slow, shortcut and look out, which robot drivers obey.
+- A robot navigator speaks its calls with the browser's own voice, under the effects mute. Browsers without an English voice on the device chirp instead, and the words still show in the car.
 - Controller: the driver steers with the stick, RT gas, LT brake, X or RB drift. The navigator has A, X, B, Y for the gadgets and the stick, LB and RB to shout. Touch: drag on the left to steer, with buttons to drift and brake.
 - The driver's browser is sent only the road, cars and hazards within sight through the fog and in the mirror. Keep it that way in `viewFor()`, put nothing with a position in `view()`, and never import a track into the browser.
 - Spectators ride in the people's car furthest back and get its driver's view, never a map, so a second screen can't help anyone.

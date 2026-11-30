@@ -4,6 +4,7 @@ import * as G from './rules.ts';
 import * as P from './physics.ts';
 import * as T from './track.ts';
 import { BackseatMatch } from './match.ts';
+import { spoken } from './robot.ts';
 import { COLORS } from '../../shared/protocol.ts';
 import { Music } from '../../shared/server/music.ts';
 
@@ -168,6 +169,15 @@ test('a robot navigator calls what is coming and wipes the glass', () => {
   run(1);
 });
 
+test('spoken calls say what to do first, and a robot leaves room to hear each out', () => {
+  assert.deepEqual(['OIL! KEEP LEFT!', 'SHORTCUT ON THE RIGHT!', 'CLEAR! FLOOR IT!', 'HARD LEFT!', 'EASY RIGHT'].map(spoken), ['keep left, oil', 'shortcut right', 'floor it', 'hard left', 'easy right']);
+  const { m, until } = setup(1);
+  until('race');
+  const times: number[] = [];
+  let n = -1;
+  for (let i = 0; i < 60 * 20; i++) { const c = m.cars[0]; c.auto = 9; m.tick(); if (c.said && c.said.n !== n) { n = c.said.n; times.push(c.said.at); } }
+  assert.ok(times.length > 3 && times.every((t, i) => !i || t - times[i - 1] >= 0.89), times.join());
+});
 test('leaving hands the seat to a robot, and coming back takes it again', () => {
   const { m, until, run, leave, back, driver } = setup(2);
   until('race');

@@ -36,11 +36,19 @@ export function drive(t: Track, c: P.Car, mood: Mood, sight: number, skill: numb
 /** A robot navigator keeps track of what it has already called. */
 export type Notes = { corner: number; hazard: number; at: number; lane: number };
 export const newNotes = (): Notes => ({ corner: -1, hazard: -1, at: -9, lane: 0 });
+/** Seconds between calls, so each can be heard out before the next. */
+const BREATH = 0.9;
 export type Advice = { text: string; side?: number; pace?: number; lane?: number; urgent?: boolean };
+
+/** A call as it is spoken: what to do first, and no more words than it takes. */
+export function spoken(text: string) {
+  const s = text.toLowerCase().replace(/!/g, ''), hazard = /^(\w+) (keep (?:left|right))$/.exec(s), cut = /^shortcut on the (left|right)$/.exec(s);
+  return hazard ? `${hazard[2]}, ${hazard[1]}` : cut ? `shortcut ${cut[1]}` : s === 'clear floor it' ? 'floor it' : s;
+}
 
 /** What to shout now, if anything. */
 export function advise(t: Track, c: P.Car, s: number, hazards: readonly P.Hazard[], closed: readonly number[], notes: Notes, now: number, mood: Mood): Advice | null {
-  if (now - notes.at < 0.55) return null;
+  if (now - notes.at < BREATH) return null;
   const v = Math.max(8, c.v), say = (a: Advice) => { notes.at = now; return a; };
   // Hazards first, with which side to pass.
   for (const h of hazards) {
