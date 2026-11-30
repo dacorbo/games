@@ -38,6 +38,7 @@ Bomb your way out of your corner of a random brick-walled map and blow up everyo
 - Controller: left stick or D-pad drives, A, LB or LT drops a bomb, right stick aims, RT or RB fires.
 - Touch (iPad and iPhone): drag on the left to drive, tap the bomb to drop it (ghosts hold and release to lob), drag above it to aim and let go to fire. Drag back to the middle to call off a shot, or tap to fire where you last aimed. Works either way up; on maps too big for the screen the view follows your tank.
 - Lives lets tanks come back somewhere safe, shielded for 2 seconds or until they shoot. If time runs out, most lives wins, then most kills. With Friendly fire off, your own bombs and shots can't kill you.
+- Robots (`robot.ts`) press the same buttons as people, by the same rules. By default three join someone who is alone. Robots and Robots are set how many and how good. With Robots on None, playing alone is practice.
 - Poison gas closes in on a random spot in stages until it covers the map. The white line shows where it stops next. A tank lasts 4 seconds in it. Bricks crumble just ahead of it. Tune it with `GAS_STAGES`.
 - Tuning values and the host's options (`SETTINGS`) are in `games/boom-party/rules.ts`.
 

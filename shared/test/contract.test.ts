@@ -10,7 +10,7 @@ const players = (v: any) => v.players, ack = (own: any) => own?.ack ?? 0;
 const way = (seq: number, id: number) => [1, 0, -1, 1, 0, 1, -1][(Math.floor(seq / 20) + id) % 7];
 const PROFILES: Record<string, Omit<K.Profile, 'game'>> = {
   'boom-party': {
-    play: 'play', roster: players, ack, colors: true,
+    play: 'play', roster: players, ack, robots: { robots: 7 }, colors: true,
     inputs: (_v, _o, id, seq) => [{ seq, dx: way(seq, id), dy: way(seq, id + 2), a: seq % 90 === 9, f: seq % 50 === 9, aim: seq / 10 }],
   },
   'divot-derby': {

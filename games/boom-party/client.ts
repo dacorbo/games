@@ -23,6 +23,7 @@ import { device, forDevice } from '../../kit/input/device.ts';
 import { pointIn } from '../../kit/input/pointer.ts';
 import { Predictor, type Sent } from '../../kit/net/predictor.ts';
 import { Smooth } from '../../kit/net/smooth.ts';
+import { isRobot, robotName } from '../../kit/robots.ts';
 import { el } from '../../kit/ui/dom.ts';
 
 const TOUCH_CELL = 14; // page pixels a square keeps on a touch screen; if the map won't fit, the view follows the tank
@@ -68,6 +69,8 @@ function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, G.Own> {
   const aimFrom = (b: G.Vec) => aimAngle(pointing, b, p => eye.world(pointIn(cv, { clientX: p.x, clientY: p.y })));
   const { box, disc, ring, line } = pen(g);
 
+  const nameOf = (id: number) => (isRobot(id) ? robotName(G.ROBOTS, id) : ctx.players().find(p => p.id === id)?.name ?? '');
+
   function view(m: G.View, own: { ack: number }) {
     const now = performance.now() / 1000, room = ctx.players();
     if (m.map) {
@@ -75,7 +78,7 @@ function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, G.Own> {
       if (grid.W !== m.map.w || grid.H !== m.map.h) grid = G.makeGrid(m.map.w, m.map.h);
       gasDist = m.gas ? grid.gasDistances(map, m.gas.center) : [];
     }
-    snap = { ...m, players: m.players.map(p => { const who = room.find(q => q.id === p.id); return { ...p, name: who?.name ?? '', connected: !!who?.connected }; }) };
+    snap = { ...m, players: m.players.map(p => { const who = room.find(q => q.id === p.id); return { ...p, name: nameOf(p.id), connected: isRobot(p.id) || !!who?.connected }; }) };
     timeline.push(snap, now);
     for (const e of m.events) onEvent(e, now, m);
     reconcile(snap, own.ack);
@@ -180,7 +183,7 @@ function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, G.Own> {
     else if (e.e === 'gas') A.effect(S.gas, clock);
     else {
       A.effect(e.id === myId ? S.myDeath : S.dead, clock);
-      const find = (id: number) => ctx.players().find(p => p.id === id)?.name ?? 'Someone';
+      const find = (id: number) => nameOf(id) || 'Someone';
       ctx.feed(!e.by ? `The gas got ${find(e.id)}` : e.id === e.by ? `${find(e.id)} ${e.shot ? 'shot' : 'blew up'} themselves` : `${find(e.by)} ${e.shot ? 'shot' : 'got'} ${find(e.id)}`);
     }
   }

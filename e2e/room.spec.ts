@@ -102,7 +102,7 @@ test('the host can make someone else the host, and it moves on when the host goe
 
 test('a match that ends by itself shows the result, and Rematch plays another', async ({ visit }) => {
   const g = await visit('Solo');
-  await create(g); await pick(g, 'Boom Party'); await start(g);
+  await create(g); await pick(g, 'Boom Party'); await g.page.getByLabel(/^Robots(?! are)/).selectOption('0'); await start(g);
   await told(g, () => g.last!.view.phase === 'play', 'under way');
   // Standing on your own bomb.
   await until(g, s => s.view.phase === 'over', () => hold(g, ['Space'], 100), 20);

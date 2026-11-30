@@ -41,6 +41,8 @@ export function gasAt(center: number, elapsed: number, time: number, max: number
 // What the host can change before a match. Only the listed values are ever accepted.
 export const SIZES = [[19, 15], [25, 19], [31, 23], [37, 29]];
 export const SETTINGS = {
+  robots: { label: 'Robots', value: -1, options: [[-1, '3, only when alone'], [0, 'None'], [1, '1'], [2, '2'], [3, '3'], [5, '5'], [7, '7']] },
+  skill: { label: 'Robots are', value: 1, options: [[0, 'Easy'], [1, 'Normal'], [2, 'Hard']] },
   lives: { label: 'Lives', value: 1, options: [[1, '1'], [2, '2'], [3, '3'], [5, '5'], [10, '10']] },
   friendly: { label: 'Friendly fire', value: 1, options: [[0, 'Off'], [1, 'On']] }, // whether your own bombs and shots can kill you
   size: { label: 'Map size', value: 0, options: [[0, 'Small'], [1, 'Medium'], [2, 'Large'], [3, 'Huge']] },
@@ -62,8 +64,13 @@ export const inEffect = (s: Settings): Settings => s.bombs ? s : { ...s, boxes: 
 export const INFO: GameInfo = {
   id: 'boom-party', name: 'Boom Party', players: [1, MAX_PLAYERS], settings: SETTINGS,
   tagline: 'Blow your way out of your box.',
-  about: 'Bomb through the bricks, trap the other tanks, and stay ahead of the gas. Last tank standing wins.',
+  about: 'Bomb through the bricks, trap the other tanks, and stay ahead of the gas. Last tank standing wins. Alone, you play against robots.',
 };
+
+/** How many robots play when a match starts with this many people. */
+export const robotsFor = (s: Settings, people: number) => Math.min(Math.max(0, MAX_PLAYERS - people), s.robots < 0 ? (people === 1 ? 3 : 0) : s.robots);
+/** Robots' names, by their ids. */
+export const ROBOTS = ['Sprocket', 'Fizzle', 'Cinder', 'Rivet', 'Tinder', 'Gasket', 'Sparky', 'Clunk'];
 
 export type Vec = { x: number; y: number };
 export type Phase = 'countdown' | 'play' | 'over';

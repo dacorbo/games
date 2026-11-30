@@ -1,4 +1,5 @@
 import * as G from './rules.ts';
+import { Crew } from './robot.ts';
 import { read } from './input.ts';
 import { SONGS } from '../../shared/music.ts';
 import { TICK } from '../../shared/protocol.ts';
@@ -9,6 +10,7 @@ import { Phases } from '../../kit/match/phase.ts';
 import { Seats } from '../../kit/match/seats.ts';
 import { leaders, outcome } from '../../kit/match/standings.ts';
 import { Metered } from '../../kit/net/inbox.ts';
+import { isRobot } from '../../kit/robots.ts';
 
 type Player = G.PlayerView & { dying: number; inbox: Metered<G.Control>; held: boolean; holding: number };
 type Bomb = G.BombView & { owner: number };
@@ -30,8 +32,9 @@ export class BoomMatch implements GameMatch<G.View, G.Own, G.Input> {
   phase = new Phases<G.Phase>('countdown', 3);
   settle = 0; time = 0; winner = 0;
   result: string | null = null;
-  readonly size: number; // players who started this match
-  private gasDist: number[] = [];
+  readonly size: number; // players who started this match, robots included
+  private crew: Crew;
+  gasDist: number[] = [];
   private gasMax = 0; // radius that covers the whole map
   private level = 0; // how intense the battle music is
   private nextId = 1;
@@ -43,17 +46,20 @@ export class BoomMatch implements GameMatch<G.View, G.Own, G.Input> {
     this.ctx = ctx;
     this.settings = G.inEffect(ctx.settings);
     const roster = ctx.players(), active = roster.filter(p => p.connected);
-    const { grid, map, spawns } = G.generate(active.length, this.settings);
-    this.grid = grid; this.map = map; this.size = active.length;
-    this.players = new Seats(ctx, (id, color): Player => ({ id, color, x: 0, y: 0, angle: -Math.PI / 2, go: 0, aim: -Math.PI / 2, reload: 0, life: 'spectator', cooldown: 0, gas: 0, charge: 0, lives: 0, kills: 0, shield: 0, dying: 0, inbox: new Metered(), held: false, holding: 0 }));
+    this.players = new Seats(ctx, (id, color): Player => ({ id, color, x: 0, y: 0, angle: -Math.PI / 2, go: 0, aim: -Math.PI / 2, reload: 0, life: 'spectator', cooldown: 0, gas: 0, charge: 0, lives: 0, kills: 0, shield: 0, dying: 0, inbox: new Metered(), held: false, holding: 0 }), G.ROBOTS);
     for (const p of roster) this.players.add(p.id, p.color);
-    active.forEach((p, i) => Object.assign(this.players.find(p.id)!, grid.center(spawns[i]), { life: 'alive', lives: this.settings.lives }));
+    this.players.staff(G.robotsFor(this.settings, active.length));
+    const tanks = [...active, ...this.players.robots];
+    const { grid, map, spawns } = G.generate(tanks.length, this.settings);
+    this.grid = grid; this.map = map; this.size = tanks.length;
+    tanks.forEach((p, i) => Object.assign(this.players.find(p.id)!, grid.center(spawns[i]), { life: 'alive', lives: this.settings.lives }));
     if (this.settings.gas) {
       const center = grid.gasCenter(map);
       this.gasDist = grid.gasDistances(map, center);
       this.gasMax = Math.max(...this.gasDist.filter(Number.isFinite));
       this.gas = G.gasAt(center, 0, this.settings.time, this.gasMax);
     }
+    this.crew = new Crew(this);
     countIn(ctx, 3, 'battle', { seed: songs.seed(ctx, Math.floor(Math.random() * 2 ** 30), SONGS) });
   }
 
@@ -61,7 +67,7 @@ export class BoomMatch implements GameMatch<G.View, G.Own, G.Input> {
     this.mapDirty = true;
     const back = this.players.find(id);
     if (back) { this.letGo(back); back.inbox.reset(); }
-    else this.players.add(id, color);
+    else this.players.newcomer(id, color); // they wait for the next match, but no robot may wear their color
   }
   leave(id: number) { const p = this.players.find(id); if (p) this.letGo(p); }
   remove(id: number) { const p = this.players.find(id); if (p) this.players.drop(p); }
@@ -95,8 +101,11 @@ export class BoomMatch implements GameMatch<G.View, G.Own, G.Input> {
         p.life = 'ghost'; p.cooldown = 1; p.held = true; p.holding = 0;
         this.grid.toRim(p);
       }
-      p.inbox.drain(k => this.apply(p, k));
+      if (!isRobot(p.id)) p.inbox.drain(k => this.apply(p, k));
     }
+    // Robots go after people, and all of them see the same board: what they drop is only there for the next tick.
+    const orders = this.players.robots.map(p => [p, this.crew.control(p)] as const);
+    for (const [p, k] of orders) this.apply(p, k);
     for (const l of this.lobs) if ((l.left -= dt) <= 0) this.place(l.cell, l.owner, l.color, true);
     this.lobs = this.lobs.filter(l => l.left > 0);
     for (const b of this.bombs) {

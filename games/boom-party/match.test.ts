@@ -20,7 +20,7 @@ test('random maps: starts are sealed, escapable, and diggable to each other', ()
 });
 
 function setup(n: number, change: Partial<G.Settings> = {}) {
-  const t = testMatch(boomParty, n, change), { m: room, input } = t, ps = [...room.players.list];
+  const t = testMatch(boomParty, n, { robots: 0, ...change }), { m: room, input } = t, ps = [...room.players.list];
   t.until(m => m.phase.is('play'));
   let seq = 0;
   const go = (p: { id: number }, dx: number, dy: number, a: boolean, ticks = 1) => {
