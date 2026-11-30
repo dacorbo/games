@@ -9,7 +9,7 @@ import { angle as spin, clamp } from '../../kit/math.ts';
 /** `t` is ticks until it goes off. */
 export type Nade = { id: number; by: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number };
 /** `yaw` is which way it was put down, and `aim` and `pitch` where it points now. */
-export type Sentry = { id: number; by: number; x: number; y: number; z: number; yaw: number; aim: number; pitch: number; cool: number };
+export type Sentry = { id: number; by: number; x: number; y: number; z: number; yaw: number; aim: number; pitch: number; cool: number; /** Ticks until it goes. */ left: number };
 
 /** A grenade leaving a player's hand, a little above where they look. */
 export function toss(b: P.Body, k: K.Control, id: number, by: number): Nade {
@@ -58,6 +58,11 @@ export function placeFor(w: World, b: P.Body, yaw: number): { x: number; y: numb
   const y = floor.y + 0.02;
   // Its feet may overhang a small step, but not be inside one.
   return overlaps(w, x - HALF, y + 0.2, z - HALF, x + HALF, y + 1.1, z + HALF) ? null : { x, y: floor.y, z };
+}
+/** What keeps a sentry from being put down there: one of that side's own, given as `mine`, or a base of the other side. Height doesn't count. */
+export function crowded(w: World, side: number, x: number, z: number, mine: Iterable<{ x: number; z: number }>): 'sentry' | 'base' | null {
+  for (const s of mine) if (Math.hypot(s.x - x, s.z - z) < G.SENTRY_GAP) return 'sentry';
+  return w.bases.some(q => q.side !== side && Math.hypot(Math.max(q.x0 - x, 0, x - q.x1), Math.max(q.z0 - z, 0, z - q.z1)) < G.SENTRY_BASE) ? 'base' : null;
 }
 /** Turns a sentry to the nearest of these it can see in its arc. True if it fires now. */
 export function stepSentry(w: World, s: Sentry, foes: Iterable<P.Body>): boolean {

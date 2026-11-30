@@ -98,7 +98,7 @@ test('three minutes of robots on every map: never stuck, never firing at someone
   for (const [map] of MAPS.entries()) {
     const w = worldOf(map);
     await learn(w);
-    const { m } = setup(1, { map, mode: map % 2 ? G.TEAM_BATTLE : G.FREE_FOR_ALL, robots: 7, minutes: 3 }, w, map + 2), crew = (m as unknown as { crew: { steps(p: unknown): { k: K.Control }[]; robots: Map<number, { foe: number }> } }).crew, steps = crew.steps.bind(crew);
+    const { m } = setup(1, { map, mode: map % 2 ? G.FREE_FOR_ALL : G.TEAM_BATTLE, robots: 7, minutes: 3 }, w, map + 2), crew = (m as unknown as { crew: { steps(p: unknown): { k: K.Control }[]; robots: Map<number, { foe: number }> } }).crew, steps = crew.steps.bind(crew);
     const yaws = new Map<number, [number, number]>();
     crew.steps = p0 => {
       const p = p0 as PaintballMatch['players'][number], s = steps(p), k = s[0].k, was = yaws.get(p.id);

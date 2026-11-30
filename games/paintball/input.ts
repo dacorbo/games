@@ -1,5 +1,5 @@
 // Mouse, keys, controller and touch, as one held state and a place to look.
-import { CROUCH, FIRE, JUMP, MAX_PITCH, RELOAD, USE, holding, type Control } from './protocol.ts';
+import { CROUCH, FIRE, JUMP, MAX_PITCH, RELOAD, USE, ZOOM, holding, type Control } from './protocol.ts';
 import { GRENADE, ITEMS, MARKER, SENTRY, type Gun, type Item } from './rules.ts';
 import { isGun } from './physics.ts';
 import { MOVE, heldOf } from './held.ts';
@@ -195,7 +195,7 @@ export class Input {
     }
     this.wasFire = fire; this.wasSight = sight;
     this.zoom = this.active && isGun(this.item) && !this.spent && (this.zoomed || sight);
-    b |= holding(this.item);
+    b |= holding(this.item) | (this.zoom ? ZOOM : 0);
     return { b, side, fwd, yaw: this.yaw, pitch: this.pitch, dx, go };
   }
   /** Selects something, if they have it. The sights come down. */

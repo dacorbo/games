@@ -99,7 +99,7 @@ test('a lag spike: a little is made up for, the rest is dropped, and nothing is 
 test('nonsense is ignored', () => {
   const { m, go, input } = setup(2);
   const bad: unknown[] = [null, 1, 'x', [], {}, { a: 'run' }, { a: 'run', k: 5 }, { a: 'run', k: 'abc' }, { a: 'run', k: [null] }, { a: 'run', k: [[1, 0, 0, 0, 0]] }, { a: 'run', k: [[1, 0, 0, 0, 0, 0, 0]] },
-    { a: 'run', k: [[NaN, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[1e9, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[Number.MAX_SAFE_INTEGER, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[-1, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[1, 199, 0, 0, 0, 0]] }, { a: 'run', k: [[1, 0, 101, 0, 0, 0]] },
+    { a: 'run', k: [[NaN, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[1e9, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[Number.MAX_SAFE_INTEGER, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[-1, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[1, 256, 0, 0, 0, 0]] }, { a: 'run', k: [[1, 0, 101, 0, 0, 0]] },
     { a: 'run', k: [[1, 0, 0, 0, NaN, 0]] }, { a: 'run', k: [[1, 0, 0, 0, 0, 99999]] }, { a: 'run', k: [['1', 0, 0, 0, 0, 0]] }, { a: 'run', k: [[1, 0, 0.5, 0, 0, 0]] }, { a: 'run', k: Array(13).fill([1, 0, 0, 0, 0, 0]) }, { a: 'run', k: { length: 1, 0: [1, 0, 0, 0, 0, 0] } }];
   const was = JSON.stringify(m.players[0].body);
   for (const b of bad) for (const id of [1, 77, SPECTATOR]) input(id, b);
@@ -131,7 +131,7 @@ test('what the browser predicts is exactly what the server does, through jitter'
   m.view();
   for (let t = 1; t <= 600; t++) {
     const k = K.tidy({ b: (t % 90 < 5 ? K.JUMP : 0) | (t % 100 < 50 ? K.FIRE : 0) | (t % 130 > 100 ? K.CROUCH : 0), side: rnd() - 0.5, fwd: 1, yaw: t / 40, pitch: 0 });
-    P.step(w, body, k); if (P.trigger(body, k)) shots.push(t);
+    P.step(w, body, k); if (P.trigger(body, k, body)) shots.push(t);
     at[t] = strip(body); out.push(K.pack(t, k));
     if (rnd() < 0.4 || out.length >= 8) { m.input(1, { a: 'run', k: out }); out = []; }
     m.players[1].inbox.reset();
@@ -172,7 +172,7 @@ test('a splat: hit, out, score, feed, wait, back with a shield that shooting end
   assert.deepEqual(kinds, ['shot', 'hit', 'out']);
   assert.deepEqual(v.events.map(e => e.id), [...v.events.keys()].map(i => i + v.events[0].id));
   const hit = v.events[1] as K.GameEvent & { e: 'hit' };
-  assert.deepEqual([hit.by, hit.on, hit.left, hit.safe], [1, 2, 0, undefined]);
+  assert.deepEqual([hit.by, hit.on, hit.safe], [1, 2, undefined]);
   assert.ok(hit.n[0] < -0.9);
   assert.equal(v.teams![m.find(1)!.team], 1);
   const p = m.find(2)!, seen = v.players.find(q => q.id === 2)!;
@@ -194,16 +194,7 @@ test('a shield stops paint', () => {
   m.view(); go({ 1: { b: K.FIRE, yaw: -Math.PI / 2 } }); go({}, 10);
   assert.ok(m.find(2)!.alive);
   const e = m.view().events.find(q => q.e === 'hit') as K.GameEvent & { e: 'hit' };
-  assert.deepEqual([e.safe, e.left], [1, 1]);
-});
-
-test('three hits to splat', () => {
-  const { m, splat, go } = setup(2, { hits: 3 });
-  splat(1, 2); assert.equal(m.find(2)!.hurt, 1);
-  splat(1, 2); assert.ok(m.find(2)!.alive); assert.equal(m.view().players[1].hurt, 2);
-  splat(1, 2); assert.ok(!m.find(2)!.alive);
-  while (!m.find(2)!.alive) go();
-  assert.equal(m.find(2)!.hurt, 0);
+  assert.deepEqual(e.safe, 1);
 });
 
 test('friendly fire is off or on, and never earns points', () => {
@@ -224,7 +215,7 @@ test('hoppers empty and refill, and a held trigger through silence fires nothing
   assert.equal(p.marker.ammo, 0);
   const e = m.view().events;
   assert.deepEqual([e.filter(q => q.e === 'shot').length, e.filter(q => q.e === 'reload').length], [20, 1]);
-  go({}, 80); assert.equal(p.marker.ammo, 20);
+  go({}, 125); assert.equal(p.marker.ammo, 20);
   go({ 1: { b: K.FIRE } }); m.view();
   for (let i = 0; i < 60; i++) m.tick();
   assert.equal(m.view().events.filter(q => q.e === 'shot').length, 0);
@@ -357,14 +348,14 @@ test('taking over in another tab restarts the numbering and nothing else', () =>
 });
 
 test('leaving and coming back mid-life changes nothing, so a refresh is no use', () => {
-  const { m, go, put, leave, join } = setup(2, { hits: 3 }), p = put(2, 5, 5);
-  Object.assign(p, { hurt: 2, shield: 30 }); p.marker = { ...P.newMarker(), ammo: 3, reload: 40 };
+  const { m, go, put, leave, join } = setup(2), p = put(2, 5, 5);
+  Object.assign(p, { shield: 30 }); p.marker = { ...P.newMarker(), ammo: 3, reload: 40 };
   const was = structuredClone({ body: p.body, marker: p.marker });
   leave(2); go({}, 300); m.view();
   assert.ok(!p.alive && !m.viewFor(2).me);
   join(2);
   assert.deepEqual({ body: p.body, marker: p.marker }, was);
-  assert.deepEqual([p.alive, p.hurt, p.shield, p.life], [true, 2, 30, 1]);
+  assert.deepEqual([p.alive, p.shield, p.life], [true, 30, 1]);
   assert.ok(!m.view().events.some(e => e.e === 'back'));
   leave(2); leave(2); join(2); join(2); assert.equal(p.life, 1);
 });

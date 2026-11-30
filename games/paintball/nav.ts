@@ -317,8 +317,10 @@ export class Walker {
     const careful = t.by !== 'walk' || this.ways[1]?.by !== 'walk', k = t.ladder || t.by === 'jump' && !b.ground ? 10 : careful ? 2.5 : 8;
     if (t.low || this.ways[1]?.low && far(t) < 0.6) buttons |= K.CROUCH;
     if (t.by === 'jump' && b.ground && far(t) < 1.2) buttons |= K.JUMP;
+    // Harder while crouched, which is slow, or an edge is never quite stepped off.
+    const push = buttons & K.CROUCH && b.ground ? G.TUCK / G.CROUCH : 1;
     // Each axis by itself, so being a hair out of line with a gap is soon put right.
-    const pull = (d: number) => Math.abs(d) < 1e-4 ? 0 : Math.sign(d) * Math.max(0.02, Math.min(1, Math.abs(d) * k));
+    const pull = (d: number) => Math.abs(d) < 1e-4 ? 0 : Math.sign(d) * Math.max(0.02 * push, Math.min(1, Math.abs(d) * k * push));
     let wx = pull(tx - b.x), wz = pull(tz - b.z);
     const len = Math.hypot(wx, wz), look = yaw ?? (this.slow > 10 || !len ? 0 : Math.atan2(-wx, -wz)), s = Math.sin(look), c = Math.cos(look);
     if (len > 1) { wx /= len; wz /= len; }

@@ -25,17 +25,15 @@ export const splat = (vol: number) => ({ t, out, tone, hiss, crunch }: Kit) => {
   hiss(crunch, t, 0.09, vol * 0.28, out, ['lowpass', 1500, 300]); tone({ wave: 'sine', from: 260, to: 70, t, len: 0.1, vol: vol * 0.34, out });
 };
 /** You hit someone. */
-export const hit = ({ t, out, tone }: Kit) => { tone({ wave: 'p25', from: 1320, t, len: 0.05, vol: 0.2, out }); tone({ wave: 'p25', from: 1760, t: t + 0.05, len: 0.07, vol: 0.2, out }); };
 export const splatted = ({ t, out, n, tone, hiss, noise, duck }: Kit) => { [3, 5, 8].forEach((k, i) => tone({ wave: 'p25', from: n(k), t: t + i * 0.06, len: 0.12, vol: 0.22, out })); hiss(noise, t, 0.12, 0.16, out, ['lowpass', 1800, 400]); duck(); };
 /** It didn't count. */
 export const safe = ({ t, out, tone }: Kit) => { tone({ wave: 'triangle', from: 340, to: 300, t, len: 0.08, vol: 0.3, out }); };
-/** Someone hit you. */
-export const ouch = ({ t, out, tone, hiss, crunch }: Kit) => { hiss(crunch, t, 0.16, 0.4, out, ['lowpass', 1200, 250]); tone({ wave: 'sine', from: 330, to: 60, t, len: 0.2, vol: 0.5, out }); };
 export const out = ({ t, out, n, tone, hiss, crunch, duck }: Kit) => { hiss(crunch, t, 0.3, 0.5, out, ['lowpass', 1100, 160]); [6, 4, 2, 0].forEach((k, i) => tone({ wave: 'p50', from: n(k), t: t + 0.05 + i * 0.09, len: 0.12, vol: 0.2, out })); duck(); };
-export const reload = (vol: number) => ({ t, out, tone, hiss, noise }: Kit) => {
+/** As long as the reload, in seconds, so anyone near can hear when it will be over. */
+export const reload = (vol: number, long: number) => ({ t, out, tone, hiss, noise }: Kit) => {
   tone({ wave: 'p50', from: 190, to: 120, t, len: 0.05, vol: vol * 0.3, out });
-  for (let i = 0; i < 9; i++) { tone({ wave: 'triangle', from: 900 + (i * 137) % 500, to: 500, t: t + 0.4 + i * 0.065, len: 0.04, vol: vol * 0.22, out }); hiss(noise, t + 0.4 + i * 0.065, 0.02, vol * 0.08, out, ['highpass', 3000]); }
-  tone({ wave: 'p50', from: 160, to: 320, t: t + 1.18, len: 0.06, vol: vol * 0.3, out });
+  for (let i = 0; i * 0.065 < long - 0.75; i++) { tone({ wave: 'triangle', from: 900 + (i * 137) % 500, to: 500, t: t + 0.4 + i * 0.065, len: 0.04, vol: vol * 0.22, out }); hiss(noise, t + 0.4 + i * 0.065, 0.02, vol * 0.08, out, ['highpass', 3000]); }
+  tone({ wave: 'p50', from: 160, to: 320, t: t + long - 0.12, len: 0.06, vol: vol * 0.3, out });
 };
 export const empty = ({ t, out, tone }: Kit) => { tone({ wave: 'p50', from: 240, to: 200, t, len: 0.03, vol: 0.2, out }); };
 /** The hill is yours, or it isn't. */

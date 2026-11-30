@@ -22,14 +22,14 @@ function play(lag: number, n: number, control: (t: number) => Partial<K.Control>
     if (!drop(m.k[0][0])) up.push({ at: t + lag, k: m.k });
     while (up[0]?.at <= t) for (const p of up.shift()!.k) {
       const { seq, k } = K.unpack(p)!;
-      P.step(w, server, k); if (P.trigger(server, k)) theirs.push(P.fire(server, k, 7, seq));
+      P.step(w, server, k); if (P.trigger(server, k, server)) theirs.push(P.fire(server, server, k, 7, seq));
       ack = seq;
     }
     if (t % 2) down.push({ at: t + lag, own: { ack, me: JSON.parse(JSON.stringify(server)), life: 1 } });
   }
   return { ahead, server, worst, mine, theirs };
 }
-const roam = (t: number) => ({ fwd: 1, side: Math.sin(t / 40), yaw: t / 50, b: (t % 90 < 5 ? K.JUMP : 0) | (t % 130 > 100 ? K.CROUCH : 0) | K.FIRE, pitch: 0.1 });
+const roam = (t: number) => ({ fwd: 1, side: Math.sin(t / 40), yaw: t / 50, b: (t % 90 < 5 ? K.JUMP : 0) | (t % 130 > 100 ? K.CROUCH : 0) | (t % 70 > 30 ? K.ZOOM : 0) | K.FIRE, pitch: 0.1 });
 
 test('with a steady connection the guess is never corrected, whatever the lag', () => {
   for (const lag of [0, 3, 10]) assert.ok(play(lag, 600, roam).worst < 1e-9, `lag ${lag}`);

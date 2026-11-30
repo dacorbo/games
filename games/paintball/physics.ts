@@ -6,10 +6,10 @@ import { crosses, groundAt, ladderAt, overlaps, segment, slide, wadeDepth, type 
 
 /** x, y, z is the middle of the feet. Plain numbers, so JSON carries it exactly and `{ ...body }` copies it. */
 export type Body = { x: number; y: number; z: number; vx: number; vy: number; vz: number; crouch: boolean; ground: boolean; climb: boolean; wade: boolean; /** Whose bases they may go into, or -1 for any. */ side: number };
-/** The gun they came in with: ticks until it can fire again, and until its hopper is full. */
-export type Marker = { gun: G.Gun; ammo: number; cool: number; reload: number };
+/** The gun they came in with: ticks until it can fire again, and until its hopper is full. `loose` is how far it may stray for how they stand, `heat` how hot its barrel is, and `warm` the ticks until that starts to cool. */
+export type Marker = { gun: G.Gun; ammo: number; cool: number; reload: number; loose: number; heat: number; warm: number };
 export const newBody = (x: number, y: number, z: number, side = G.SOLO): Body => ({ x, y, z, vx: 0, vy: 0, vz: 0, crouch: false, ground: false, climb: false, wade: false, side });
-export const newMarker = (gun: G.Gun = G.MARKER): Marker => ({ gun, ammo: G.GUNS[gun].hopper, cool: 0, reload: 0 });
+export const newMarker = (gun: G.Gun = G.MARKER): Marker => ({ gun, ammo: G.GUNS[gun].hopper, cool: 0, reload: 0, loose: G.LOOSE.stand, heat: 0, warm: 0 });
 /** Whether something is a gun, rather than thrown or placed. */
 export const isGun = (i: G.Item): i is G.Gun => i <= G.SNIPER;
 export const heightOf = (b: { crouch: boolean }) => (b.crouch ? G.LOW : G.TALL);
@@ -66,7 +66,7 @@ export function step(w: World, b: Body, k: K.Control): void {
   if (len > 1) { side /= len; fwd /= len; }
   const s = Math.sin(k.yaw), c = Math.cos(k.yaw), dx = c * side - s * fwd, dz = -s * side - c * fwd;
   b.wade = wadeDepth(w, b.x, b.y, b.z) > 0.1;
-  const speed = (b.crouch ? G.CROUCH : G.RUN) * (b.wade ? G.WADE : 1), wx = dx * speed, wz = dz * speed;
+  const speed = (b.crouch ? b.ground ? G.CROUCH : G.TUCK : G.RUN) * (b.wade ? G.WADE : 1), wx = dx * speed, wz = dz * speed;
   if (b.ground || b.climb || len) {
     const a = (b.ground || b.climb ? G.GROUND_ACCEL : G.AIR_ACCEL) * TICK, ex = wx - b.vx, ez = wz - b.vz, e = Math.sqrt(ex * ex + ez * ez);
     if (e <= a) { b.vx = wx; b.vz = wz; } else { b.vx += ex / e * a; b.vz += ez / e * a; }
@@ -117,28 +117,43 @@ export function unstick(w: World, b: Body): void {
 }
 const WAYS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
+/** How far a ball may stray once they have held this for a while. */
+export function looseOf(b: Body, gun: G.Gun, zoom: boolean): number {
+  const L = G.LOOSE;
+  if (!b.ground || b.climb) return L.air;
+  const still = Math.hypot(b.vx, b.vz) < G.STILL;
+  if (gun === G.SNIPER && still) return zoom ? 0 : L.stand;
+  return (still ? b.crouch ? L.low : L.stand : b.crouch ? L.creep : L.run) * (zoom ? G.ZOOM_STEADY : 1);
+}
+/** How far a ball fired now may stray. */
+export const spreadOf = (m: Marker) => m.loose + Math.max(0, m.heat - G.WARM) * G.HEAT_LOOSE;
 /** Runs the marker for one tick. True if a ball leaves it now, and then `fire` makes the ball. Call after step(). */
-export function trigger(m: Marker, k: K.Control): boolean {
+export function trigger(m: Marker, k: K.Control, b: Body): boolean {
+  const to = looseOf(b, m.gun, !!(k.b & K.ZOOM) && !m.reload && isGun(K.itemOf(k)));
+  m.loose = m.loose - to < 0.0005 ? to : m.loose + (to - m.loose) * G.STEADY;
+  if (m.warm > 0) m.warm--;
+  else m.heat = Math.max(0, m.heat - G.COOL);
   if (m.cool > 0) m.cool--;
   const item = K.itemOf(k);
   const g = G.GUNS[m.gun];
-  if (m.reload > 0 && --m.reload === 0) m.ammo = g.hopper;
+  if (m.reload > 0 && --m.reload === 0) { m.ammo = g.hopper; m.heat = 0; }
   if (!m.reload && m.ammo < g.hopper && (m.ammo === 0 || k.b & K.RELOAD)) m.reload = g.reload;
   if (!(k.b & K.FIRE) || !isGun(item) || m.cool || m.reload || !m.ammo) return false;
   m.cool = g.fire;
+  if (m.gun === G.MARKER) { m.heat = Math.min(G.HOT, m.heat + 1); m.warm = G.COOL_AFTER; }
   if (--m.ammo === 0) m.reload = g.reload;
   return true;
 }
 
 /** `t` is ticks left to fly, and `g` how hard it is pulled down. */
 export type Ball = { g: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number };
-/** A ball from a player's eye. The spread depends only on who fired it and on which control, so the browser guesses it exactly. */
-export function fire(b: Body, k: K.Control, id: number, seq: number, gun: G.Gun = G.MARKER): Ball {
-  return shot(b.x, eyeOf(b), b.z, k.yaw, k.pitch, id, seq, gun);
+/** A ball from a player's eye. Where in its spread it goes depends only on who fired it and on which control, so the browser guesses it exactly. */
+export function fire(b: Body, m: Marker, k: K.Control, id: number, seq: number): Ball {
+  return shot(b.x, eyeOf(b), b.z, k.yaw, k.pitch, id, seq, m.gun, spreadOf(m));
 }
 /** A ball from anywhere, spread by `id` and `seq`. */
-export function shot(x: number, y: number, z: number, yaw0: number, pitch0: number, id: number, seq: number, gun: G.Gun): Ball {
-  const { speed, gravity, spread, life } = G.GUNS[gun];
+export function shot(x: number, y: number, z: number, yaw0: number, pitch0: number, id: number, seq: number, gun: G.Gun, spread = 0): Ball {
+  const { speed, gravity, life } = G.GUNS[gun];
   const n = Math.imul(Math.imul(id + 77, 0x9e3779b1) ^ seq, 0x85ebca6b), m = Math.imul(n ^ n >>> 15, 0xc2b2ae35), r = (m ^ m >>> 13) >>> 0;
   const yaw = yaw0 + ((r & 0xffff) / 0xffff - 0.5) * 2 * spread, pitch = pitch0 + ((r >>> 16) / 0xffff - 0.5) * 2 * spread, c = Math.cos(pitch) * speed;
   return { x, y, z, vx: -Math.sin(yaw) * c, vy: Math.sin(pitch) * speed, vz: -Math.cos(yaw) * c, t: life, g: gravity };

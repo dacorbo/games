@@ -10,8 +10,7 @@ export const SETTINGS = {
   map: { label: 'Map', value: -1, options: [[-1, 'Surprise me'], ...MAP_NAMES.map((n, i): [number, string] => [i, n])] },
   minutes: { label: 'Match length', value: 5, options: [[3, '3 min'], [5, '5 min'], [8, '8 min'], [10, '10 min']] },
   goal: { label: 'Score to win', value: 0, options: [[0, 'No limit'], [10, '10'], [25, '25'], [50, '50']] },
-  hits: { label: 'Hits to splat', value: 1, options: [[1, '1'], [2, '2'], [3, '3']] },
-  respawn: { label: 'Respawn', value: 5, options: [[2, '2 sec'], [3, '3 sec'], [5, '5 sec']] },
+  respawn: { label: 'Respawn', value: 5, options: [[3, '3 sec'], [5, '5 sec']] },
   robots: { label: 'Robots', value: -1, options: [[-1, '3, only when alone'], [0, 'None'], [1, '1'], [2, '2'], [3, '3'], [5, '5'], [7, '7']] },
   skill: { label: 'Robots are', value: 1, options: [[0, 'Easy'], [1, 'Normal'], [2, 'Hard']] },
   friendly: { label: 'Friendly fire', value: 0, options: [[0, 'Off'], [1, 'On']] },
@@ -47,19 +46,30 @@ export const COUNTDOWN = 3, SHIELD = 2, OVER = 6;
 
 // The player, in metres and seconds. `y` is always the feet.
 export const HALF = 0.3, TALL = 1.8, LOW = 1.2, EYE = 1.65, EYE_LOW = 1.05;
-export const RUN = 6, CROUCH = 3, WADE = 0.7, CLIMB = 3.5;
+/** TUCK is crouching off the ground, which a jump up into a crawl space needs. */
+export const RUN = 6, CROUCH = 2, TUCK = 3, WADE = 0.7, CLIMB = 3.5;
 export const STEP_UP = 0.55, JUMP_UP = 1.15, JUMP = 7, GRAVITY = 20, FALL = 30;
 export const GROUND_ACCEL = 60, AIR_ACCEL = 14;
 /** How close a player's middle may come to the edge of the world. */
 export const EDGE = 0.5;
 
 // The marker and its balls.
-export const HOPPER = 20, FIRE_TICKS = 10, RELOAD_TICKS = ticks(1.3);
-export const BALL_SPEED = 45, BALL_GRAVITY = 6, BALL_TICKS = ticks(2), BALL_R = 0.07, SPREAD = 0.008;
-/** One of these is chosen for each life. `zoom` is how many times nearer it brings things, and changes nothing but the view. */
+export const HOPPER = 20, FIRE_TICKS = 10, RELOAD_TICKS = ticks(2);
+export const BALL_SPEED = 45, BALL_GRAVITY = 6, BALL_TICKS = ticks(2), BALL_R = 0.07;
+/** How far to either side a ball may stray, in radians, by what whoever fires it is doing. Getting looser is instant, and steadying takes about 0.3 seconds, at STEADY of what is left each tick. */
+export const LOOSE = { low: 0.006, stand: 0.014, creep: 0.0225, run: 0.03, air: 0.08 }, STEADY = 0.15;
+/** Slower than this is standing still, in metres a second. */
+export const STILL = 0.5;
+/** What zooming in leaves of that, except in the air. */
+export const ZOOM_STEADY = 0.8;
+/** The marker's barrel heats by one a ball, up to HOT. Past WARM, each adds HEAT_LOOSE. It starts to cool COOL_AFTER ticks after a ball, and is cold again in a second at most. */
+export const WARM = 4, HOT = 16, HEAT_LOOSE = 0.0025, COOL_AFTER = ticks(0.2), COOL = HOT / 60;
+/** Hot enough to steam. */
+export const STEAM = 8;
+/** One of these is chosen for each life. `zoom` is how many times nearer it brings things, and steadies the aim a little. */
 export const GUNS = [
-  { name: 'Marker', hopper: HOPPER, fire: FIRE_TICKS, reload: RELOAD_TICKS, speed: BALL_SPEED, gravity: BALL_GRAVITY, life: BALL_TICKS, spread: SPREAD, zoom: 1.4 },
-  { name: 'Sniper', hopper: 5, fire: ticks(1.25), reload: ticks(1.6), speed: 110, gravity: 2, life: ticks(2.5), spread: 0, zoom: 4 },
+  { name: 'Marker', hopper: HOPPER, fire: FIRE_TICKS, reload: RELOAD_TICKS, speed: BALL_SPEED, gravity: BALL_GRAVITY, life: BALL_TICKS, zoom: 1.4 },
+  { name: 'Sniper', hopper: 5, fire: ticks(1.25), reload: ticks(4), speed: 110, gravity: 2, life: ticks(2.5), zoom: 4 },
 ] as const;
 export const MARKER = 0, SNIPER = 1;
 export type Gun = typeof MARKER | typeof SNIPER;
@@ -69,12 +79,16 @@ export const GRENADE = 2, SENTRY = 3;
 export type Item = Gun | typeof GRENADE | typeof SENTRY;
 export const ITEMS = ['Marker', 'Sniper', 'Grenade', 'Sentry'] as const;
 /** Splats in a row, without being splatted, that earn one of each. Every time, so twice as many earn two. */
-export const GRENADE_STREAK = 5, SENTRY_STREAK = 40;
+export const GRENADE_STREAK = 3, SENTRY_STREAK = 10;
 /** Ticks between two uses. */
 export const USE_TICKS = ticks(0.6);
 export const TOSS = 17, NADE_GRAVITY = 16, FUSE = ticks(1.6), BLAST = 5;
-/** How far a sentry sees, how far it turns to either side (so 40 degrees in all), and how fast. It lasts until the match ends or its owner leaves. */
-export const SENTRY_RANGE = 20, SENTRY_ARC = 20 * Math.PI / 180, SENTRY_TURN = 2.5, SENTRY_FIRE = ticks(0.4);
+/** How far a sentry sees, how far it turns to either side (so 40 degrees in all), and how fast. */
+export const SENTRY_RANGE = 20, SENTRY_ARC = 20 * Math.PI / 180, SENTRY_TURN = 2.5, SENTRY_FIRE = ticks(0.4), SENTRY_SPREAD = 0.008;
+/** How long a sentry lasts, unless its owner leaves, and how long before its end it blinks. */
+export const SENTRY_LIFE = ticks(90), SENTRY_ENDS = ticks(10);
+/** Metres along the ground between sentries of one side, and from the walls of any base its owner may be kept out of. Without teams that is both. */
+export const SENTRY_GAP = 15, SENTRY_BASE = 10;
 
 /** How many old paint marks the server remembers for newcomers. Browsers may keep more. */
 export const PAINT_KEPT = 300, FEED_KEPT = 5;

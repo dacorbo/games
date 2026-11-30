@@ -28,7 +28,7 @@ export class Predictor {
     const before = this.me, fresh = own.life !== this.life || !before;
     const me = this.me = { ...own.me };
     this.life = own.life ?? -1;
-    this.keys.snap(own.ack, play ? k => { P.step(w, me, k); P.trigger(me, k); } : null);
+    this.keys.snap(own.ack, play ? k => { P.step(w, me, k); P.trigger(me, k, me); } : null);
     const dx = fresh ? 0 : me.x - before!.x, dy = fresh ? 0 : me.y - before!.y, dz = fresh ? 0 : me.z - before!.z;
     if (fresh || Math.hypot(dx, dy, dz) > JUMP) this.still();
     else {
@@ -47,7 +47,7 @@ export class Predictor {
     // Too far behind to guess any further. The server will catch us up.
     if (full || !me || !play) return null;
     P.step(w, me, k);
-    return P.trigger(me, k) ? P.fire(me, k, id, seq, me.gun) : null;
+    return P.trigger(me, k, me) ? P.fire(me, me, k, id, seq) : null;
   }
   private hold() { if (this.me) { this.was.x = this.me.x; this.was.y = this.me.y; this.was.z = this.me.z; } }
   /** Controls to send now. */

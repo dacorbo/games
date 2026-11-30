@@ -4,7 +4,7 @@ import * as G from './rules.ts';
 import * as K from './protocol.ts';
 import * as P from './physics.ts';
 import * as S from './sounds.ts';
-import { placeFor } from './gear.ts';
+import { crowded, placeFor } from './gear.ts';
 import { bake, type Baked } from './bake.ts';
 import { Guns, Hud } from './hud.ts';
 import { FOV, Input, SENS, type Prefs } from './input.ts';
@@ -46,7 +46,7 @@ const CONTROLS = {
 type Seen = { time: number; v: K.View };
 type Ball = { b: number; by: number; seq: number; ball: P.Ball; c: string; /** Where it is drawn from, until it has caught up with where it is. */ dx: number; dy: number; dz: number; age: number; px: number; py: number; pz: number; spent: boolean; seed: number; gun: G.Gun; /** Fired by us, and not by a sentry of ours. */ mine: boolean };
 type Body = { x: number; y: number; z: number; yaw: number; pitch: number; vx: number; vz: number; shown: boolean; stride: number; pace: number; crouch: number; kick: number; load: number; out: number; paint: string; light: Float32Array; next: number; f: number; life: number; fy: number };
-type Drop = { x: number; y: number; z: number; vx: number; vy: number; vz: number; s: number; at: number; life: number; c: string };
+type Drop = { x: number; y: number; z: number; vx: number; vy: number; vz: number; s: number; at: number; life: number; c: string; /** Steam, which rises. */ rise?: true };
 
 /** Throws if there is no WebGL. `say` shows a message in place of the game, or null to show the game. */
 export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null) => void): Screen<K.View, K.Own> {
@@ -244,8 +244,8 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
         balls = balls.filter(b => b.b !== e.b);
         const c = ballColor(e.by);
         if (e.on !== myId) burst(e.at, e.n, c, e.safe ? 5 : 14);
-        if (e.by === myId && e.on !== myId) { hud.hit(e.safe ? 'safe' : e.left ? 'hit' : 'out'); tell(e.safe ? S.safe : e.left ? S.hit : S.splatted); }
-        else if (e.on === myId) { if (e.safe) tell(S.safe); else if (e.left) { hud.mask(c, e.b, false); tell(S.ouch); } }
+        if (e.by === myId && e.on !== myId) { hud.hit(e.safe ? 'safe' : 'out'); tell(e.safe ? S.safe : S.splatted); }
+        else if (e.on === myId) { if (e.safe) tell(S.safe); }
         else sound(S.splat, e.at[0], e.at[1], e.at[2]);
         break;
       }
@@ -254,7 +254,7 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
         const b = body(e.on), c = ballColor(e.by);
         b.out = 0; b.paint = c;
         if (e.on === myId) {
-          hud.mask(c, e.id, true); tell(S.out);
+          hud.mask(c, e.id); tell(S.out);
           b.x = me.x; b.y = me.y; b.z = me.z; b.yaw = input.yaw; b.shown = true;
         }
         if (b.shown) { const n = [0, 1, 0] as const; burst([b.x, b.y + 1.1, b.z], n, c, 22); }
@@ -263,9 +263,11 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
       }
       case 'back': { const b = body(e.on); b.out = -1; if (e.on === myId) cameAt = e.at; else sound(() => S.back, e.at[0], e.at[1], e.at[2], 0.4); break; }
       case 'hill': { const m = me0(v); tell(S.hill(m ? (teams() ? m.team === e.by : e.by === myId) : true)); break; }
-      case 'reload': { const b = body(e.by); b.load = 0; if (e.by !== myId) sound(S.reload, b.x, b.y, b.z, 0.5); break; }
+      case 'reload': { const b = body(e.by); b.load = 0; if (e.by !== myId) sound(vol => S.reload(vol, reloadOf(player(e.by)?.f ?? 0)), b.x, b.y, b.z, 0.5); break; }
     }
   }
+
+  const reloadOf = (f: number) => G.GUNS[f & K.SNIPING ? G.SNIPER : G.MARKER].reload * TICK;
 
   // ---- paint in the air ----
   function add(b: Ball) { balls.push(b); if (balls.length > 220) balls.shift(); return b; }
@@ -330,9 +332,9 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
       b.dx = q * 0.2 - s * 0.6; b.dz = -s * 0.2 - q * 0.6; b.dy = -0.2 + low * 0.5;
       kick = 1; sound(m.gun === G.SNIPER ? S.snipe : S.shot, cam.x, cam.y, cam.z, 0.8);
     }
-    if (!could && m.reload > 0) tell(S.reload(0.9));
+    if (!could && m.reload > 0) tell(S.reload(0.9, G.GUNS[m.gun].reload * TICK));
     if (c.b & K.FIRE && m.reload > 0 && !dry) { tell(S.empty); dry = 1; } else if (!(c.b & K.FIRE) || !m.reload) dry = 0;
-    if (c.b & K.USE && input.item === G.SENTRY && !placeFor(world, m, c.yaw)) { hud.say('No room for it here', performance.now() / 1000); tell(S.empty); }
+    if (c.b & K.USE && input.item === G.SENTRY) { const s = site(m, c.yaw); if (typeof s === 'string') { hud.say(s, performance.now() / 1000); tell(S.empty); } }
     // Steps are climbed smoothly.
     const rise = m.y - y;
     if (m.ground && wasGround && Math.abs(rise) > 0.12 && Math.abs(rise) < 0.7) climb.tick(rise);
@@ -341,6 +343,13 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
     wasGround = m.ground;
     const v = Math.hypot(m.vx, m.vz);
     if (m.ground || m.climb) { stepped += (m.climb ? Math.abs(m.vy) : v) * TICK; if (stepped > (m.crouch ? 1.6 : 2.3)) { stepped = 0; if (!m.crouch) tell(S.foot(0.8, m.wade)); } }
+  }
+  /** Where a sentry would stand, or why it can't. */
+  function site(m: P.Body, yaw: number) {
+    const at = placeFor(world!, m, yaw), side = player(myId)?.team ?? G.SOLO;
+    if (!at) return 'No room for it here';
+    const why = crowded(world!, side, at.x, at.z, (snap!.sentries ?? []).filter(s => s.by === myId || side >= 0 && player(s.by)?.team === side).map(s => ({ x: s.p[0], z: s.p[2] })));
+    return why === 'sentry' ? 'Too close to another sentry' : why === 'base' ? teams() ? 'Too close to their base' : 'Too close to a base' : at;
   }
   function cycle(d: number) {
     const ids = [0, ...snap!.players.filter(p => !(p.f & K.AWAY)).map(p => p.id)], i = ids.indexOf(auto ? 0 : watching);
@@ -527,12 +536,14 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
       else r.reset().move(x, y, z).ry(b.seed * 1.7 + b.age * 9).rx(b.age * 7).box(0.14, 0.14, 0.14, b.c);
     }
     t.light = AIR;
+    steam(now);
     kits(now);
     let n = 0;
     for (const d of drops) {
       d.at += dt;
       if (d.at > d.life) continue;
-      d.vy -= 11 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
+      if (!d.rise) d.vy -= 11 * dt;
+      d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
       const s = d.s * Math.min(1, (d.life - d.at) / 0.15);
       r.reset().move(d.x, d.y, d.z).box(s, s, s, d.c);
       drops[n++] = d;
@@ -560,6 +571,16 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
     // Behind the scope there is only the scope.
     if (!scoped()) hands(h.rig.reset().ry(input.yaw).rx(input.pitch), hold);
   }
+  let steamAt = 0;
+  /** Off hot barrels. */
+  function steam(now: number) {
+    if (still() || now < steamAt) return;
+    steamAt = now + 0.07;
+    const puff = (x: number, y: number, z: number, yaw: number, s: number) => drops.push({ x, y, z, vx: -Math.sin(yaw) * 0.3 + (Math.random() - 0.5) * 0.3, vy: 0.6 + Math.random() * 0.4, vz: -Math.cos(yaw) * 0.3 + (Math.random() - 0.5) * 0.3, s: s * (0.7 + Math.random() * 0.6), at: 0, life: 0.5, c: '#f4f4f0', rise: true });
+    for (const p of snap!.players) { const d = body(p.id); if (p.id !== myId && d.shown && d.out < 0 && d.f & K.STEAMING) puff(d.x - Math.sin(d.yaw) * 0.9, d.y + (d.crouch > 0.5 ? 0.85 : 1.3), d.z - Math.cos(d.yaw) * 0.9, d.yaw, 0.09); }
+    const m = ahead.me, s = Math.sin(input.yaw), q = Math.cos(input.yaw), p = Math.cos(input.pitch), side = 0.26 * (1 - zoom);
+    if (m && !spectating && m.heat > G.STEAM) puff(cam.x - s * p * 1.2 + q * side, cam.y + Math.sin(input.pitch) * 1.2 - 0.26, cam.z - q * p * 1.2 - s * side, input.yaw, 0.03);
+  }
   /** Grenades and sentries, a moment ago like everyone else, and where a sentry of yours would go. */
   function kits(now: number) {
     const t = field.things, r = t.rig, { a, b, f } = past.at(now, BEHIND), lit = (x: number, y: number, z: number) => { field.light(x, y, z, scratch); t.light = scratch; };
@@ -571,12 +592,13 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
     for (const p of b.v.sentries ?? []) {
       const q = a.v.sentries?.find(o => o.id === p.id) ?? p, [x, y, z] = p.p;
       lit(x, y + 0.8, z);
+      if (p.end && Math.sin(now * 14) > 0.3) t.light = GLOW;
       sentry(r.reset().move(x, y, z), ballColor(p.by), p.yaw, q.aim + turn(p.aim - q.aim) * f, mix(q.pitch, p.pitch, f));
     }
     const m = ahead.me;
     if (m && !spectating && input.item === G.SENTRY && input.stock[G.SENTRY] && snap!.phase === 'play') {
-      const at = placeFor(world!, m, input.yaw);
-      if (at) {
+      const at = site(m, input.yaw);
+      if (typeof at !== 'string') {
         t.light = GLOW;
         sentry(r.reset().move(at.x, at.y, at.z), colorOf(player(myId)), input.yaw, input.yaw, 0);
         for (const s of [-1, 1]) r.reset().move(at.x, at.y + 0.06, at.z).ry(input.yaw + s * G.SENTRY_ARC).box(0.06, 0.03, 5, '#ffcf3f', 0, 0, -2.9);
@@ -627,7 +649,8 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
       const c = hl.state === 'contested' ? '#ffcf3f' : hl.by === null ? '#f4ecd6' : teams() ? G.TEAM_COLORS[hl.by] : colorOf(player(hl.by));
       hud.hill(true, cx, cy, cx !== x || cy !== y, c, `${Math.round(Math.hypot(z.x - cam.x, z.y + 1 - cam.y, z.z - cam.z))} m`);
     } else hud.hill(false, 0, 0, false, '', '');
-    hud.update({ v: snap!, own, now, myId, spectating, gun: m?.gun ?? G.MARKER, item: input.item, scoped: alive && scoped(), ammo: m?.ammo ?? 0, reload: m?.reload ?? 0, alive, watching, auto, scores: input.scores || boardOn, cam: !!chased, safe: !!m && !!baseAt(world!, m.x, m.y, m.z), pick: pickable() && !input.menu ? input.gun : null, settings });
+    const gap = m && P.isGun(input.item) ? P.spreadOf(m) * h / 2 / Math.tan(field.cam.fov * Math.PI / 360) : 0;
+    hud.update({ v: snap!, gap, own, now, myId, spectating, gun: m?.gun ?? G.MARKER, item: input.item, scoped: alive && scoped(), ammo: m?.ammo ?? 0, reload: m?.reload ?? 0, alive, watching, auto, scores: input.scores || boardOn, cam: !!chased, safe: !!m && !!baseAt(world!, m.x, m.y, m.z), pick: pickable() && !input.menu ? input.gun : null, settings });
     if (spectating) ctx.hint(`${watching ? `Watching ${hud.name(watching)}` : 'The whole field'}. ${forDevice({
       keys: `Left and right change who you watch${auto ? '' : ', Space lets it choose'}. B shows the scores.`,
       pad: `Left and right change who you watch${auto ? '' : ', A lets it choose'}. Y shows the scores.`,

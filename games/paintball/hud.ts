@@ -33,6 +33,8 @@ const Table = ({ groups, hill }: Board) => h('table', null, groups.map((g, i) =>
     p.nums.map(n => h('td', null, n)))))));
 export type State = {
   v: K.View; own: K.Own; now: number; myId: number; spectating: boolean;
+  /** How far from the middle of the screen the next ball may go, in pixels. */
+  gap: number;
   gun: G.Gun; item: G.Item; scoped: boolean; ammo: number; reload: number; alive: boolean;
   /** Who is being watched, by a spectator. 0 is the whole field. */
   watching: number; auto: boolean;
@@ -52,7 +54,8 @@ export const Guns = ({ on, choose }: { on: G.Gun; choose: (g: G.Gun) => void }) 
 
 export class Hud {
   readonly root = el('div', 'pb-hud');
-  private cross = el('div', 'pb-cross', el('i', ''), el('b', ''));
+  private cross = el('div', 'pb-cross', el('s', ''), el('s', ''), el('s', ''), el('s', ''), el('i', ''));
+  private wide = 0;
   private cells = Array.from({ length: G.HOPPER }, () => el('i', ''));
   private count = el('span', '');
   private ammo = el('div', 'pb-ammo', el('div', '', ...this.cells), this.count);
@@ -68,7 +71,7 @@ export class Hud {
   private signal: AbortSignal;
   private myId: number;
   /** In the order they are drawn over each other. */
-  private picks; private top; private status; private feed; private health; private bar; private big; private sub; private note; private board;
+  private picks; private top; private status; private feed; private bar; private big; private sub; private note; private board;
   constructor(stage: HTMLElement, signal: AbortSignal, people: () => readonly Person[], myId: number, choose: (g: G.Gun) => void) {
     this.people = people; this.myId = myId; this.signal = signal;
     this.splash.className = 'pb-splash'; this.splash.hidden = true;
@@ -81,7 +84,6 @@ export class Hud {
     this.status = this.part<string>('pb-status', s => s);
     this.feed = this.part<Line[]>('pb-feed', lines => lines.map(l => h('p', { key: l.key, class: l.me ? 'me' : '' }, h(Who, l.by), l.on ? [' splatted ', h(Who, l.on)] : ' splatted themselves')));
     this.root.append(this.ammo);
-    this.health = this.part<{ left: number; of: number }>('pb-health', m => Array.from({ length: m.of }, (_, i) => h('i', { class: i < m.left ? '' : 'e' })));
     this.bar = this.part<Bar>('pb-bar', m => [
       m.slots.map((s, i) => h('div', { key: i, class: `${s.on ? 'on ' : ''}${s.n === 0 ? 'none' : ''}` }, h('kbd', null, s.key), s.name, s.n ? h('b', null, `×${s.n}`) : null)),
       h('p', { key: 'streak' }, m.streak ? `${m.streak} in a row` : ''),
@@ -107,25 +109,25 @@ export class Hud {
     if (this.lines.length > 5) this.lines.shift();
   }
   clearFeed() { this.lines = []; }
-  hit(kind: 'hit' | 'out' | 'safe') { this.cross.className = 'pb-cross'; replay(this.cross, kind); }
+  hit(kind: 'out' | 'safe') { this.cross.className = 'pb-cross'; replay(this.cross, kind); }
   say(s: string, now: number) { this.note.show(s); this.noteAt = now; }
   /** Paint all over your mask. */
-  mask(c: string, seed: number, full: boolean) {
+  mask(c: string, seed: number) {
     const cv = this.splash, W = 64, H = 36, g = cv.getContext('2d', { willReadFrequently: true })!, off = cv.hidden || cv.classList.contains('off');
     if (cv.width !== W) { cv.width = W; cv.height = H; }
     const img = off ? g.createImageData(W, H) : g.getImageData(0, 0, W, H), n = parseInt(c.slice(1), 16), rnd = chance(seed);
     const dot = (x: number, y: number, white = 0) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= W || y >= H) return; const o = (y * W + x) * 4; for (let k = 0; k < 3; k++) { const v = n >> 16 - k * 8 & 255; img.data[o + k] = v + (255 - v) * white; } img.data[o + 3] = 255; };
-    for (let i = 0; i < (full ? 10 : 3); i++) {
-      const x = W * (0.5 + (rnd() - 0.5) * 1.05), y = H * (0.5 + (rnd() - 0.5) * 1.05), R = (full && i < 3 ? 7 : 3.5) + rnd() * 3.5;
+    for (let i = 0; i < 10; i++) {
+      const x = W * (0.5 + (rnd() - 0.5) * 1.05), y = H * (0.5 + (rnd() - 0.5) * 1.05), R = (i < 3 ? 7 : 3.5) + rnd() * 3.5;
       for (let a = -14; a <= 14; a++) for (let b = -14; b <= 14; b++) {
         const d = Math.hypot(a, b) + rnd() * 2.2 - 1.1;
         if (d < R || d < R * 1.5 && rnd() < 0.1) dot(x + a, y + b, d < R * 0.5 && rnd() < 0.16 ? 0.2 : 0);
       }
-      if (full) for (let k = 0; k < 2; k++) { const dx = (rnd() - 0.5) * R, l = R + rnd() * 8; for (let q = 0; q < l; q++) dot(x + dx, y + q); }
+      for (let k = 0; k < 2; k++) { const dx = (rnd() - 0.5) * R, l = R + rnd() * 8; for (let q = 0; q < l; q++) dot(x + dx, y + q); }
     }
     g.putImageData(img, 0, 0);
     cv.className = 'pb-splash'; show(cv, true); void cv.offsetWidth;
-    cv.classList.add(full ? 'full' : 'part');
+    cv.classList.add('full');
   }
   wipe() { if (!this.splash.hidden) { this.splash.className = 'pb-splash off'; } }
 
@@ -143,6 +145,9 @@ export class Hud {
     // Your own things.
     const mine = !s.spectating && s.alive && v.phase !== 'over';
     show(this.cross, mine);
+    this.wide += (s.gap - this.wide) * 0.4;
+    // Through the scope, its own lines are enough while the aim is true.
+    css(this.cross, '--g', `${Math.max(2, this.wide).toFixed(1)}px`); this.cross.classList.toggle('true', this.wide < 3);
     show(this.ammo, mine);
     show(this.scope, mine && s.scoped); this.root.classList.toggle('scoped', mine && s.scoped);
     if (mine) {
@@ -154,8 +159,6 @@ export class Hud {
     }
     const kit = own.kit ?? { streak: 0, grenades: 0, sentries: 0 }, count = [null, null, kit.grenades, kit.sentries];
     this.bar.show(mine ? { slots: G.ITEMS.map((name, i) => ({ name, n: count[i], on: i === s.item, key: i + 1 })).filter((_, i) => i > G.SNIPER || i === s.gun), streak: kit.streak } : null);
-    const health = { left: s.settings.hits - (me?.hurt ?? 0), of: s.settings.hits };
-    if (this.health.show(mine && health.of > 1 ? health : null)) this.health.root.ariaLabel = `${health.left} of ${health.of} hits left`;
     // The middle of the screen.
     let big = '', sub: { words: string; by?: Who } = { words: '' };
     const out = !s.spectating && own.back !== undefined;

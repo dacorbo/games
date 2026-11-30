@@ -5,13 +5,13 @@ import type { Gun, Item } from './rules.ts';
 
 // ---- Browser to server
 
-/** USE throws or places what is in hand, once for each control that has it. ITEM is two bits that say what that is: not a press, so that a lost control can't lose a choice. */
-export const JUMP = 1, CROUCH = 2, FIRE = 4, RELOAD = 8, ITEM = 48, USE = 64, BUTTONS = 127;
+/** USE throws or places what is in hand, once for each control that has it. ITEM is two bits that say what that is: not a press, so that a lost control can't lose a choice. ZOOM is held while they look down their gun. */
+export const JUMP = 1, CROUCH = 2, FIRE = 4, RELOAD = 8, ITEM = 48, USE = 64, ZOOM = 128, BUTTONS = 255;
 export const holding = (item: Item) => item << 4;
 export const itemOf = (k: { b: number }) => (k.b & ITEM) >> 4 as Item;
 /** What a player does in one 60 Hz tick. Both sides must run physics on a `tidy` one, so they agree exactly. */
 export type Control = {
-  /** Held buttons: JUMP | CROUCH | FIRE | RELOAD | ITEM | USE. */
+  /** Held buttons: JUMP | CROUCH | FIRE | RELOAD | ITEM | USE | ZOOM. */
   b: number;
   /** -1 to 1: right of, and ahead of, where they look. */
   side: number; fwd: number;
@@ -49,7 +49,7 @@ export const mm = (n: number) => Math.round(n * 1000) / 1000;
 export type Phase = 'ready' | 'play' | 'over';
 
 /** Bits of PlayerView.f. FIRING is set for views in which they fired. */
-export const ALIVE = 1, CROUCHED = 2, RELOADING = 4, SHIELDED = 8, GROUNDED = 16, CLIMBING = 32, AWAY = 64, FIRING = 128, WADING = 256, SNIPING = 512;
+export const ALIVE = 1, CROUCHED = 2, RELOADING = 4, SHIELDED = 8, GROUNDED = 16, CLIMBING = 32, AWAY = 64, FIRING = 128, WADING = 256, SNIPING = 512, STEAMING = 1024;
 export type PlayerView = {
   /** Below 0 for a robot, which also has its name here. */
   id: number; bot?: string;
@@ -59,8 +59,6 @@ export type PlayerView = {
   team: number;
   /** Their own points: splats, or on the hill modes seconds held. */
   score: number; splats: number; outs: number;
-  /** Hits taken since they came back (always 0 with one hit to splat). */
-  hurt: number;
   f: number;
   /** [x, y, z, yaw, pitch], rounded. Left out when not ALIVE. AWAY players are never ALIVE. */
   p?: [x: number, y: number, z: number, yaw: number, pitch: number];
@@ -84,8 +82,8 @@ export type GameEvent = { id: number } & (
   /** A grenade went off. What it painted and hit have events of their own. */
   | { e: 'boom'; by: number; at: Vec }
   | { e: 'placed'; by: number; at: Vec }
-  /** Ball `b` hit a player. `n` faces back along its flight. `left` is how many more hits they can take (0: splatted, and an `out` follows). `safe`: their shield or friendly fire rules stopped it counting. */
-  | { e: 'hit'; b: number; by: number; on: number; at: Vec; n: Vec; left: number; safe?: 1 }
+  /** Ball `b` hit a player. `n` faces back along its flight. An `out` follows, unless it is `safe`: their shield, a base or friendly fire rules stopped it counting. */
+  | { e: 'hit'; b: number; by: number; on: number; at: Vec; n: Vec; safe?: 1 }
   /** Ball `b` vanished without hitting anything. */
   | { e: 'gone'; b: number }
   /** For the splat feed. */
@@ -133,8 +131,8 @@ export type View = {
   hill?: Hill;
   /** Grenades in the air. Left out if there are none. */
   nades?: { id: number; by: number; p: Vec }[];
-  /** `yaw` is the middle of its arc, and `aim` and `pitch` are where it points. Left out if there are none. */
-  sentries?: { id: number; by: number; p: Vec; yaw: number; aim: number; pitch: number }[];
+  /** `yaw` is the middle of its arc, `aim` and `pitch` are where it points, and `end` is there once it is about to go. Left out if there are none. */
+  sentries?: { id: number; by: number; p: Vec; yaw: number; aim: number; pitch: number; end?: 1 }[];
   /** Since the last view, in order. */
   events: GameEvent[];
   full?: Full;

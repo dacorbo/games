@@ -131,7 +131,7 @@ const under = pic(4, 1, (k, t) => {
   s.layer = 2; man(s, -0.5, 0, -6.5 + t * 0.5, Math.PI + 0.1, { c: RED, team: 0, stride: t * 8, pace: 0.6 });
   mine(s, {}); k.g.restore(); cross(k);
 });
-const out = (seconds: number, hits: number) => pic(4.6, 1.2, (k, t) => {
+const out = (seconds: number) => pic(4.6, 1.2, (k, t) => {
   const d = t - 0.8, back = t > 0.8 + Math.min(3, seconds);
   field(k, s => {
     s.look(4.6, 2.8, 5.4, 0, 0.9, 0, 40); ground(s); fence(s, -13); crate(s, -2.6, -1.6);
@@ -139,8 +139,7 @@ const out = (seconds: number, hits: number) => pic(4.6, 1.2, (k, t) => {
     const u = (t - 0.45) / 0.35; if (u > 0 && u < 1) s.rig.reset().move(1.4 * (1 - u) * -3, 1.4, -5 * (1 - u)).box(0.16, 0.16, 0.16, RED);
     s.paint();
   });
-  if (hits > 1) for (let i = 0; i < hits; i++) { k.box(26 + i * 46, 500, 38, 38, C.navy); k.box(32 + i * 46, 506, 26, 26, d < 0 || back ? '#8fe04a' : i ? '#ffffff55' : '#8fe04a'); }
-  if (d >= 0 && !back) k.tag(hits > 1 ? `${hits} hits and you’re out` : `Back in ${Math.max(1, Math.ceil(0.8 + Math.min(3, seconds) - t))}`, 500, 90, { size: 5.4, color: C.navy, ink: '#fff' });
+  if (d >= 0 && !back) k.tag(`Back in ${Math.max(1, Math.ceil(0.8 + Math.min(3, seconds) - t))}`, 500, 90, { size: 5.4, color: C.navy, ink: '#fff' });
   else if (back) k.tag('Protected', 500, 90, { size: 5.4, color: C.navy, ink: '#fff' });
 });
 const teams = pic(6, 1, (k, t) => {
@@ -168,7 +167,7 @@ export function tutorial(all: Settings): Tutorial {
       : { title: 'Everyone for themselves', text: 'You wear your own colour, and so does your paint.', picture: everyone },
     ...(s.robots ? [{ title: 'Practice', text: `Alone, you play against **${G.robotsFor(s, 1)}** ${['slow and clumsy', 'decent', 'sharp'][s.skill]} robot${G.robotsFor(s, 1) === 1 ? '' : 's'}. They see and hear only what you would. ${s.robots < 0 ? 'With two or more people they stay out of it.' : 'They play when there are more people too, and give up their places when there is no room.'}`, picture: everyone }] : [{ title: 'Practice', text: 'Alone and with no robots, the field is yours to look around and shoot at until time is up.', picture: walk }]),
     ...(hills ? [{ title: 'Hold the hill', text: `Stand inside the yellow outline by the flag. Each second ${side} hold it alone is a point. While anyone else is in it too, nobody scores. The marker on your screen shows the way and who has it.`, picture: hill(team) }] : []),
-    { title: 'Getting splatted', text: `${s.hits === 1 ? '**One hit** and you’re splatted' : `**${s.hits} hits** and you’re splatted`}. You’re back ${s.respawn} seconds later, after watching whoever got you, in ${team ? 'your base. Only your team can go in, and' : 'one of the two bases, where nobody can be hurt and'} no paint gets in or out. Once you leave, nothing can hurt you for ${G.SHIELD} seconds or until you shoot.`, picture: out(s.respawn, s.hits) },
+    { title: 'Getting splatted', text: `**One hit** and you’re splatted. You’re back ${s.respawn} seconds later, after watching whoever got you, in ${team ? 'your base. Only your team can go in, and' : 'one of the two bases, where nobody can be hurt and'} no paint gets in or out. Once you leave, nothing can hurt you for ${G.SHIELD} seconds or until you shoot.`, picture: out(s.respawn) },
   ];
   return {
     goal: hills ? `Hold the hill for as many seconds as you can. ${team ? 'Every second one team has it alone scores a point' : 'Every second you have it alone is a point'}. ${goal ? `First to **${goal}**, or the most` : 'The most'} after ${s.minutes} minutes wins.` : `Splat ${team ? 'the other team' : 'everyone'} with paintballs. ${goal ? `First to **${goal}** splats, or the most` : 'The most splats'} after ${s.minutes} minutes wins.`,
@@ -178,11 +177,12 @@ export function tutorial(all: Settings): Tutorial {
         { title: 'Get about', text: 'Click the game and the mouse looks around. Walk with [W] [A] [S] [D]. Press [Esc] to get your mouse back and to change how fast you look.', picture: walk },
         { title: 'Splat someone', text: 'Hold the mouse button to fire. Paintballs take time to arrive and drop a little on the way, so aim ahead of someone running and a touch high far away.', picture: shoot },
         { title: 'Choose a gun', text: 'Before a match, and each time you’re out, choose the **marker** or the **sniper** with [1] and [2]. You carry only that one. You can change your mind until you first leave your base or fire.', picture: snipe },
-        { title: 'Watch your hopper', text: `It holds ${G.HOPPER}. You can see the paint left in it. Press [R] behind cover, since filling it takes over a second.`, picture: reload },
-        { title: 'Zoom in and snipe', text: `Hold the right mouse button or press [F] to zoom in. The marker zooms a little. The **sniper** zooms in **${G.GUNS[G.SNIPER].zoom} times**. Its paint flies faster, farther and straighter, but it holds ${G.GUNS[G.SNIPER].hopper} and fires about once a second.`, picture: snipe },
+        { title: 'Watch your hopper', text: `It holds ${G.HOPPER}. You can see the paint left in it. Press [R] behind cover, since filling it takes **${G.RELOAD_TICKS / 60} seconds**, or ${G.GUNS[G.SNIPER].reload / 60} for the sniper.`, picture: reload },
+        { title: 'Steady your aim', text: 'Your crosshair shows how far a shot may stray. **Crouching still** is steadiest, then standing still. Creeping is looser, running looser again, and jumping is wild. It takes a moment to settle after you stop. Fire in short bursts too: a marker that steams is hot, and shoots wide until it cools.', picture: duck },
+        { title: 'Zoom in and snipe', text: `Hold the right mouse button or press [F] to zoom in. It steadies your aim a little. The **sniper** zooms in **${G.GUNS[G.SNIPER].zoom} times**. Its paint flies faster and farther, and dead straight while you’re still and zoomed in, but it holds ${G.GUNS[G.SNIPER].hopper} and fires about once a second.`, picture: snipe },
         { title: 'Earn grenades', text: `Every **${G.GRENADE_STREAK}** splats without being splatted earn a grenade, and you can save them up. Press [3], then right-click or fire to throw one. It goes off after a moment and splats any enemy near it who isn’t behind something. You keep your grenades when you’re splatted, but your streak starts again.`, picture: throwing },
-        { title: 'Earn a sentry', text: `**${G.SENTRY_STREAK}** in a row earn a sentry. Press [4], look where it should guard, and right-click or fire to put it down, anywhere but in a base. It shoots enemies up to ${G.SENTRY_RANGE} metres in front of it, but only turns 40 degrees. It stays until the match ends or you leave, and its splats add to your streak while you’re in play.`, picture: guard },
-        { title: 'Keep your head down', text: 'Crouch with [C] or [Shift] and most cover hides you. You move slower and make no footsteps.', picture: duck },
+        { title: 'Earn a sentry', text: `**${G.SENTRY_STREAK}** in a row earn a sentry. Press [4], look where it should guard, and right-click or fire to put it down, anywhere but in a base. It shoots enemies up to ${G.SENTRY_RANGE} metres in front of it, but only turns 40 degrees. It stays for **${G.SENTRY_LIFE / 60} seconds**, or until you leave. Its splats score, but don’t add to your streak. Put it at least ${G.SENTRY_GAP} metres from ${team ? 'your team’s' : 'your'} other sentries and ${G.SENTRY_BASE} from ${team ? 'the other team’s base' : 'both bases'}.`, picture: guard },
+        { title: 'Keep your head down', text: 'Crouch with [C] or [Shift] and most cover hides you. You move slowly and make no footsteps.', picture: duck },
       ] },
       { title: 'The field', steps: [
         { title: 'Climb', text: 'Walk into a ladder to climb it. Almost every roof, tower, rampart and treehouse has a way up, and you can jump off anything without getting hurt.', picture: climb },

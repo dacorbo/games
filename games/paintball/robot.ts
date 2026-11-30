@@ -24,6 +24,8 @@ export const SKILLS: Skill[] = [
 ];
 /** Half of how wide they see, and how far a marker is heard. */
 const VIEW = 1, EARSHOT = 24;
+/** Metres within which they don't stop to shoot. */
+const CLOSE = 10;
 /** Milliseconds of a tick that may go on learning a map, and on finding ways. */
 const LEARN = 4, SEEK = 1;
 type Spot = { x: number; y: number; z: number };
@@ -67,7 +69,6 @@ class Robot {
     this.feet?.stop();
   }
   hear(o: Spot) { if (!this.foe && this.c.m.ticks > this.heard) { this.heard = this.c.m.ticks + G.ticks(3); this.rumour = { x: o.x + this.r(-3, 3), y: o.y, z: o.z + this.r(-3, 3) }; this.feet?.stop(); } }
-  turnTo(o: Spot, b: Body) { if (!this.foe) { this.glance = Math.atan2(b.x - o.x, b.z - o.z); this.last = { x: o.x, y: o.y, z: o.z }; this.lost = G.ticks(2); } }
   private spots(p: Player, o: Player) {
     const b = p.body, dx = o.body.x - b.x, dz = o.body.z - b.z, d = Math.hypot(dx, dz), s = this.c.skill;
     return d < s.far && (d < 2 || Math.abs(spin(Math.atan2(-dx, -dz) - this.yaw)) < VIEW) && plain(this.c.m, p, o);
@@ -107,15 +108,17 @@ class Robot {
       // Behind something to reload, if there is something.
       if (p.marker.reload && !this.hiding && this.feet) { this.hiding = 1; const n = c.cover(p, foe); if (n >= 0) this.feet.goTo(b, n); }
       if (!p.marker.reload) { if (this.hiding) { this.hiding = 0; this.feet?.stop(); } }
+      const ready = this.seen > G.ticks(s.notice) && !p.marker.reload && !foe.shield, afar = d > CLOSE && !this.feet?.ways.length;
       if (this.feet && this.feet.ways.length) k = this.feet.control(b, this.yaw);
-      else {
+      // Far off, they stand still to shoot and move between bursts.
+      else if (!(afar && ready && this.rest < G.ticks(0.3) && plain(m, p, foe))) {
         // Closer if they are far off, back a little if they are close, and never off an edge.
         const fwd = d > 20 ? 0.6 : d < 5 ? -0.6 : 0, side = this.side, sin = Math.sin(this.yaw), cos = Math.cos(this.yaw), mx = cos * side - sin * fwd, mz = -sin * side - cos * fwd;
         if (c.floor(b, mx, mz)) k = { ...K.IDLE, side, fwd }; else this.side = -this.side;
       }
-      if (this.seen > G.ticks(s.notice) && !p.marker.reload && !foe.shield) {
+      if (ready) {
         if (this.rest > 0) this.rest--;
-        else if (Math.abs(spin(yaw - this.yaw)) < 0.12 && Math.abs(pitch - this.pitch) < 0.12 && plain(m, p, foe)) {
+        else if ((this.burst || p.marker.heat < G.WARM) && (!afar || p.marker.loose < G.LOOSE.stand * 1.2) && Math.abs(spin(yaw - this.yaw)) < 0.12 && Math.abs(pitch - this.pitch) < 0.12 && plain(m, p, foe)) {
           if (!this.burst) this.burst = Math.round(this.r(...s.burst));
           buttons |= K.FIRE;
           if (!p.marker.cool && !--this.burst) this.rest = G.ticks(this.r(...s.rest));
@@ -183,8 +186,6 @@ export class Crew {
   hear(o: Player) {
     for (const p of this.m.players) if (isRobot(p.id) && p !== o && p.alive && !(this.m.teams && p.team === o.team) && Math.hypot(p.body.x - o.body.x, p.body.y - o.body.y, p.body.z - o.body.z) < EARSHOT) this.robot(p).hear(o.body);
   }
-  /** Paint says which way it came from. */
-  hurt(p: Player, by: Player | undefined) { if (isRobot(p.id) && by) this.robot(p).turnTo(by.body, p.body); }
   node(s: Spot) { const n = this.guide!.nav, i = nodeAt(n, Math.max(-n.world.w / 2 + 1, Math.min(n.world.w / 2 - 1, s.x)), s.y, Math.max(-n.world.d / 2 + 1, Math.min(n.world.d / 2 - 1, s.z))); return i >= 0 && this.guide!.good[i] ? i : this.any(); }
   private any() { const g = this.guide!, u = this.rnd(), l = u < 0.22 && g.under.length ? g.under : u < 0.5 && g.up.length ? g.up : g.ground; return l[Math.floor(this.rnd() * l.length)]; }
   /** Somewhere to wander to, not too near, or a place on the hill. */
