@@ -263,7 +263,7 @@ export class BackseatMatch implements Match {
     const nav = this.nav(c), b = c.body, now = this.time, driver = this.driver(c), people = c.seats.some(id => this.connected(id));
     if (this.connected(nav)) return;
     // With nobody to tell, a robot pair still isn't perfect.
-    const a = R.advise(this.track, b, c.s, this.hazards, this.closed, c.notes, now, c.mood);
+    const a = R.advise(this.track, b, c.s, this.hazards, this.closed, c.notes, now, c.mood, this.connected(driver));
     if (a) {
       if (people) this.say(c, a.text);
       if (!this.connected(driver) && Math.random() < [0.6, 0.8, 0.95][this.skill]) {

@@ -34,32 +34,45 @@ export function drive(t: Track, c: P.Car, mood: Mood, sight: number, skill: numb
 }
 
 /** A robot navigator keeps track of what it has already called. */
-export type Notes = { corner: number; hazard: number; at: number; lane: number };
-export const newNotes = (): Notes => ({ corner: -1, hazard: -1, at: -9, lane: 0 });
-/** Seconds between calls, so each can be heard out before the next. */
-const BREATH = 0.9;
+export type Notes = { corner: number; hazard: number; at: number; lane: number; /** Since when it has faced the wrong way, or -1, and whether it has said so. */ back: number; warned: boolean };
+export const newNotes = (): Notes => ({ corner: -1, hazard: -1, at: -9, lane: 0, back: -1, warned: false });
+/** Seconds between calls. A person has to hear each out and act on it: more so for one that can wait. */
+const BREATH = 0.9, CALM = 1.3, ROOM = 2.4;
 export type Advice = { text: string; side?: number; pace?: number; lane?: number; urgent?: boolean };
 
 /** A call as it is spoken: what to do first, and no more words than it takes. */
 export function spoken(text: string) {
   const s = text.toLowerCase().replace(/!/g, ''), hazard = /^(\w+) (keep (?:left|right))$/.exec(s), cut = /^shortcut on the (left|right)$/.exec(s);
-  return hazard ? `${hazard[2]}, ${hazard[1]}` : cut ? `shortcut ${cut[1]}` : s === 'clear floor it' ? 'floor it' : s;
+  return hazard ? `${hazard[2]}, ${hazard[1]}` : cut ? `shortcut ${cut[1]}` : s === 'clear floor it' ? 'floor it' : /^(hard |easy )?(left|right)$/.test(s) ? `${s.replace('hard', 'sharp')} turn` : s;
 }
 
 /** What to shout now, if anything. */
-export function advise(t: Track, c: P.Car, s: number, hazards: readonly P.Hazard[], closed: readonly number[], notes: Notes, now: number, mood: Mood): Advice | null {
-  if (now - notes.at < BREATH) return null;
-  const v = Math.max(8, c.v), say = (a: Advice) => { notes.at = now; return a; };
+export function advise(t: Track, c: P.Car, s: number, hazards: readonly P.Hazard[], closed: readonly number[], notes: Notes, now: number, mood: Mood, person = false): Advice | null {
+  const here = locate(t, c.x, c.y)!, v = Math.max(8, c.v), say = (a: Advice) => { notes.at = now; return a; };
+  // Facing the wrong way, nothing about the road ahead is any use.
+  if (person && Math.sin(c.m) * here.tx + Math.cos(c.m) * here.ty < -0.3) {
+    if (notes.back < 0) notes.back = now;
+    if (now - notes.back < 0.7 || notes.warned && now - notes.at < 3) return null;
+    Object.assign(notes, newNotes(), { back: notes.back, warned: true });
+    return say({ text: 'TURN AROUND!', urgent: true });
+  }
+  notes.back = -1;
+  if (notes.warned && Math.sin(c.m) * here.tx + Math.cos(c.m) * here.ty > 0.6) { notes.warned = false; return say({ text: 'THAT\u2019S IT!' }); }
+  if (notes.warned || now - notes.at < (person ? CALM : BREATH)) return null;
+  // Down a lane, the road beside it doesn't matter.
+  const taken = here.strip || mood.lane;
   // Hazards first, with which side to pass.
   for (const h of hazards) {
     if (h.kind === 'bales' || notes.hazard === h.id && now - notes.at < 4) continue;
     const w = locate(t, h.x, h.y)!, d = gap(s, w.s, t.length);
     if (d < 4 || d > v * 1.9 + 6 || w.strip) continue;
+    if (here.strip && gap(w.s, ends(t, here.strip).to, t.length) > 0 || person && Math.abs(w.side - here.side) > 4.5) continue;
     notes.hazard = h.id;
     const keep = w.side > 0 ? -1 : 1;
     return say({ text: `${{ oil: 'OIL!', cow: 'COW!', mud: 'MUD!', cones: 'CONES!' }[h.kind]} KEEP ${keep < 0 ? 'LEFT' : 'RIGHT'}!`, side: clamp(w.side + keep * 4.2, -3.6, 3.6), urgent: true });
   }
-  for (let lane = 1; lane < t.strips.length; lane++) {
+  const busy = person && now - notes.at < ROOM;
+  if (!busy && !here.strip) for (let lane = 1; lane < t.strips.length; lane++) {
     const e = ends(t, lane), d = gap(s, e.from, t.length);
     if (notes.lane === lane && d < 0 || d > 60) { if (notes.lane === lane) notes.lane = 0; continue; }
     if (d < v * 0.8 || d > v * 2 + 5 || notes.lane === lane) continue;
@@ -68,18 +81,23 @@ export function advise(t: Track, c: P.Car, s: number, hazards: readonly P.Hazard
     if (!closed.includes(lane)) return say({ text: `SHORTCUT ON THE ${right ? 'RIGHT' : 'LEFT'}!`, lane });
   }
   // Then the next corner, once.
-  const at = on(t, mood.lane);
+  const at = on(t, taken);
   for (let d = v * 0.9; d < v * 2.1; d += 4) {
     const k = bend(t, s + d, at(s + d));
     if (Math.abs(k) < 1 / 48) continue;
     const where = mod(s + d, t.length);
     if (notes.corner >= 0 && Math.abs(gap(notes.corner, where, t.length)) < 26) return null;
-    notes.corner = where;
     let worst = k;
     for (let e = 0; e < 26; e += 4) { const q = bend(t, s + d + e, at(s + d + e)); if (q * k > 0 && Math.abs(q) > Math.abs(worst)) worst = q; }
     const hard = Math.abs(worst) > 1 / 21, easy = Math.abs(worst) < 1 / 34, way = worst > 0 ? 'RIGHT' : 'LEFT';
+    if (person && !hard) {
+      // A person sees a gentle bend for themselves, and is told of no bend they are already in.
+      if (easy || bend(t, s, at(s)) * k > 0 && Math.abs(bend(t, s, at(s))) > 1 / 48) { notes.corner = where; return null; }
+      if (busy) return null;
+    }
+    notes.corner = where;
     return say({ text: hard ? `HARD ${way}!` : easy ? `EASY ${way}` : `${way}!`, urgent: hard });
   }
-  if (now - notes.at > 4.5 && Math.abs(bend(t, s + 10)) < 1 / 60) return say({ text: 'CLEAR! FLOOR IT!' });
+  if (now - notes.at > (person ? 9 : 4.5) && Math.abs(bend(t, s + 10)) < 1 / 60) return say({ text: 'CLEAR! FLOOR IT!' });
   return null;
 }

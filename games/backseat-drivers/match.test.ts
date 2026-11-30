@@ -170,13 +170,24 @@ test('a robot navigator calls what is coming and wipes the glass', () => {
 });
 
 test('spoken calls say what to do first, and a robot leaves room to hear each out', () => {
-  assert.deepEqual(['OIL! KEEP LEFT!', 'SHORTCUT ON THE RIGHT!', 'CLEAR! FLOOR IT!', 'HARD LEFT!', 'EASY RIGHT'].map(spoken), ['keep left, oil', 'shortcut right', 'floor it', 'hard left', 'easy right']);
+  assert.deepEqual(['OIL! KEEP LEFT!', 'SHORTCUT ON THE RIGHT!', 'CLEAR! FLOOR IT!', 'HARD LEFT!', 'EASY RIGHT'].map(spoken), ['keep left, oil', 'shortcut right', 'floor it', 'sharp left turn', 'easy right turn']);
   const { m, until } = setup(1);
   until('race');
   const times: number[] = [];
   let n = -1;
   for (let i = 0; i < 60 * 20; i++) { const c = m.cars[0]; c.auto = 9; m.tick(); if (c.said && c.said.n !== n) { n = c.said.n; times.push(c.said.at); } }
-  assert.ok(times.length > 3 && times.every((t, i) => !i || t - times[i - 1] >= 0.89), times.join());
+  assert.ok(times.length > 2 && times.every((t, i) => !i || t - times[i - 1] >= 1.29), times.join());
+});
+test('a robot navigator tells someone facing backwards to turn around, and nothing else until they have', () => {
+  const { m, until, run } = setup(1);
+  until('race'); run(1);
+  const c = m.cars[0], heard: string[] = [];
+  let n = c.said?.n ?? -1;
+  const face = (way: number, secs: number) => { for (let i = 0; i < secs * 60; i++) { const w = T.locate(m.track, c.body.x, c.body.y)!; c.body.m = Math.atan2(w.tx * way, w.ty * way); m.tick(); if (c.said && c.said.n !== n) { n = c.said.n; heard.push(c.said.text); } } };
+  face(-1, 8);
+  assert.ok(heard.length >= 2 && heard.every(t => t === 'TURN AROUND!'), heard.join());
+  heard.length = 0; face(1, 0.5);
+  assert.deepEqual(heard, ['THAT\u2019S IT!']);
 });
 test('leaving hands the seat to a robot, and coming back takes it again', () => {
   const { m, until, run, leave, back, driver } = setup(2);

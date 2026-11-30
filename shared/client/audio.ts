@@ -227,14 +227,14 @@ export function speak(text: string, failed: () => void) {
   if (!synth || !voice) return failed();
   hush();
   const u = saying = new SpeechSynthesisUtterance(text);
-  u.voice = voice; u.lang = voice.lang; u.rate = 1.3;
+  u.voice = voice; u.lang = voice.lang; u.rate = 1.1;
   u.onerror = e => { if (saying === u && e.error !== 'interrupted' && e.error !== 'canceled') failed(); };
   u.onend = () => { if (saying === u) saying = null; };
   if (synth.paused) synth.resume();
   synth.speak(u);
   if (!ctx) return;
   const t = ctx.currentTime;
-  music.gain.cancelScheduledValues(t); music.gain.setTargetAtTime(0.18, t, 0.03); music.gain.setTargetAtTime(0.5, t + 1, 0.15);
+  music.gain.cancelScheduledValues(t); music.gain.setTargetAtTime(0.18, t, 0.03); music.gain.setTargetAtTime(0.5, t + 1.2, 0.15);
 }
 /** Stops whatever is being said. */
 export function hush() {

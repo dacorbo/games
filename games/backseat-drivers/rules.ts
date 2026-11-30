@@ -13,7 +13,7 @@ export const SETTINGS = {
   robots: { label: 'Robot drivers', value: 1, options: [[0, 'Sunday drivers'], [1, 'Steady'], [2, 'Sharp']] },
   fog: { label: 'Fog', value: 38, options: [[50, 'Light'], [38, 'Thick'], [29, 'Pea soup']] },
   rain: { label: 'Rain', value: 1, options: [[0, 'Dry'], [1, 'Showers']] },
-  hazards: { label: 'Hazards', value: 12, options: [[7, 'Few'], [12, 'Some'], [18, 'Lots']] },
+  hazards: { label: 'Hazards', value: 4, options: [[0, 'None'], [4, 'Few'], [8, 'Some'], [14, 'Lots']] },
   catchUp: { label: 'Tailwind for stragglers', value: 1, options: [[0, 'Off'], [1, 'On']] },
 } satisfies Record<string, Setting>;
 export type Settings = Record<keyof typeof SETTINGS, number>;
