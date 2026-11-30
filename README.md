@@ -214,3 +214,16 @@ First-person paintball over four blocky maps full of tunnels, rooftops and ladde
 - It draws with three.js, the only game that does. `npm run build` puts `arena.ts` and all it imports in a file of its own, `dist/saturday-field.js`, which `client.ts` fetches the first time the game is opened. Nothing else may import `arena.ts`, `scene.ts` or three.js, or everyone would download them.
 - Robots (`robot.ts`) play by the same physics and rules, and see, hear and turn like people. By default three join someone who is alone. They find their way with `nav.ts`, which is slow to work out, so a match does it a few milliseconds at a time and keeps it for every room. `bot.ts` is only for tests.
 - Light is baked into each map's corners when it loads (`bake.ts`), and its shadow map is drawn once. Maps are built from pieces in `kit.ts`. The host's options (`SETTINGS`) are in `rules.ts`.
+
+## Last Cage Up
+
+<img src="games/last-cage-up/icon.svg" width="64" height="64" alt="">
+
+Greedy prospectors mine one shared mountain. Only ore aboard the cage when it leaves is yours, and if the cage is too heavy, the heaviest cart is cut loose.
+
+- WASD or arrows walk, dig (push into rock) and climb (push up any wall). Space rams, E throws out the cheapest ore for its weight, Q drops dynamite.
+- Controller: left stick moves, A rams, B throws out ore, Y drops dynamite. Touch: drag on the left, with buttons on the right.
+- Nobody is sent terrain, people, loads or ore they can't see (`sight.ts`). Sounds arrive as an eighth of the compass and one of three strengths. Spectators get the shaft, the surface and whoever is in the cage.
+- Bots fill empty seats, play by the same sight, and drive for anyone who drops out or whose browser goes quiet for two seconds. Someone gone for good leaves their seat and bank to a bot. `node games/last-cage-up/sim.ts` plays whole matches of them to tune the numbers in `rules.ts`.
+- Each browser digs and moves ahead of the server to hide lag (`predict.ts`), so anything that moves a miner belongs in `physics.ts`.
+- The mountain is generated in `mine.ts` and drawn, cut like paper, in `scene.ts`. People, carts and ore are in `folk.ts`. The host's options (`SETTINGS`) are in `rules.ts`.

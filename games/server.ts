@@ -14,5 +14,6 @@ import { dustToDust } from './dust-to-dust/match.ts';
 import { handMeDowns } from './hand-me-downs/match.ts';
 import { chessClub } from './chess-club/match.ts';
 import { saturdayField } from './saturday-field/match.ts';
+import { lastCageUp } from './last-cage-up/match.ts';
 
-export const games: ServerGame[] = [boomParty, divotDerby, sealedBid, offBeat, switchboard, stoolPigeon, peckingOrder, nightShift, deadWeight, repoDerby, shortCircuit, dustToDust, handMeDowns, chessClub, saturdayField];
+export const games: ServerGame[] = [boomParty, divotDerby, sealedBid, offBeat, switchboard, stoolPigeon, peckingOrder, nightShift, deadWeight, repoDerby, shortCircuit, dustToDust, handMeDowns, chessClub, saturdayField, lastCageUp];
