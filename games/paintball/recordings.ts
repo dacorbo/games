@@ -4,7 +4,7 @@ import { songOf } from './music.ts';
 
 const files = import.meta.glob<string>('./songs/*.mp3', { eager: true, import: 'default', query: '?url' });
 const url = (name: string, part: string | number) => new URL(files[`./songs/${name}-${part}.mp3`], document.baseURI).href;
-const GAIN = 1.25, PAD = 0.2;
+const GAIN = 1.625, PAD = 0.2;
 /** Atmosphere, pulse, tune, and everything else. */
 export const LAYERS = [[-1, -1], [0.15, 0.4], [0.4, 0.65], [0.7, 0.95]];
 
