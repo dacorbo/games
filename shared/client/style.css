@@ -4,7 +4,7 @@
 /* Games restyle the in-game screen by overriding these on [data-screen=game][data-game=their-id]. */
 body{--display:"Bagel Fat One";--body:"Bricolage Grotesque",sans-serif;--bg:#0f5a4c;--text:#fff6e0;--card:#fff6e0;--card-ink:#12312b;--edge:#cdbf9d;--go:#f7c531;--go-edge:#b98a12;--go-ink:#33260a;--deep:#0a4539}
 *{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;height:100dvh;display:flex;flex-direction:column;overflow:hidden;color:var(--text);font:17px/1.4 var(--body);background-color:var(--bg);background-image:radial-gradient(#0000 1px,#0a453955 1.2px);background-size:5px 5px}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;overflow:hidden;-webkit-font-smoothing:antialiased;color:var(--text);font:17px/1.4 var(--body);background-color:var(--bg);background-image:radial-gradient(#0000 1px,#0a453955 1.2px);background-size:5px 5px}
 h1,h2,p,ul,ol{margin:0;padding:0;list-style:none;font-weight:400}h2{font:2rem/1.1 var(--display)}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer;border:2px solid currentColor;border-radius:.6rem;background:none;padding:.4em .9em;font-weight:700}button:disabled{cursor:default}
@@ -34,7 +34,10 @@ h1{font:clamp(4.5rem,13.5vw,12.5rem)/.8 var(--display);letter-spacing:-.02em;tex
 #create{margin-top:1.1rem;--go:#1b7a66;--go-edge:#0f5a4c;--go-ink:#fff6e0}#form :focus-visible{outline-color:#12312b}
 
 /* ---- lobby ---- */
-#lobby{flex:1;overflow:auto;padding:.6rem clamp(1rem,3.5vw,3.5rem) 3rem}#lobby>*{max-width:112rem;margin-inline:auto}
+/* The header, party and setup all share one left and right edge. */
+[data-screen=lobby]{--gutter:max(clamp(1rem,3.5vw,3.5rem),(100vw - 112rem)/2)}
+[data-screen=lobby] #bar{padding-inline:var(--gutter)}[data-screen=lobby] #mark{translate:0 -.08em}
+#lobby{flex:1;overflow:auto;padding:.6rem var(--gutter) 3rem}
 #party{display:flex;align-items:center;gap:1.2rem clamp(1.5rem,4vw,4rem);flex-wrap:wrap;background:var(--deep);border-radius:1.4rem;padding:1.1rem 1.6rem}
 #invite{display:grid;grid-template-columns:auto auto;gap:.2rem 1rem;align-items:center}#invite p{grid-column:1/-1;font-size:.95rem}#invite button{font-size:.95rem;white-space:nowrap}
 #seats{flex:1;display:flex;flex-wrap:wrap;gap:.6rem 1rem}#seats li{width:6.2rem;display:flex;flex-direction:column;align-items:center;text-align:center;line-height:1.2}
@@ -52,13 +55,14 @@ h1{font:clamp(4.5rem,13.5vw,12.5rem)/.8 var(--display);letter-spacing:-.02em;tex
 .cover b{font:clamp(1.7rem,2.4vw,2.3rem)/1 var(--display);margin-bottom:.45rem;max-width:62%}.cover span{max-width:48%;text-wrap:balance}.cover small{margin-top:auto;font-size:.95rem;font-weight:700}
 button.cover:hover:enabled{translate:0 -5px;box-shadow:0 12px 0 #07332a}button.cover:hover:enabled svg{scale:1.06}button.cover:active:enabled{translate:0 5px;box-shadow:0 2px 0 #07332a}
 button.cover:focus-visible{outline-width:5px}.unfit .art{filter:grayscale(1)}
-#setup{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:.8rem clamp(1.5rem,3vw,3rem);align-items:start;max-width:84rem!important}
-#change{grid-column:1/-1;justify-self:start;display:flex;align-items:center;gap:.5em;border:0;padding:.4em .7em;margin-left:-.7em}#change:hover{background:var(--deep)}#change svg{width:1.2em;height:1.2em}
+#setup{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:.8rem clamp(1.5rem,3vw,3rem);align-items:start}
+#change{grid-column:1/-1;justify-self:start;display:flex;align-items:center;gap:.5em;border:0;padding:.4em .7em;margin-left:-.7em}#change:hover{background:var(--deep)}#change svg{margin-left:-.16em;width:1.2em;height:1.2em}
 #about{margin:1.5rem 0 1rem;max-width:50ch;text-wrap:pretty}
 #rules{background:var(--card);color:var(--card-ink);border-radius:1.4rem;padding:1.6rem 1.8rem;box-shadow:0 8px 0 var(--edge);display:grid;grid-template-columns:1fr auto;align-items:center;gap:1.1rem}
-#settings{grid-column:1/-1;grid-row:2;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.5rem 2rem}#settings label{display:flex;align-items:center;justify-content:space-between;gap:.8rem;min-height:2.5rem}
-select{width:8.4rem;border:0;border-radius:.5rem;background:#eadfc2;padding:.4em .5em;font-weight:700}select:disabled{opacity:1;background:none;appearance:none;text-align:right;text-align-last:right;color:inherit}
-#reset{grid-row:1;grid-column:2;font-size:.95rem;padding:.2em .7em}#reset:disabled{opacity:.4}#rules .go,#wait{grid-column:1/-1}#wait{text-align:center;font-weight:700}#wait:empty{display:none}
+#settings{grid-column:1/-1;grid-row:2;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));gap:.5rem 2rem}#settings label{display:grid;grid-template-columns:minmax(6.8rem,1fr) minmax(0,12.5rem);align-items:center;gap:.8rem;min-height:2.5rem}
+select{width:100%;min-height:2.5rem;border:0;border-radius:.5rem;appearance:none;background:#eadfc2 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%2312312b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2 4 4 4 4-4'/%3E%3C/svg%3E") right .75rem center/.75rem no-repeat;padding:.4em 1.9rem .4em .75rem;font-weight:700;text-overflow:ellipsis}
+select:disabled{opacity:1;background:none;padding-inline:0;text-align:right;text-align-last:right;color:inherit}
+#rules h2{translate:0 -.08em}#reset{position:relative;grid-row:1;grid-column:2;font-size:.95rem;padding:.2em .7em}#reset:before{content:"";position:absolute;inset:-6px 0}#reset:disabled{opacity:.4}#rules .go,#wait{grid-column:1/-1}#wait{text-align:center;font-weight:700}#wait:empty{display:none}
 #rules :focus-visible{outline-color:#12312b}
 
 /* ---- in game ---- */
