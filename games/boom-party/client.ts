@@ -5,11 +5,13 @@ import art from './art.svg';
 import { COLORS, TICK } from '../../shared/protocol.ts';
 import * as A from '../../shared/client/audio.ts';
 import { controls } from '../../shared/client/controls.ts';
-import { padReader, steps, usingPad } from '../../shared/client/pad.ts';
+import { padReader, slant, steps, usingPad } from '../../shared/client/pad.ts';
+import { touchButton, touchStick, usingTouch } from '../../shared/client/touch.ts';
 import { fit, hash, pen, shade } from '../../shared/client/draw.ts';
 import type { ClientGame, GameContext, GameScreen } from '../../shared/client/game.ts';
 import { Timeline } from '../../shared/client/timeline.ts';
 
+const TOUCH_CELL = 14; // page pixels a square keeps on a touch screen; if the map won't fit, the view follows the tank
 const INK = '#1d1712', KRAFT = '#f0d3a3', RED = '#e2402b';
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 type SeenPlayer = G.PlayerView & { name: string; connected: boolean };
@@ -32,7 +34,16 @@ function open(ctx: GameContext): GameScreen {
   cv.setAttribute('aria-label', 'Game board');
   if (settings.turrets) cv.style.cursor = 'crosshair';
   cv.style.userSelect = 'none';
-  ctx.stage.append(cv);
+  const board = document.createElement('div'); // WebKit sizes a canvas placed straight in a grid wrongly
+  board.className = 'board'; board.append(cv); ctx.stage.append(board);
+  const part = (cls: string, label: string) => { const e = document.createElement('div'); e.className = 'thumb ' + cls; e.ariaLabel = label; return e; };
+  const driveZone = part('drive', 'Drive'), aimZone = part('aim', 'Aim, let go to fire'), bombZone = part('bomb', 'Bomb'), right = document.createElement('div');
+  right.className = 'thumbs';
+  if (settings.turrets) right.append(aimZone);
+  if (settings.bombs) right.append(bombZone);
+  ctx.stage.append(driveZone, right);
+  const readDrive = touchStick(driveZone, ctx.signal), readBomb = touchButton(bombZone, ctx.signal);
+  const readAim = touchStick(aimZone, ctx.signal, () => { fireTap = true; });
   // The cursor is kept in page pixels, so the turret stays on it while the tank drives.
   // The right stick's last direction takes over from the cursor once a controller is used.
   let cursor: { x: number; y: number } | null = null, padAim: number | null = null, seenAt = 0, fireTap = false;
@@ -101,6 +112,11 @@ function open(ctx: GameContext): GameScreen {
       if (usingPad()) cursor = null;
       if (pad.right.x || pad.right.y) { cursor = null; padAim = Math.atan2(pad.right.y, pad.right.x); }
     }
+    const drive = slant(readDrive()), point = readAim(), drop = readBomb();
+    if (drive.dx || drive.dy) ({ dx, dy } = drive);
+    a ||= drop;
+    if (usingTouch()) cursor = null;
+    if (point.x || point.y) padAim = Math.atan2(point.y, point.x);
     if (snap?.phase !== 'play') return;
     ctx.send({ seq: ++seq, dx, dy, a, f, aim: body && aimFrom(body) } satisfies G.Input);
     if (!body) return;
@@ -126,9 +142,10 @@ function open(ctx: GameContext): GameScreen {
     ctx.banner(s.phase === 'countdown' ? String(Math.max(1, t))
       : s.phase === 'over' && !over ? (win ? `${win.name} wins!` : s.solo ? 'Boom! Practice over' : 'Draw!')
       : s.phase === 'play' && s.left > settings.time - 0.8 ? settings.boxes ? 'DIG!' : 'GO!' : '');
-    const pad = usingPad();
-    ctx.hint(!me || over ? '' : choking ? 'You are in the gas! Get back to clear ground.' : me.life === 'alive' ? `${pad ? 'Left stick to drive' : 'WASD or arrows to drive'}. ${settings.bombs ? `${pad ? 'A or LT' : 'Space'} drops a bomb. ` : ''}${settings.turrets ? pad ? 'Aim with the right stick, RT fires. ' : 'Aim with the mouse, click or F fires. ' : ''}${!settings.bombs ? 'Shots bounce!' : settings.friendly ? 'Get out of the marked squares!' : 'Your own bombs can\'t hurt you.'}`
-      : me.life === 'ghost' ? (me.cooldown > 0 ? `Next lob in ${Math.ceil(me.cooldown)}` : `You are a ghost. Drive around the rim, hold ${pad ? 'A' : 'Space'} to aim, release to lob.`)
+    const pad = usingPad(), touch = !pad && usingTouch();
+    ctx.stage.dataset.life = me?.life ?? '';
+    ctx.hint(!me || over ? '' : choking ? 'You are in the gas! Get back to clear ground.' : me.life === 'alive' ? touch ? ['Left thumb drives.', settings.bombs ? 'Tap the bomb to drop it.' : '', settings.turrets ? 'Drag right to aim, let go to fire.' : ''].filter(Boolean).join(' ') : `${pad ? 'Left stick to drive' : 'WASD or arrows to drive'}. ${settings.bombs ? `${pad ? 'A or LT' : 'Space'} drops a bomb. ` : ''}${settings.turrets ? pad ? 'Aim with the right stick, RT fires. ' : 'Aim with the mouse, click or F fires. ' : ''}${!settings.bombs ? 'Shots bounce!' : settings.friendly ? 'Get out of the marked squares!' : 'Your own bombs can\'t hurt you.'}`
+      : me.life === 'ghost' ? (me.cooldown > 0 ? `Next lob in ${Math.ceil(me.cooldown)}` : `You are a ghost. Drive around the rim, hold ${touch ? 'the bomb' : pad ? 'A' : 'Space'} to aim, release to lob.`)
       : me.life === 'dying' ? me.lives ? `You lost a life. ${count(me.lives, 'life', 'lives')} left.` : settings.lobs ? 'You are out. Coming back as a ghost…' : 'You are out.' : 'You are in the next match.');
   }
 
@@ -206,7 +223,7 @@ function open(ctx: GameContext): GameScreen {
     // Canvas spaces letters badly at sub-pixel font sizes, so set the label in real pixels.
     const px = g.getTransform().a;
     g.scale(1 / px, 1 / px);
-    g.font = `700 ${Math.max(12, px * 0.48)}px "Courier Prime"`; g.textAlign = 'center'; g.lineWidth = 4; g.lineJoin = 'round'; g.strokeStyle = '#1d1712'; g.fillStyle = '#fff';
+    g.font = `700 ${Math.max(usingTouch() ? 9 * devicePixelRatio : 12, px * 0.48)}px "Courier Prime"`; g.textAlign = 'center'; g.lineWidth = 4; g.lineJoin = 'round'; g.strokeStyle = '#1d1712'; g.fillStyle = '#fff';
     g.strokeText(p.name, 0, -0.55 * px); g.fillText(p.name, 0, -0.55 * px);
     g.restore();
   }
@@ -269,9 +286,14 @@ function open(ctx: GameContext): GameScreen {
   function draw(now: number, dt: number) {
     const { w: pw, h: ph } = fit(g);
     if (!snap || !map.length) return;
-    const k = Math.min(pw / (grid.W + 4.4), ph / (grid.H + 4.4));
+    const whole = Math.min(pw / (grid.W + 4.4), ph / (grid.H + 4.4));
+    // Ghosts and onlookers always see the whole map: lobs can land anywhere on it.
+    const focus = body && bodyLife === 'alive' ? { x: body.x + err.x, y: body.y + err.y } : null;
+    const k = focus && usingTouch() ? Math.max(whole, TOUCH_CELL * (devicePixelRatio || 1)) : whole;
+    const scroll = (size: number, cells: number, at: number) =>
+      (cells + 4.4) * k <= size + 1 ? (size - cells * k) / 2 : Math.max(size - (cells + 2.2) * k, Math.min(2.2 * k, size / 2 - at * k));
     shake = Math.max(0, shake - dt);
-    eye.k = k; eye.x = (pw - grid.W * k) / 2; eye.y = (ph - grid.H * k) / 2;
+    eye.k = k; eye.x = scroll(pw, grid.W, focus?.x ?? 0); eye.y = scroll(ph, grid.H, focus?.y ?? 0);
     g.setTransform(k, 0, 0, k, eye.x + (Math.random() - 0.5) * shake * k * 0.8, eye.y + (Math.random() - 0.5) * shake * k * 0.8);
 
     g.strokeStyle = '#f0d3a355'; g.lineWidth = 0.06; g.setLineDash([0.3, 0.3]); g.strokeRect(-G.RIM, -G.RIM, grid.W + 2 * G.RIM, grid.H + 2 * G.RIM); g.setLineDash([]);

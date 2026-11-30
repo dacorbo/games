@@ -52,9 +52,13 @@ export function padReader() {
 }
 export type Pad = NonNullable<ReturnType<ReturnType<typeof padReader>>>;
 
-/** D-pad or left stick as whole steps. Diagonals take a clear slant, so driving straight is easy. */
+/** A stick as whole steps. Diagonals take a clear slant, so driving straight is easy. */
+export function slant(s: Stick) {
+  const n = Math.hypot(s.x, s.y) || 1, axis = (v: number) => (Math.abs(v / n) >= 0.5 ? Math.sign(v) : 0);
+  return { dx: axis(s.x), dy: axis(s.y) };
+}
+/** D-pad or left stick as whole steps. */
 export function steps(p: Pad) {
-  const n = Math.hypot(p.left.x, p.left.y) || 1, axis = (v: number) => (Math.abs(v / n) >= 0.5 ? Math.sign(v) : 0);
   const dx = +p.held('right') - +p.held('left'), dy = +p.held('down') - +p.held('up');
-  return dx || dy ? { dx, dy } : { dx: axis(p.left.x), dy: axis(p.left.y) };
+  return dx || dy ? { dx, dy } : slant(p.left);
 }

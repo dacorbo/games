@@ -42,7 +42,8 @@ export function startAudio() {
     void ctx.resume();
   } catch { ctx = null; }
 }
-for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { if (ctx && ctx.state !== 'running') void ctx.resume(); });
+// iOS only lets a finger start sound as it lifts.
+for (const e of ['pointerdown', 'pointerup', 'keydown']) addEventListener(e, () => { if (ctx && ctx.state !== 'running') void ctx.resume(); });
 document.addEventListener('visibilitychange', () => pump());
 
 function build(c: AudioContext) {
