@@ -7,6 +7,7 @@ Multiplayer browser games that friends play together in a room. The server runs 
 - Join room joins the room with that code, or starts one if nobody is using it. Create room makes up a code.
 - The host chooses a game, sets it up, and can end a match or switch games. Press M to mute.
 - Music is generated from a seed in `shared/music.ts` and played against the server's clock, so everyone hears the same thing at once.
+- Each Boom Party match plays one of the songs in `shared/songs.ts`, or a generated one, never the same twice in a row.
 - Docker: `docker compose up -d --build`. Set `HOST_BIND=0.0.0.0 TRUST_PROXY=0` to allow other computers, and `HOST_PORT` to change the port.
 - Per-visitor connection and room limits are in `shared/server/limits.ts`.
 
@@ -30,8 +31,8 @@ Terms are defined in [CONTEXT.md](CONTEXT.md).
 Bomb your way out of your corner of a random brick-walled map and blow up everyone else.
 
 - Drive with WASD or arrows, drop a timed bomb with Space. With the Turrets setting on, the turret follows the mouse and a click or F fires a shot that bounces up to 4 times. Turning off Bombs each makes it shooting only: no bricks, no ghosts, and turrets always on. Bombs set off every bomb their blast reaches. Dead players become ghosts: hold Space to aim a lob, release to throw.
-- Poison gas closes in on a random spot in stages until it covers the map. The white line shows where it stops next. A tank lasts 4 seconds in it. Bricks crumble just ahead of it. Tune it with `GAS_STAGES`.
 - Lives lets tanks come back somewhere safe, shielded for 2 seconds or until they shoot. If time runs out, most lives wins, then most kills. With Friendly fire off, your own bombs and shots can't kill you.
+- Poison gas closes in on a random spot in stages until it covers the map. The white line shows where it stops next. A tank lasts 4 seconds in it. Bricks crumble just ahead of it. Tune it with `GAS_STAGES`.
 - Tuning values and the host's options (`SETTINGS`) are in `games/boom-party/rules.ts`.
 
 ## Divot Derby

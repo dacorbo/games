@@ -27,7 +27,7 @@ test('music follows the game and picks up tempo without restarting the song', ()
   assert.equal(playing(), 'duel');
   assert.equal(duel.seed, battle.seed);
   assert.equal(duel.from % M.BAR, 0);
-  assert.ok(Math.abs(battle.start + duel.from * M.stepLen('battle') - duel.start) < 1e-9);
+  assert.ok(Math.abs(battle.start + duel.from * M.stepLen(battle) - duel.start) < 1e-9);
   match().left = 29; tick(2);
   assert.equal(playing(), 'hurry');
   match().players[1].life = 'ghost'; tick(1.4);
@@ -52,4 +52,14 @@ test('the winner gets a fanfare, then lobby music', () => {
   assert.equal(playing(), 'champ');
   tick(4.1);
   assert.equal(playing(), 'lobby');
+});
+test('back-to-back matches never play the same song', () => {
+  const { room, ps, tick } = game(2);
+  const heard: number[] = [];
+  for (let i = 0; i < 30; i++) {
+    room.start(ps[0]);
+    heard.push(M.songOf(room.music.cues.at(-1)!.seed));
+    room.toSetup(ps[0]); tick(0.5);
+  }
+  heard.forEach((s, i) => assert.notEqual(s, heard[i - 1]));
 });

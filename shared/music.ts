@@ -1,9 +1,11 @@
 // The soundtrack. Every note is a pure function of (cue, step), so clients that agree on the
 // server's clock play the same song at the same moment without any audio being sent.
+import { TRACKS, type Track } from './songs.ts';
+
 export type Mode = 'lobby' | 'stroll' | 'countdown' | 'battle' | 'duel' | 'hurry' | 'win' | 'champ' | 'draw';
 /** Play `mode` from server-clock second `start`, beginning at step `from` of the song. */
 export type Cue = { mode: Mode; seed: number; start: number; from: number };
-export type Voice = 'lead' | 'harm' | 'arp' | 'bass' | 'bell' | 'kick' | 'snare' | 'hat' | 'tom' | 'crash' | 'riser';
+export type Voice = 'lead' | 'harm' | 'arp' | 'bass' | 'bell' | 'twang' | 'horn' | 'stab' | 'sub' | 'kick' | 'snare' | 'hat' | 'tom' | 'crash' | 'riser';
 export type Note = { v: Voice; n: number; d: number; g: number }; // MIDI note, length in steps, loudness
 
 /** How far ahead sounds are cued, so a slow connection still hears them on time. */
@@ -11,15 +13,25 @@ export const LEAD = 0.12;
 export const BAR = 16, SECTION = BAR * 8; // steps are 16th notes
 const BPM: Record<Mode, number> = { lobby: 108, stroll: 126, countdown: 120, battle: 150, duel: 160, hurry: 176, win: 150, champ: 150, draw: 110 };
 /** Late steps get pushed back in the lobby for a lazy shuffle. */
-const swing = (mode: Mode) => (lobbyish(mode) ? 0.28 : 0);
+const swing = (c: Tune) => (lobbyish(c.mode) ? 0.28 : trackOf(c)?.swing ?? 0);
 
-export const stepLen = (mode: Mode) => 15 / BPM[mode];
-export const stepTime = (c: Cue, k: number) => c.start + (k + (k % 2 ? swing(c.mode) : 0)) * stepLen(c.mode);
+/** A battle's seed picks its song: one of the written ones, or one generated on the spot. */
+export const SONGS = TRACKS.length + 1;
+export const songOf = (seed: number) => seed % SONGS;
+type Tune = Pick<Cue, 'mode' | 'seed'>;
+const battling = (m: Mode) => m === 'battle' || m === 'duel' || m === 'hurry';
+const trackOf = (c: Tune): Track | undefined => (battling(c.mode) ? TRACKS[songOf(c.seed)] : undefined);
+
+export const stepLen = (c: Tune) => {
+  const track = trackOf(c);
+  return 15 / (track ? track.bpm * BPM[c.mode] / BPM.battle : BPM[c.mode]);
+};
+export const stepTime = (c: Cue, k: number) => c.start + (k + (k % 2 ? swing(c) : 0)) * stepLen(c);
 export const cueAt = (cues: Cue[], t: number): Cue | undefined => cues.findLast(c => c.start <= t);
 /** The next bar line that is still far enough away to announce. */
 export function nextBar(c: Cue, t: number): { start: number; from: number } {
-  const k = Math.max(0, Math.ceil((t + LEAD - c.start) / stepLen(c.mode) / BAR - 1e-9)) * BAR;
-  return { start: c.start + k * stepLen(c.mode), from: c.from + k };
+  const k = Math.max(0, Math.ceil((t + LEAD - c.start) / stepLen(c) / BAR - 1e-9)) * BAR;
+  return { start: c.start + k * stepLen(c), from: c.from + k };
 }
 
 export function random(seed: number) {
@@ -53,7 +65,9 @@ function remember<T>(cache: Map<string, T>, key: string, make: () => T): T {
 
 const lobbyish = (m: Mode) => m === 'lobby' || m === 'stroll';
 function song(seed: number, easy: boolean): Song {
+  const track = easy ? undefined : TRACKS[songOf(seed)];
   return remember(songs, `${seed},${easy}`, () => {
+    if (track) return { scale: track.scale, root: track.root, a: track.parts[0].chords, b: track.parts[0].chords, bass: '' };
     const r = random(seed), pick = <T>(a: T[]) => a[Math.floor(r() * a.length)];
     const minor = !easy && r() < 0.7, loops = easy ? LOBBY_LOOPS : minor ? MINOR_LOOPS : MAJOR_LOOPS;
     const a = pick(loops), b = pick(loops.filter(l => l !== a));
@@ -90,7 +104,7 @@ function melody(s: Song, r: () => number, loop: number[], rhythms: string[]): { 
 }
 
 function section(seed: number, index: number, mode: Mode): Note[][] {
-  return remember(sections, `${seed},${index},${mode}`, () => (lobbyish(mode) ? lobby(seed, index) : battle(seed, index, mode)));
+  return remember(sections, `${seed},${index},${mode}`, () => (lobbyish(mode) ? lobby(seed, index) : TRACKS[songOf(seed)] ? written(TRACKS[songOf(seed)], index, mode) : battle(seed, index, mode)));
 }
 
 function battle(seed: number, index: number, mode: Mode): Note[][] {
@@ -122,6 +136,40 @@ function battle(seed: number, index: number, mode: Mode): Note[][] {
     } else if (i % 4 === 0) put(k, 'hat', 80, 1, 0.4);
   }
   put(0, 'crash', 60, 12, 0.7);
+  return out;
+}
+
+function written(s: Track, index: number, mode: Mode): Note[][] {
+  const out: Note[][] = Array.from({ length: SECTION }, () => []), p = s.parts[s.order[index % s.order.length]];
+  const hurry = mode === 'hurry', hot = hurry || mode === 'duel', up = hurry ? 2 : 0;
+  const put = (at: number, v: Voice, n: number, d: number, g: number) => out[at].push({ v, n: n + up, d, g });
+  const at = (deg: number) => s.root + s.scale[((deg % 7) + 7) % 7] + 12 * Math.floor(deg / 7);
+  const loud = (ch: string) => (ch === 'X' ? 1 : ch === 'x' ? 0.5 : 0);
+  const tune = p.lead.join('');
+  for (let k = 0; k < SECTION; k++) {
+    const i = k % BAR, bar = Math.floor(k / BAR), c = p.chords[bar], last = bar === 7, fill = p.fill && last;
+    const deg = parseInt(tune[k], 36);
+    if (Number.isFinite(deg)) {
+      let d = 1;
+      while (tune[k + d] === '.') d++;
+      const n = at(deg + 14) + 12 * (p.octave ?? 0);
+      put(k, p.voice, n, d * 0.9, 0.7);
+      // The second time round, every part gets its harmony.
+      const harmony = p.harmony ?? (index >= s.order.length ? -2 : 0);
+      if (harmony) put(k, 'harm', at(deg + 14 + harmony), d * 0.9, 0.4);
+    }
+    const bass = loud(p.bass[i]), comp = loud(p.comp[i]);
+    if (bass) put(k, s.bassVoice, at(c) - (s.bounce && i % 4 === 2 ? 0 : 12) + (s.bounce || i % 8 !== 4 ? 0 : 7), s.bassVoice === 'sub' ? 3.5 : 1.6, 0.5 + bass * 0.3);
+    // An arpeggio takes the chord one note at a time; anything else strikes it whole.
+    if (comp) for (const t of s.compVoice === 'arp' ? [[0, 2, 4, 7][k % 4]] : [0, 2, 4]) put(k, s.compVoice, at(c + t + 7), 1.2, s.compVoice === 'arp' ? 0.35 : 0.22);
+    const kick = loud(p.kick[i]), snare = loud(p.snare[i]), hat = loud(p.hat[i]);
+    if (kick || (hurry && i % 8 === 6)) put(k, 'kick', 36, 1, kick || 0.6);
+    if (fill && i % (i < 8 ? 2 : 1) === 0) put(k, 'snare', 50, 1, 0.3 + i / 32);
+    else if (snare || (hot && i === 15)) put(k, 'snare', 50, 1, (snare || 0.5) * 0.8);
+    if (hat || (hot && i % 2 === 1)) put(k, 'hat', 80, hat === 1 ? 1 : 0.5, hat === 1 ? 0.42 : 0.22);
+    if (last && !fill && i >= 10 && i % 2 === 0) put(k, 'tom', 60 - i, 1.5, 0.7);
+  }
+  put(0, 'crash', 60, 12, p.fill ? 0.4 : 0.65);
   return out;
 }
 
@@ -177,7 +225,7 @@ function jingle(c: Cue, k: number): Note[] {
 
 /** The notes that begin on step `k` after the cue starts. */
 export function notes(c: Cue, k: number): Note[] {
-  if (c.mode === 'battle' || c.mode === 'duel' || c.mode === 'hurry' || lobbyish(c.mode)) {
+  if (battling(c.mode) || lobbyish(c.mode)) {
     const step = c.from + k;
     return section(c.seed, Math.floor(step / SECTION), c.mode)[step % SECTION];
   }
@@ -187,8 +235,9 @@ export function notes(c: Cue, k: number): Note[] {
 /** A note of the chord playing at server time `t`, so sound effects stay in tune with the song. */
 export function chordTone(c: Cue | undefined, t: number, i: number): number {
   if (!c) return 69;
-  const s = song(c.seed, lobbyish(c.mode)), step = c.from + Math.max(0, Math.floor((t - c.start) / stepLen(c.mode)));
-  const loop = Math.floor(step / SECTION) % 4 === 2 ? s.b : s.a;
-  const chord = ['lobby', 'stroll', 'battle', 'duel', 'hurry'].includes(c.mode) ? loop[Math.floor(step / BAR) % 4] : 0;
+  const s = song(c.seed, lobbyish(c.mode)), step = c.from + Math.max(0, Math.floor((t - c.start) / stepLen(c)));
+  const index = Math.floor(step / SECTION), track = trackOf(c);
+  const loop = track ? track.parts[track.order[index % track.order.length]].chords : index % 4 === 2 ? s.b : s.a;
+  const chord = battling(c.mode) || lobbyish(c.mode) ? loop[Math.floor(step / BAR) % loop.length] : 0;
   return pitch(s, chord + [0, 2, 4][i % 3] + 7 * Math.floor(i / 3)) + (c.mode === 'hurry' ? 2 : 0);
 }

@@ -117,6 +117,10 @@ function play(x: M.Note, t: number, step: number, out: AudioNode) {
     case 'bell':
       tone({ wave: 'sine', from: f, t, len: len + 0.25, vol: x.g * 0.4, out }).connect(room);
       tone({ wave: 'sine', from: f * 4, t, len: 0.09, vol: x.g * 0.12, out }); break;
+    case 'twang': tone({ wave: 'sawtooth', from: f * 1.015, to: f, t, len: len + 0.12, vol: x.g * 0.3, out }).connect(room); break;
+    case 'horn': for (const off of [0.996, 1.004]) tone({ wave: 'sawtooth', from: f * off, t, len, vol: x.g * 0.16, out, hold: true, vibrato: true }); break;
+    case 'stab': tone({ wave: 'p25', from: f, t, len: Math.min(len, 0.12), vol: x.g * 0.3, out }); break;
+    case 'sub': tone({ wave: 'sine', from: f, t, len, vol: x.g * 0.7, out, hold: true }); tone({ wave: 'sawtooth', from: f, t, len, vol: x.g * 0.14, out, hold: true }); break;
     case 'kick': tone({ wave: 'triangle', from: 170, to: 38, t, len: 0.16, vol: x.g * 0.95, out }); break;
     case 'snare': hiss(noise, t, 0.13, x.g * 0.35, out, ['highpass', 1200]); tone({ wave: 'triangle', from: hz(x.n) * 1.5, to: 80, t, len: 0.08, vol: x.g * 0.4, out }); break;
     case 'hat': hiss(noise, t, 0.02 + 0.04 * x.d, x.g * 0.22, out, ['highpass', 7000]); break;
@@ -150,7 +154,7 @@ function pump() {
     let b = buses.get(id);
     if (!b) {
       const gain = ctx!.createGain(); gain.connect(music);
-      b = { cue, gain, next: Math.max(0, Math.floor((now - cue.start) / M.stepLen(cue.mode))), until: Infinity };
+      b = { cue, gain, next: Math.max(0, Math.floor((now - cue.start) / M.stepLen(cue))), until: Infinity };
       buses.set(id, b);
     }
     // Notes may already be queued past the point where the next cue takes over.
@@ -159,7 +163,7 @@ function pump() {
       b.gain.gain.cancelScheduledValues(0); b.gain.gain.setValueAtTime(1, ctx!.currentTime);
       if (end < Infinity) b.gain.gain.setTargetAtTime(0, Math.max(ctx!.currentTime, audioTime(end)! - 0.005), 0.008);
     }
-    const step = M.stepLen(cue.mode);
+    const step = M.stepLen(cue);
     // Long gaps (sleep, suspended audio) are skipped, never caught up.
     b.next = Math.max(b.next, Math.floor((now - cue.start) / step) - 1);
     for (; M.stepTime(cue, b.next) < Math.min(horizon, end - 0.001); b.next++) {
