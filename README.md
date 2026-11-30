@@ -142,6 +142,7 @@ Tow trucks on a looping track fight over one prized wreck. Only laps completed w
 - A loose wreck is hooked at once. A towed one takes a line that holds for 0.9 seconds, so it can be outrun or swung away. A thief is safe for 5 seconds (longer in a crowd) and the victim can't fire for 4.
 - A lap starts wherever you hook the wreck. Lose it and you keep full quarters. A wreck nobody reaches is airlifted to where everyone has about as far to go. Whoever is hauling when time runs out may finish that lap if they hold on.
 - Robots fill empty seats and give them up to people. Alone without them, it's a time trial.
+- Songs are in `shared/derbies.ts`. Engines and everything else that sounds continuously are in `rig.ts` and `engine.ts`, one-off sounds in `sounds.ts`.
 - Each browser runs the race ahead of the server to hide lag (`predict.ts`), so anything that moves a truck belongs in `physics.ts`.
 - Tracks are one data file each. See [adding a track](games/repo-derby/tracks/README.md). The host's options (`SETTINGS`) are in `rules.ts`.
 

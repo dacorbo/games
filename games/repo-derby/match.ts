@@ -5,13 +5,15 @@ import { Bot } from './bot.ts';
 import { tracks } from './tracks/index.ts';
 import { Inbox, type Ran } from './predict.ts';
 import { COLORS, TICK } from '../../shared/protocol.ts';
-import { SONGS } from '../../shared/music.ts';
+import * as M from '../../shared/music.ts';
 import type { Match, MatchContext, ServerGame } from '../../shared/server/match.ts';
 
 type Player = { id: number; color: number; name: string; bot: Bot | null; truck: P.Truck; inbox: Inbox; control: P.Control; steals: number; whams: number };
 const round = (n: number) => Math.round(n * 1000) / 1000;
 const tidy = <O extends object>(o: O): O => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'number' ? round(v) : v])) as O;
 const axis = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(Math.max(-1, Math.min(1, v)) * 100) / 100 : 0);
+/** The last song raced to, by room, so none plays twice in a row. */
+const heard = new WeakMap<object, number>();
 
 export class DerbyMatch implements Match {
   players: Player[] = [];
@@ -26,6 +28,7 @@ export class DerbyMatch implements Match {
   last = false;
   result: string | null = null;
   private hurried = false;
+  private seed = Math.floor(Math.random() * 1e8);
   private events: G.GameEvent[] = [];
   private ctx: MatchContext;
 
@@ -41,7 +44,9 @@ export class DerbyMatch implements Match {
     for (const p of ctx.players()) this.add(p.id, p.color, '', null);
     this.seatRobots();
     this.lineUp();
-    this.ctx.music.cue('stroll');
+    while (M.derbyOf(this.seed) === heard.get(ctx.music)) this.seed++;
+    heard.set(ctx.music, M.derbyOf(this.seed));
+    this.ctx.music.cue('lineup', undefined, this.seed);
   }
   private find(id: number) { return this.players.find(p => p.id === id); }
   private here(p: Player) { return !!p.bot || !!this.ctx.players().find(q => q.id === p.id)?.connected; }
@@ -109,8 +114,15 @@ export class DerbyMatch implements Match {
     else if (this.phase === 'race') this.race();
     else if (!this.left && !this.result) this.result = this.outcome();
   }
-  private cue(mode: 'battle' | 'hurry') { this.ctx.music.cue(mode, undefined, Math.floor(Math.random() * 1e6) * SONGS + SONGS - 1); }
-  private go() { this.phase = 'race'; this.left = this.settings.time * 60; this.cue('battle'); }
+  /** The same song, faster and harder from its next bar line. */
+  private hurry() {
+    this.hurried = true;
+    const c = this.ctx.music.playing();
+    if (c?.mode !== 'derby') return;
+    const { start, from } = M.nextBar(c, this.ctx.music.now());
+    this.ctx.music.cue('showdown', start, c.seed, from);
+  }
+  private go() { this.phase = 'race'; this.left = this.settings.time * 60; this.ctx.music.cue('derby', undefined, this.seed); }
 
   private race() {
     const w = this.world, by = new Map(this.players.map(p => [p.id, p]));
@@ -123,7 +135,7 @@ export class DerbyMatch implements Match {
     // Nobody is near it, so it is moved to where someone will be. It also never stays anywhere out of reach.
     const o = w.wreck, close = w.trucks.some(b => b.on && T.wrap(this.track, o.s - b.s) < 40);
     if (!o.by && (o.loose > P.LOOSE && !close || o.loose > P.LOOSE * 3)) { P.airlift(this.track, w); this.say({ e: 'drop', id: 0, x: o.x, y: o.y, by: 1 }); }
-    if (!this.hurried && (this.left < 45 || this.players.some(p => p.truck.laps === this.settings.laps - 1 && p.truck.tow > this.track.length / 2))) { this.hurried = true; this.cue('hurry'); }
+    if (!this.hurried && (this.left < 45 || this.players.some(p => p.truck.laps === this.settings.laps - 1 && p.truck.tow > this.track.length / 2))) this.hurry();
     if (this.players.some(p => p.truck.laps >= this.settings.laps)) return this.finish();
     if (!this.last) {
       if (this.left) return;
@@ -140,7 +152,7 @@ export class DerbyMatch implements Match {
   private finish() {
     if (this.phase === 'over') return;
     this.phase = 'over'; this.left = G.OVER;
-    const c = this.ctx.music.cue(this.leaders().length === 1 ? 'champ' : 'draw');
+    const c = this.ctx.music.cue(this.leaders().length === 1 ? 'trophy' : 'deadlock', undefined, this.seed);
     this.ctx.music.cue('lobby', c.start + 4);
   }
   /** Best first: laps, then how much of the next one, then how far they towed it in all. */

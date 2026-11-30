@@ -6,6 +6,7 @@ import * as S from './sounds.ts';
 import * as T from './track.ts';
 import * as V from './scene.ts';
 import { tracks } from './tracks/index.ts';
+import { rig, type Rig } from './rig.ts';
 import { Predictor, WRECK, type Ran } from './predict.ts';
 import { tutorial } from './tutorial.ts';
 import art from './art.svg';
@@ -34,10 +35,11 @@ function open(ctx: GameContext): GameScreen {
   const read = controls(signal), readPad = padReader(), readStick = touchStick(steerZone, signal), readHook = touchButton(hookZone, signal), readDrift = touchButton(driftZone, signal);
   const ahead = new Predictor(myId);
   let snap: G.View | null = null, track = T.build(tracks[0]), arrived = 0, owed = 0, beeped = 9, cardKey = '', watching = 0, wasWay = 0;
-  let cam = { x: 0, y: 0, z: 0, lx: 0, ly: 0, zoom: 1, set: false }, shake = 0, hum = 0, shriek = 0, quarters = 0, wasF = false, tugs = 0;
+  let cam = { x: 0, y: 0, z: 0, lx: 0, ly: 0, zoom: 1, set: false }, shake = 0, quarters = 0, wasF = false, tugs = 0;
   // Steering is relative to the truck unless this player would rather point where to go.
   let point = false;
   try { point = localStorage.getItem(STEER) === 'point'; } catch { /* private mode */ }
+  let sounds: Rig | null = null;
   let puffs: { text: string; x: number; y: number; z: number; at: number; c: string; size: number }[] = [];
   let bits: { x: number; y: number; z: number; vx: number; vy: number; vz: number; at: number; life: number; c: string; r: number; smoke: boolean }[] = [];
   let skids: V.Skid[] = [], tyres = new Map<number, [number, number, number][]>();
@@ -128,9 +130,6 @@ function open(ctx: GameContext): GameScreen {
     if (!b) return;
     if (snap.phase !== 'race') return;
     if (press && ahead.wreck.by === myId) { A.effect(S.horn(color(myId)), clock()); horns.set(myId, now()); }
-    const v = P.speed(b);
-    if ((hum -= TICK) <= 0) { hum = 0.11; A.effect(S.engine(Math.min(1.25, v / P.TOP) * (b.burn > 0 ? 1.25 : 1), ahead.wreck.by === myId), clock()); }
-    if ((shriek -= TICK) <= 0 && !b.air && b.drift) { shriek = 0.1; A.effect(S.squeal(b.gas), clock()); }
   }
   function tread(b: { id: number; x: number; y: number; z: number; a: number; vx: number; vy: number; drift: number; air: boolean; dy: number; s: number }) {
     const side = Math.abs(b.vx * Math.sin(b.a) - b.vy * Math.cos(b.a)), forward = b.vx * Math.cos(b.a) + b.vy * Math.sin(b.a), on = !b.air && (b.drift !== 0 || side > 4.5 || (b.dy > 0 && forward > 8)), o = ahead.off.get(b.id);
@@ -231,6 +230,7 @@ function open(ctx: GameContext): GameScreen {
     if (!cam.set || Math.hypot(cam.x - cam.lx - focus.x, cam.y - cam.ly - focus.y) > 30) cam = { x: focus.x + lx, y: focus.y + ly, z: focus.z, lx, ly, zoom: 1, set: true };
     cam.lx += (lx - cam.lx) * ease; cam.ly += (ly - cam.ly) * ease; cam.x = focus.x + cam.lx; cam.y = focus.y + cam.ly;
     cam.z += (T.height(track, focus.b.s) - cam.z) * (1 - Math.exp(-dt * 4)); cam.zoom += ((1.04 - Math.min(0.13, v * 0.0045)) - cam.zoom) * (1 - Math.exp(-dt * 1.5));
+    hear(shown, W, focus, dt);
     shake = Math.max(0, shake - dt);
     const jolt = () => (Math.random() - 0.5) * shake * 1.6, eye = V.look(w, h, cam.x + jolt(), cam.y + jolt(), cam.z, cam.zoom), s: V.Scene = { g, track, eye, now: n, t: ahead.t };
     V.paintGround(s);
@@ -270,6 +270,24 @@ function open(ctx: GameContext): GameScreen {
       else if (can === 'grip') D.text(`Locked ${Math.ceil(ahead.wreck.grip)}`, p.x, p.y - pr - 16 * u, 22, '#c4ecfb', 'center');
     }
     overlay(D, w, h, u, n, shown, W, mine, gapTo);
+  }
+  /** Engines and everything else that goes on sounding. The server going quiet shuts them up. */
+  function hear(shown: Shown[], W: { x: number; y: number }, focus: { b: { vx: number; vy: number }; x: number; y: number }, dt: number) {
+    if (!sounds) { const bed = A.bed(signal); if (bed) sounds = rig(bed, signal); }
+    if (!sounds) return;
+    const phase = snap!.phase, racing = phase === 'race', by = ahead.wreck.by, w = ahead.wreck;
+    const own = shown.find(q => q.b.id === myId) ?? shown.find(q => q === focus);
+    const slip = (o: { vx: number; vy: number; a: number }) => Math.abs(o.vx * Math.sin(o.a) - o.vy * Math.cos(o.a));
+    sounds.update(shown.map(({ b, x, y }) => {
+      // Robots waiting on the grid blip the throttle, each in its own time.
+      const blip = phase === 'grid' && !!entry(b.id)?.bot && Math.sin(now() * (2.1 + color(b.id) * 0.13) + color(b.id) * 1.9) > 0.55;
+      const forward = b.vx * Math.cos(b.a) + b.vy * Math.sin(b.a);
+      return {
+        id: b.id, color: color(b.id), x, y, vx: b.vx, vy: b.vy, v: forward, side: slip(b),
+        gas: phase !== 'over' && b.stun <= 0 && (b.dy < 0 || b.dy > 0 && forward < -0.5 || blip || b.burn > 0), brake: b.dy > 0, drift: b.drift !== 0, charge: b.gas, burn: b.burn > 0, air: b.air,
+        rough: Math.abs(b.off) > track.half, tug: b.tug > 0 ? 1 - b.tug / P.TUG : 0, towing: by === b.id, pan: pan(x, y),
+      };
+    }), own?.b.id ?? -1, { x: focus.x, y: focus.y, vx: focus.b.vx, vy: focus.b.vy }, { x: W.x, y: W.y, v: P.speed(w), side: slip(w), hauled: !!by, air: w.z > T.floor(track, w) + 0.2, pan: pan(W.x, W.y) }, racing, now() - arrived < 1, dt);
   }
   const INK = V.INK;
   /** A miss flies straight ahead instead of at the wreck. */

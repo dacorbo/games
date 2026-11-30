@@ -86,6 +86,17 @@ export function toggleMute(ch: Channel) {
   if (ctx) gates[ch].gain.setTargetAtTime(muted[ch] ? 0 : 1, ctx.currentTime, 0.02);
 }
 
+/** Somewhere for a game to keep sounds that never stop, such as engines. Silent while the page is hidden, since nothing is steering them then. */
+export type Bed = { ctx: AudioContext; out: GainNode; noise: AudioBuffer };
+export function bed(signal: AbortSignal): Bed | null {
+  if (!ctx || ctx.state !== 'running' || signal.aborted) return null;
+  const c = ctx, out = c.createGain(), seen = () => out.gain.setTargetAtTime(document.hidden ? 0 : 1, c.currentTime, 0.05);
+  out.gain.value = 0; out.connect(gates.effects); seen();
+  document.addEventListener('visibilitychange', seen, { signal });
+  signal.addEventListener('abort', () => { out.gain.cancelScheduledValues(c.currentTime); out.gain.setTargetAtTime(0, c.currentTime, 0.03); setTimeout(() => out.disconnect(), 300); }, { once: true });
+  return { ctx: c, out, noise };
+}
+
 // ---- voices ----
 const hz = (n: number) => 440 * 2 ** ((n - 69) / 12);
 type Tone = { wave: string; from: number; to?: number; t: number; len: number; vol: number; out: AudioNode; hold?: boolean; vibrato?: boolean };
@@ -119,6 +130,24 @@ function hiss(buf: AudioBuffer, t: number, len: number, vol: number, out: AudioN
   g.connect(out); n.start(t, Math.random() * 0.5); n.stop(t + len);
   n.onended = () => { n.disconnect(); g.disconnect(); };
 }
+/** Guitar amps, made for each song that has guitars: a hard-driven one at either side for the riff, and a smoother one for the lead. */
+const amps = new WeakMap<AudioNode, { left: AudioNode; right: AudioNode; lead: AudioNode }>();
+function ampsFor(out: AudioNode) {
+  const c = ctx!;
+  const amp = (drive: number, vol: number, pan: number, low: number, high: number) => {
+    const into = c.createGain(), shape = c.createWaveShaper(), cut = c.createBiquadFilter(), bite = c.createBiquadFilter(), cab = c.createBiquadFilter(), side = c.createStereoPanner(), g = c.createGain();
+    shape.curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh(drive * (i / 512 - 1))); shape.oversample = '2x';
+    cut.type = 'highpass'; cut.frequency.value = low;
+    bite.type = 'peaking'; bite.frequency.value = 1700; bite.gain.value = 4; bite.Q.value = 0.8;
+    cab.type = 'lowpass'; cab.frequency.value = high; cab.Q.value = 0.9;
+    side.pan.value = pan; g.gain.value = vol;
+    into.connect(shape).connect(cut).connect(bite).connect(cab).connect(side).connect(g).connect(out);
+    return into;
+  };
+  let a = amps.get(out);
+  if (!a) amps.set(out, (a = { left: amp(9, 0.17, -0.75, 85, 3600), right: amp(9, 0.17, 0.75, 85, 3900), lead: amp(4, 0.24, 0, 250, 4600) }));
+  return a;
+}
 function play(x: M.Note, t: number, step: number, out: AudioNode) {
   const len = x.d * step, f = hz(x.n);
   switch (x.v) {
@@ -138,6 +167,16 @@ function play(x: M.Note, t: number, step: number, out: AudioNode) {
     case 'hat': hiss(noise, t, 0.02 + 0.04 * x.d, x.g * 0.22, out, ['highpass', 7000]); break;
     case 'tom': tone({ wave: 'triangle', from: f, to: f / 3, t, len: 0.16, vol: x.g * 0.8, out }); break;
     case 'crash': hiss(noise, t, len, x.g * 0.3, out, ['highpass', 4000]); break;
+    case 'chug': case 'power': {
+      const a = ampsFor(out), hold = x.v === 'power', l = hold ? len : Math.min(len, 0.085);
+      for (const [to, off] of [[a.left, 0.997], [a.right, 1.003]] as const) for (const [m, v] of hold ? [[1, 0.24], [1.4983, 0.2], [2, 0.12]] : [[1, 0.3], [1.4983, 0.14]]) tone({ wave: 'sawtooth', from: f * m * off, t, len: l, vol: x.g * v, out: to, hold });
+      if (!hold) tone({ wave: 'triangle', from: f * 1.2, to: f, t, len: 0.07, vol: x.g * 0.16, out });
+      break;
+    }
+    case 'growl': for (const [off, v] of [[0.994, 0.13], [1.006, 0.13]]) tone({ wave: 'sawtooth', from: f * off, t, len, vol: x.g * v, out, hold: true }); tone({ wave: 'sine', from: f, t, len, vol: x.g * 0.34, out, hold: true }); break;
+    case 'shred': { const a = ampsFor(out).lead; for (const off of [0.996, 1.004]) tone({ wave: 'sawtooth', from: f * off, t, len, vol: x.g * 0.2, out: a, hold: true, vibrato: true }); break; }
+    case 'boom': tone({ wave: 'sine', from: 190, to: 43, t, len: 0.2, vol: x.g * 0.85, out }); tone({ wave: 'triangle', from: 2600, to: 300, t, len: 0.02, vol: x.g * 0.3, out }); break;
+    case 'crack': hiss(noise, t, 0.19, x.g * 0.3, out, ['bandpass', 2600, 1300]); hiss(noise, t, 0.07, x.g * 0.2, out, ['highpass', 5000]); tone({ wave: 'triangle', from: 290, to: 165, t, len: 0.12, vol: x.g * 0.42, out }); break;
     case 'riser': tone({ wave: 'p12', from: f, to: f * 8, t, len, vol: x.g * 0.1, out, hold: true }); break;
   }
 }
