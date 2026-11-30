@@ -91,6 +91,8 @@ function open(ctx: GameContext): GameScreen {
     wasX = k.dx;
   }
   // On a touch screen: the sides steer, the middle flaps.
+  // Keeps iOS from selecting text or showing its magnifier under a held finger.
+  cv.addEventListener('touchstart', e => { if (e.cancelable) e.preventDefault(); }, { passive: false, signal });
   cv.addEventListener('pointerdown', e => {
     if (editing()) return startStroke(e);
     if (e.pointerType !== 'touch') return;
