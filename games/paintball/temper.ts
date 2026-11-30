@@ -11,9 +11,9 @@ export type Skill = {
 };
 /** Easy, Normal and Hard, before each robot's own temper makes them its own. */
 export const SKILLS: Skill[] = [
-  { notice: 0.98, turn: 2.2, wild: 0.138, burst: [1, 3], rest: [0.92, 1.72], dodge: 0.21, far: 22, lead: 0.53 },
-  { notice: 0.52, turn: 3.75, wild: 0.069, burst: [2, 4], rest: [0.46, 0.92], dodge: 0.51, far: 31, lead: 0.71 },
-  { notice: 0.28, turn: 6, wild: 0.029, burst: [4, 7], rest: [0.17, 0.4], dodge: 0.81, far: 43, lead: 0.89 },
+  { notice: 1.27, turn: 1.94, wild: 0.207, burst: [1, 3], rest: [1.2, 2.24], dodge: 0.15, far: 22, lead: 0.42 },
+  { notice: 0.73, turn: 3, wild: 0.124, burst: [2, 4], rest: [0.6, 1.2], dodge: 0.36, far: 31, lead: 0.57 },
+  { notice: 0.45, turn: 4.2, wild: 0.07, burst: [4, 7], rest: [0.22, 0.52], dodge: 0.57, far: 43, lead: 0.67 },
 ];
 
 /** Each is 0 to 1, a half being usual, except `knack`. */
