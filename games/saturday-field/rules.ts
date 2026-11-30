@@ -1,0 +1,57 @@
+import { TICK, defaultsOf, type GameInfo, type Setting } from '../../shared/protocol.ts';
+
+/** In the order of MAPS in maps/index.ts. */
+export const MAP_NAMES = ['Old Town', 'Red Rock Quarry', 'Fort Saturday', 'Mill Creek'];
+export const SETTINGS = {
+  mode: { label: 'Mode', value: 0, options: [[0, 'Team Battle'], [1, 'Free-for-All'], [2, 'Capture the Hill'], [3, 'King of the Hill']] },
+  map: { label: 'Map', value: -1, options: [[-1, 'Surprise me'], ...MAP_NAMES.map((n, i): [number, string] => [i, n])] },
+  minutes: { label: 'Match length', value: 5, options: [[3, '3 min'], [5, '5 min'], [8, '8 min'], [10, '10 min']] },
+  goal: { label: 'Score to win', value: 0, options: [[0, 'No limit'], [10, '10'], [25, '25'], [50, '50']] },
+  hits: { label: 'Hits to splat', value: 1, options: [[1, '1'], [2, '2'], [3, '3']] },
+  respawn: { label: 'Respawn', value: 3, options: [[2, '2 sec'], [3, '3 sec'], [5, '5 sec']] },
+  robots: { label: 'Robots', value: -1, options: [[-1, '3, only when alone'], [0, 'None'], [1, '1'], [2, '2'], [3, '3'], [5, '5'], [7, '7']] },
+  skill: { label: 'Robots are', value: 1, options: [[0, 'Easy'], [1, 'Normal'], [2, 'Hard']] },
+  friendly: { label: 'Friendly fire', value: 0, options: [[0, 'Off'], [1, 'On']] },
+} satisfies Record<string, Setting>;
+export type Settings = Record<keyof typeof SETTINGS, number>;
+export const defaults = () => defaultsOf(SETTINGS) as Settings;
+export const INFO: GameInfo = {
+  id: 'saturday-field', name: 'Saturday Field', players: [1, 8], settings: SETTINGS,
+  tagline: 'Blocky paintball on a sunny day.',
+  about: 'First-person paintball over four blocky maps full of tunnels, rooftops and ladders. Splat the other side, or hold the hill. Teams or everyone for themselves, and alone you can practice against robots or just look around.',
+};
+
+export const TEAM_BATTLE = 0, FREE_FOR_ALL = 1, CAPTURE_HILL = 2, KING_HILL = 3;
+export const isTeams = (mode: number) => mode === TEAM_BATTLE || mode === CAPTURE_HILL;
+export const isHill = (mode: number) => mode === CAPTURE_HILL || mode === KING_HILL;
+/** Points that end the match, or 0 for no limit. On the hill modes a point is a second held. */
+export const goalOf = (s: Settings) => s.goal * (isHill(s.mode) ? 4 : 1);
+
+/** How many robots play when a match starts with this many people. */
+export const MOST = 8;
+export const robotsFor = (s: Settings, people: number) => Math.min(Math.max(0, MOST - people), s.robots < 0 ? (people === 1 ? 3 : 0) : s.robots);
+/** Robots have ids from -1 down. */
+export const ROBOTS = ['Chalk', 'Pudding', 'Biscuit', 'Sprinkler', 'Deck Chair', 'Lemonade', 'Picnic', 'Wheelbarrow'];
+
+/** Team 0 is red and team 1 blue, as are spawn sides. Solo players are team -1. */
+export const RED = 0, BLUE = 1, SOLO = -1;
+export const TEAM_COLORS = ['#f0503c', '#2f7de0'];
+export const TEAM_NAMES = ['Red', 'Blue'];
+
+/** Player ticks are TICK (1/60 s). Countdowns kept in ticks end at 0. */
+export const ticks = (seconds: number) => Math.round(seconds / TICK);
+export const COUNTDOWN = 3, SHIELD = 2, OVER = 6;
+
+// The player, in metres and seconds. `y` is always the feet.
+export const HALF = 0.3, TALL = 1.8, LOW = 1.2, EYE = 1.65, EYE_LOW = 1.05;
+export const RUN = 6, CROUCH = 3, WADE = 0.7, CLIMB = 3.5;
+export const STEP_UP = 0.55, JUMP_UP = 1.15, JUMP = 7, GRAVITY = 20, FALL = 30;
+export const GROUND_ACCEL = 60, AIR_ACCEL = 14;
+/** How close a player's middle may come to the edge of the world. */
+export const EDGE = 0.5;
+
+// The marker and its balls.
+export const HOPPER = 20, FIRE_TICKS = 10, RELOAD_TICKS = ticks(1.3);
+export const BALL_SPEED = 45, BALL_GRAVITY = 6, BALL_TICKS = ticks(2), BALL_R = 0.07, SPREAD = 0.008;
+/** How many old paint marks the server remembers for newcomers. Browsers may keep more. */
+export const PAINT_KEPT = 300, FEED_KEPT = 5;

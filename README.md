@@ -200,3 +200,17 @@ Chess for up to eight at once, or Bughouse: two against two, where every piece y
 - In Bughouse it's only checkmate if no piece that could ever be handed over would help. Until one arrives, your clock runs.
 - Browsers check moves with the server's own rules (`chess.ts`), so moves show at once. `layout.ts` fits the boards to the screen, and `board.ts` has the pieces.
 - Seating, clocks and the host's options (`SETTINGS`) are in `rules.ts`.
+
+## Saturday Field
+
+<img src="games/saturday-field/icon.svg" width="64" height="64" alt="">
+
+First-person paintball over four blocky maps full of tunnels, rooftops and ladders. Splat the other side, or hold the hill. Play it alone against robots for practice.
+
+- Click the game to play. WASD moves, the mouse looks, click fires, Space jumps, C or Shift crouches, R reloads, hold Tab for scores while playing. Esc opens the menu, which has look speed and field of view; `[` and `]` change look speed while playing.
+- Controller: sticks move and look, RT fires, A jumps, B or LT crouches, X reloads, Y shows scores. Touch: drag on the left to move and on the right to look, with buttons for the rest.
+- Balls are real and take time to arrive. The server tests them against where everyone was 0.1 seconds earlier, because that is where browsers draw them: keep `REWIND` in `match.ts` and `BEHIND` in `arena.ts` the same.
+- Each browser runs its own player ahead of the server (`predict.ts`), so anything that moves a player or a ball belongs in `physics.ts`. What the two say to each other is in `protocol.ts`.
+- It draws with three.js, the only game that does. `npm run build` puts `arena.ts` and all it imports in a file of its own, `dist/saturday-field.js`, which `client.ts` fetches the first time the game is opened. Nothing else may import `arena.ts`, `scene.ts` or three.js, or everyone would download them.
+- Robots (`robot.ts`) play by the same physics and rules, and see, hear and turn like people. By default three join someone who is alone. They find their way with `nav.ts`, which is slow to work out, so a match does it a few milliseconds at a time and keeps it for every room. `bot.ts` is only for tests.
+- Light is baked into each map's corners when it loads (`bake.ts`), and its shadow map is drawn once. Maps are built from pieces in `kit.ts`. The host's options (`SETTINGS`) are in `rules.ts`.

@@ -1,0 +1,515 @@
+// The game on screen. Fetched with three.js the first time it is opened, so nothing else may import it.
+import * as G from './rules.ts';
+import * as K from './protocol.ts';
+import * as P from './physics.ts';
+import * as S from './sounds.ts';
+import { bake, type Baked } from './bake.ts';
+import { Hud, el } from './hud.ts';
+import { FOV, Input, SENS } from './input.ts';
+import { colorOf, paintColor } from './look.ts';
+import { OUT_FOR, POSE, cloth, fighter, hands, type Hold, type Pose } from './models.ts';
+import { Predictor } from './predict.ts';
+import { Field } from './scene.ts';
+import { worldOf } from './maps/index.ts';
+import { cast, groundAt, sees, wadeDepth, type World } from './world.ts';
+import { TICK } from '../../shared/protocol.ts';
+import { Timeline } from '../../shared/client/timeline.ts';
+import type { GameContext, GameScreen } from '../../shared/client/game.ts';
+import type { Kit } from '../../shared/client/audio.ts';
+import type { Tools } from './client.ts';
+
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Others are drawn this far behind: the server tests paint against where they were then. */
+const BEHIND = 0.1;
+/** Baked maps, kept for rematches. */
+const baked = new Map<number, Baked>();
+const turn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+const mix = (a: number, b: number, f: number) => a + (b - a) * f;
+
+type Seen = { time: number; v: K.View };
+type Ball = { b: number; by: number; seq: number; ball: P.Ball; c: string; /** Where it is drawn from, until it has caught up with where it is. */ dx: number; dy: number; dz: number; age: number; px: number; py: number; pz: number; spent: boolean; seed: number };
+type Body = { x: number; y: number; z: number; yaw: number; pitch: number; vx: number; vz: number; shown: boolean; stride: number; pace: number; crouch: number; kick: number; load: number; out: number; paint: string; light: Float32Array; next: number; f: number; life: number; fy: number };
+type Drop = { x: number; y: number; z: number; vx: number; vy: number; vz: number; s: number; at: number; life: number; c: string };
+
+/** Throws if there is no WebGL. `say` shows a message in place of the game, or null to show the game. */
+export function arena(ctx: GameContext, tools: Tools, say: (text: string | null, bad?: boolean) => void): GameScreen {
+  const { myId, signal, spectating } = ctx, settings = ctx.settings as G.Settings;
+  const canvas = document.createElement('canvas');
+  canvas.tabIndex = -1; canvas.setAttribute('aria-label', 'The field');
+  const field = new Field(canvas);
+  const zone = (cls: string, label: string, s = '') => { const e = el('div', 'sf-touch ' + cls, s); e.ariaLabel = label; return e; };
+  const zones = { look: zone('look', 'Look around'), move: zone('move', 'Move'), fire: zone('fire', 'Fire', 'Fire'), jump: zone('jump', 'Jump', 'Jump'), duck: zone('duck', 'Crouch', 'Crouch'), reload: zone('reload', 'Reload', 'Reload') };
+  const hud = new Hud(ctx.players, myId), box = el('div', 'sf-box', canvas);
+  // ---- the menu over the game ----
+  const sens = Object.assign(document.createElement('input'), { type: 'range', min: String(SENS[0]), max: String(SENS[1]), step: '0.05' }), fov = Object.assign(document.createElement('input'), { type: 'range', min: String(FOV[0]), max: String(FOV[1]), step: '1' }), invert = Object.assign(document.createElement('input'), { type: 'checkbox' });
+  const sensOut = el('output', ''), fovOut = el('output', ''), play = el('button', 'go', 'Click to play') as HTMLButtonElement, keys = el('dl', '');
+  const practice = el('p', 'sf-practice');
+  const menu = el('div', 'sf-menu', el('h2', '', 'Saturday Field'), practice, play, el('label', '', 'Look speed', sens, sensOut), el('label', '', 'Field of view', fov, fovOut), el('label', 'tick', invert, 'Turn up and down over'), keys);
+  menu.hidden = true;
+  const gear = el('button', 'sf-gear') as HTMLButtonElement;
+  gear.ariaLabel = 'Settings'; gear.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M3 5h18v3H3zm0 6h18v3H3zm0 6h18v3H3z"/></svg>';
+  ctx.stage.append(box, hud.root, ...(spectating ? [] : [zones.look, zones.move, zones.fire, zones.jump, zones.duck, zones.reload, gear, menu]));
+  const playing = () => !spectating && document.body.dataset.phase === 'match' && !!world;
+  const input = new Input(tools, canvas, zones, playing, () => { prefs(); cover(); }, signal);
+  function prefs() {
+    const p = input.prefs;
+    sens.value = String(p.sens); fov.value = String(p.fov); invert.checked = p.invert;
+    sensOut.textContent = p.sens.toFixed(2); fovOut.textContent = String(p.fov);
+  }
+  sens.oninput = () => input.set({ sens: +sens.value }); fov.oninput = () => input.set({ fov: +fov.value }); invert.onchange = () => input.set({ invert: invert.checked });
+  play.onclick = () => { play.blur(); input.resume(); canvas.focus({ preventScroll: true }); };
+  gear.onclick = () => { gear.blur(); input.openMenu(); };
+  canvas.onclick = () => { if (playing() && !input.active) input.resume(); };
+  let coverKey = '', soundedSens = input.prefs.sens;
+  function cover() {
+    const on = playing() && !input.active, touch = tools.usingTouch() && !tools.usingPad(), pad = tools.usingPad();
+    if (menu.hidden === on) { menu.hidden = !on; if (on) { input.stand(); if (!touch) play.focus({ preventScroll: true }); } }
+    if (gear.hidden !== (on || !playing())) gear.hidden = on || !playing();
+    const key = `${touch},${pad},${input.waiting},${snap?.players.map(p => p.id)}`;
+    if (on && key !== coverKey) {
+      coverKey = key;
+      const robots = snap?.players.filter(p => p.bot).length ?? 0;
+      practice.hidden = (snap?.players.length ?? 2) - robots !== 1;
+      practice.textContent = robots ? `Practice against ${robots === 1 ? 'a robot' : `${robots} robots`}. Anyone who joins can play too.` : 'Practice alone: look around and shoot anything.';
+      play.textContent = input.waiting ? 'One moment…' : touch ? 'Tap to play' : pad ? 'Press A to play' : 'Click to play';
+      keys.replaceChildren(...(touch ? [['Move', 'Drag on the left'], ['Look', 'Drag on the right']] : pad ? [['Fire', 'RT'], ['Jump', 'A'], ['Crouch', 'B or LT'], ['Reload', 'X'], ['Scores', 'Y']] : [['Move', 'W A S D'], ['Fire', 'Click'], ['Jump', 'Space'], ['Crouch', 'C or Shift'], ['Reload', 'R'], ['Scores', 'Tab'], ['Menu', 'Esc']]).map(([a, b]) => el('div', '', el('dt', '', a), el('dd', '', b))));
+    }
+    if (soundedSens !== input.prefs.sens && !on) hud.say(`Look speed ${input.prefs.sens.toFixed(1)}`, performance.now() / 1000);
+    soundedSens = input.prefs.sens;
+  }
+  prefs();
+
+  // ---- state ----
+  const ahead = new Predictor(), past = new Timeline<Seen>(), bodies = new Map<number, Body>();
+  let world: World | null = null, wanted = -1, snap: K.View | null = null, own: K.Own = { ack: 0 }, arrived = 0, offset = Infinity, seen = 0, acc = 0, beeped = 9, dead = false;
+  let balls: Ball[] = [], drops: Drop[] = [], queue: [K.View, K.Own][] = [];
+  const painted = new Set<number>();
+  let eyeY = G.EYE, stepUp = 0, kick = 0, bob = 0, draw = 0, lagX = 0, lagY = 0, wasGround = true, fallV = 0, dry = 0, stepped = 0, boardOn = false;
+  const cam = { x: 0, y: 12, z: 0, yaw: 0, pitch: -0.3 }, me = { x: 0, y: 0, z: 0 }, camLight = new Float32Array([0, 0, 0, 1]), v3 = { x: 0, y: 0, z: 0 };
+  let cameAt: K.Vec | null = null, camNext = 0, diedAt = 0, killer = 0;
+  const clock = () => (snap ? snap.clock + performance.now() / 1000 - arrived : 0);
+  const tickNow = () => (performance.now() / 1000 - offset) / TICK;
+  const player = (id: number) => snap?.players.find(p => p.id === id);
+  const teams = () => isTeams(snap!.mode), isTeams = G.isTeams;
+  const body = (id: number) => { let b = bodies.get(id); if (!b) bodies.set(id, b = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vz: 0, shown: false, stride: 0, pace: 0, crouch: 0, kick: 0, load: -1, out: -1, paint: '#fff', light: new Float32Array([0, 0, 0, 1]), next: 0, f: 0, life: -1, fy: 0 }); return b; };
+  const ballColor = (by: number) => { const p = player(by); return colorOf(p); };
+
+  // ---- sound ----
+  const CLOSE = 46;
+  /** Heard at once, louder the nearer it is. */
+  function sound(make: (vol: number) => (k: Kit) => void, x: number, y: number, z: number, loud = 1) {
+    const dx = x - cam.x, dy = y - cam.y, dz = z - cam.z, d = Math.hypot(dx, dy, dz);
+    if (d > CLOSE) return;
+    const vol = loud * (1 - d / CLOSE) ** 1.6;
+    if (vol < 0.03) return;
+    tools.effect(make(vol), clock() - 0.2, d < 1 ? 0 : (dx * Math.cos(cam.yaw) - dz * Math.sin(cam.yaw)) / d);
+  }
+  const tell = (s: (k: Kit) => void) => tools.effect(s, clock() - 0.2);
+
+  // ---- from the server ----
+  function view(v: K.View, o: K.Own) {
+    if (wanted !== v.map) { wanted = v.map; void build(v.map); }
+    if (!world) { queue.push([v, o]); return; }
+    take(v, o);
+  }
+  /** Bakes the map a slice at a time, so the page stays alive. */
+  async function build(map: number) {
+    world = null; queue = [];
+    say('Mowing the grass…');
+    try {
+      let b = baked.get(map);
+      const w = worldOf(map);
+      if (!b) {
+        const it = bake(w);
+        for (let t = performance.now(); ;) {
+          const r = it.next();
+          if (r.done) { b = r.value; break; }
+          if (performance.now() - t > 40) { say(`Mowing the grass… ${Math.round(r.value * 100)}%`); await new Promise(f => setTimeout(f)); t = performance.now(); if (signal.aborted || wanted !== map) return; }
+        }
+        baked.set(map, b);
+      }
+      if (signal.aborted || wanted !== map) return;
+      field.setWorld(w, b);
+      world = w;
+    } catch (e) { console.error(e); if (!signal.aborted) say('The field couldn’t be drawn on this device.', true); return; }
+    say(null);
+    const c = Math.max(w0().w, w0().d);
+    cam.x = 0; cam.z = c * 0.6; cam.y = c * 0.5;
+    const late = queue; queue = [];
+    for (const [v, o] of late) take(v, o);
+    cover();
+  }
+  const w0 = () => world!;
+  function take(v: K.View, o: K.Own) {
+    const now = performance.now() / 1000, was = snap, w = world!;
+    snap = v; own = o; arrived = now; hud.know(v);
+    const first = !was;
+    offset = Math.min(offset + 0.0002, now - v.tick * TICK);
+    past.push({ time: v.tick * TICK, v }, now);
+    const fresh = ahead.snap(w, o, v.phase === 'play');
+    if (v.full && !K.keptUp(was, seen, v)) {
+      seen = v.full.last; balls = []; painted.clear(); hud.clearFeed(); field.clearPaint();
+      for (const p of v.full.paint) paint(p, true);
+      for (const b of v.full.balls) launch(b);
+      for (const s of v.full.feed) hud.splat(v, s, now);
+    }
+    for (const e of v.events) if (e.id > seen) { seen = e.id; event(e, v, now); }
+    // Balls we fired but the server never did.
+    for (const b of balls) if (!b.b && b.seq <= o.ack) b.spent = true;
+    if (fresh && o.me) arrive(v, first);
+    if (!o.me && !dead && ahead.life < 0) { dead = true; diedAt = now; killer = o.by ?? 0; input.stand(); }
+    if (o.me) dead = false;
+    if (v.phase === 'ready' && Math.ceil(v.left) < beeped) { beeped = Math.ceil(v.left); tell(S.tick); }
+    if (was?.phase === 'ready' && v.phase === 'play') tell(S.go);
+    if (was?.phase === 'play' && v.phase === 'over') tell(S.over);
+    if (was?.hill && v.hill && me0(was)?.score !== me0(v)?.score && !spectating) tell(S.point);
+    for (const id of bodies.keys()) if (!v.players.some(p => p.id === id)) bodies.delete(id);
+    ctx.marks(new Map(v.players.map(p => [p.id, { out: !(p.f & K.ALIVE), note: String(p.score) }])));
+  }
+  const me0 = (v: K.View) => v.players.find(p => p.id === myId);
+  /** Back in play, looking the way the spawn does. */
+  function arrive(v: K.View, first: boolean) {
+    const p = me0(v)?.p, m = ahead.me!;
+    // Our own controls have already turned the server's idea of us, so the spawn itself says which way to face.
+    if (cameAt) { let d = Infinity; for (const q of world!.spawns) { const l = Math.hypot(q.x - cameAt[0], q.y - cameAt[1], q.z - cameAt[2]); if (l < d) { d = l; input.yaw = q.yaw; } } input.pitch = 0; cameAt = null; }
+    else if (p) { input.yaw = p[3]; input.pitch = p[4]; }
+    eyeY = m.crouch ? G.EYE_LOW : G.EYE; stepUp = 0; draw = 1; kick = 0; wasGround = true; dead = false; input.stand();
+    hud.wipe();
+    if (!first) tell(S.back);
+  }
+  function paint(p: K.Paint, quiet = false) {
+    if (painted.has(p.b)) return;
+    painted.add(p.b);
+    if (painted.size > 2000) painted.clear();
+    const c = paintColor(snap!.mode, p.c);
+    field.splat(p.b, p.at, p.n, c);
+    if (!quiet) { sound(S.splat, p.at[0], p.at[1], p.at[2], 0.8); burst(p.at, p.n, c, 7); }
+  }
+  function event(e: K.GameEvent, v: K.View, now: number) {
+    switch (e.e) {
+      case 'shot': {
+        const mine = e.by === myId ? balls.find(b => !b.b && b.seq === e.seq) : undefined;
+        if (mine) mine.b = e.b; else launch(e);
+        if (e.by !== myId) { const b = body(e.by); b.kick = 1; sound(S.shot, e.at[0], e.at[1], e.at[2], 0.7); }
+        break;
+      }
+      case 'paint': {
+        const i = balls.findIndex(b => b.b === e.b), b = balls[i];
+        if (i >= 0) balls.splice(i, 1);
+        // Already drawn when our own copy got there, unless that was somewhere else.
+        if (b?.spent && Math.hypot(b.ball.x - e.at[0], b.ball.y - e.at[1], b.ball.z - e.at[2]) < 0.4) { painted.add(e.b); break; }
+        paint(e);
+        break;
+      }
+      case 'gone': balls = balls.filter(b => b.b !== e.b); break;
+      case 'hit': {
+        balls = balls.filter(b => b.b !== e.b);
+        const c = ballColor(e.by);
+        if (e.on !== myId) burst(e.at, e.n, c, e.safe ? 5 : 14);
+        if (e.by === myId && e.on !== myId) { hud.hit(now, e.safe ? 'safe' : e.left ? 'hit' : 'out'); tell(e.safe ? S.safe : e.left ? S.hit : S.splatted); }
+        else if (e.on === myId) { if (e.safe) tell(S.safe); else if (e.left) { hud.mask(c, e.b, false); tell(S.ouch); } }
+        else sound(S.splat, e.at[0], e.at[1], e.at[2]);
+        break;
+      }
+      case 'out': {
+        hud.splat(v, e, now);
+        const b = body(e.on), c = ballColor(e.by);
+        b.out = 0; b.paint = c;
+        if (e.on === myId) {
+          hud.mask(c, e.id, true); tell(S.out);
+          b.x = me.x; b.y = me.y; b.z = me.z; b.yaw = input.yaw; b.shown = true;
+        }
+        if (b.shown) { const n = [0, 1, 0] as const; burst([b.x, b.y + 1.1, b.z], n, c, 22); }
+        watched = e.by; focusAt = now;
+        break;
+      }
+      case 'back': { const b = body(e.on); b.out = -1; if (e.on === myId) cameAt = e.at; else sound(() => S.back, e.at[0], e.at[1], e.at[2], 0.4); break; }
+      case 'hill': { const m = me0(v); tell(S.hill(m ? (teams() ? m.team === e.by : e.by === myId) : true)); break; }
+      case 'reload': { const b = body(e.by); b.load = 0; if (e.by !== myId) sound(S.reload, b.x, b.y, b.z, 0.5); break; }
+    }
+  }
+
+  // ---- paint in the air ----
+  function add(b: Ball) { balls.push(b); if (balls.length > 220) balls.shift(); return b; }
+  function launch(e: K.BallView) {
+    const b = add({ b: e.b, by: e.by, seq: e.seq, ball: { x: e.at[0], y: e.at[1], z: e.at[2], vx: e.v[0], vy: e.v[1], vz: e.v[2], t: G.BALL_TICKS }, c: ballColor(e.by), dx: 0, dy: 0, dz: 0, age: 0, px: 0, py: 0, pz: 0, spent: false, seed: e.b });
+    const from = bodies.get(e.by);
+    const x = from?.shown ? from.x - Math.sin(from.yaw) * 0.7 : e.at[0], y = from?.shown ? from.y + (from.crouch > 0.5 ? 0.85 : 1.25) : e.at[1] - 0.2, z = from?.shown ? from.z - Math.cos(from.yaw) * 0.7 : e.at[2];
+    b.px = b.ball.x; b.py = b.ball.y; b.pz = b.ball.z;
+    for (let n = Math.min(30, Math.floor(tickNow() - e.tick)); n > 0 && !b.spent; n--) fly(b);
+    if (Math.hypot(x - e.at[0], y - e.at[1], z - e.at[2]) < 4) { b.dx = x - b.ball.x; b.dy = y - b.ball.y; b.dz = z - b.ball.z; }
+    return b;
+  }
+  /** One tick. A copy that lands waits out of sight for the server's word, except that our own paint shows at once. */
+  function fly(b: Ball) {
+    if (b.spent) { if (--b.ball.t < -60) b.b = -1; return; }
+    b.px = b.ball.x; b.py = b.ball.y; b.pz = b.ball.z;
+    const hit = P.stepBall(world!, b.ball, b.by === myId ? targets() : []);
+    if (!hit) return;
+    b.spent = true;
+    if (hit === 'gone' || hit.on !== null || b.by !== myId) return;
+    const at = [hit.x, hit.y, hit.z] as const, n = [hit.nx, hit.ny, hit.nz] as const;
+    field.splat(b.seq * 7 + 3, at, n, b.c);
+    sound(S.splat, hit.x, hit.y, hit.z, 0.8); burst(at, n, b.c, 7);
+  }
+  const marks: P.Target[] = [];
+  /** Where others are drawn. Only to guess whether our own ball hit the wall behind them. */
+  function targets() {
+    marks.length = 0;
+    for (const p of snap!.players) { const b = bodies.get(p.id); if (p.id !== myId && p.f & K.ALIVE && b?.shown) marks.push({ id: p.id, x: b.x, y: b.y, z: b.z, crouch: !!(p.f & K.CROUCHED) }); }
+    return marks;
+  }
+  function burst(at: readonly number[], n: readonly number[], c: string, count: number) {
+    if (still) count = Math.min(count, 4);
+    for (let i = 0; i < count; i++) {
+      const s = 0.04 + Math.random() * 0.07;
+      drops.push({ x: at[0] + n[0] * 0.08, y: at[1] + n[1] * 0.08, z: at[2] + n[2] * 0.08, vx: n[0] * 2.2 + (Math.random() - 0.5) * 4.4, vy: n[1] * 2.2 + Math.random() * 3.4, vz: n[2] * 2.2 + (Math.random() - 0.5) * 4.4, s, at: 0, life: 0.35 + Math.random() * 0.4, c });
+    }
+    if (drops.length > 260) drops.splice(0, drops.length - 260);
+  }
+
+  // ---- every tick ----
+  let watching = 0, auto = true, watched = 0, focusAt = 0, hopAt = 0, spin = 0.6;
+  function tick() {
+    if (!world || !snap) return;
+    acc -= TICK;
+    const k = input.tick(TICK);
+    if (input.menu && k.go && tools.usingPad()) input.resume();
+    for (const b of balls) fly(b);
+    if (balls.some(b => b.b < 0 || b.spent && !b.b && b.seq <= own.ack)) balls = balls.filter(b => b.b >= 0 && !(b.spent && !b.b && b.seq <= own.ack));
+    if (spectating) { if (k.dx) cycle(k.dx); if (k.go) { auto = true; watching = 0; } return; }
+    const c = K.tidy(k), m = ahead.me, y = m?.y ?? 0, vy = m?.vy ?? 0, could = !!m && m.reload > 0;
+    const ball = ahead.tick(world, c, snap.phase === 'play', myId), i = ahead.take();
+    if (i) ctx.send(i);
+    if (!m || snap.phase !== 'play') return;
+    if (ball) {
+      const b = add({ b: 0, by: myId, seq: ahead.seq, ball, c: ballColor(myId), dx: 0, dy: 0, dz: 0, age: 0, px: ball.x, py: ball.y, pz: ball.z, spent: false, seed: ahead.seq });
+      // From the marker's mouth, meeting the aim a few metres out.
+      const s = Math.sin(input.yaw), q = Math.cos(input.yaw), low = Math.sin(input.pitch);
+      b.dx = q * 0.2 - s * 0.6; b.dz = -s * 0.2 - q * 0.6; b.dy = -0.2 + low * 0.5;
+      kick = 1; sound(S.shot, cam.x, cam.y, cam.z, 0.8);
+    }
+    if (!could && m.reload > 0) tell(S.reload(0.9));
+    if (c.b & K.FIRE && m.reload > 0 && !dry) { tell(S.empty); dry = 1; } else if (!(c.b & K.FIRE) || !m.reload) dry = 0;
+    // Steps are climbed smoothly.
+    const rise = m.y - y;
+    if (m.ground && wasGround && Math.abs(rise) > 0.12 && Math.abs(rise) < 0.7) stepUp -= rise;
+    if (!wasGround && m.ground && fallV < -5) { tell(S.land); if (!still) stepUp -= Math.min(0.16, -fallV * 0.012); }
+    if (!m.ground) fallV = vy;
+    wasGround = m.ground;
+    const v = Math.hypot(m.vx, m.vz);
+    if (m.ground || m.climb) { stepped += (m.climb ? Math.abs(m.vy) : v) * TICK; if (stepped > (m.crouch ? 1.6 : 2.3)) { stepped = 0; if (!m.crouch) tell(S.foot(0.8, m.wade)); } }
+  }
+  function cycle(d: number) {
+    const ids = [0, ...snap!.players.filter(p => !(p.f & K.AWAY)).map(p => p.id)], i = ids.indexOf(auto ? 0 : watching);
+    auto = false; watching = ids[(Math.max(0, i) + d + ids.length) % ids.length];
+  }
+  if (spectating) canvas.onclick = () => { if (snap) cycle(1); };
+
+  // ---- drawing ----
+  const pose: Pose = { ...POSE }, hold: Hold = { c: '#fff', ammo: 20, reload: -1, kick: 0, bobX: 0, bobY: 0, lagX: 0, lagY: 0, tall: false, draw: 0 };
+  let lastLabels = 0;
+  const lookable = new Map<number, boolean>();
+  function frame(now: number, dt: number) {
+    if (document.body.dataset.phase !== 'match') { if (input.locked) input.unlock(); }
+    if (!spectating) cover();
+    if (!world || !snap) return;
+    acc = Math.min(TICK, acc + dt); if (acc < -TICK) acc = 0;
+    ahead.fade(dt);
+    move(now, dt);
+    camera(now, dt);
+    paintThings(now, dt);
+    const w = box.clientWidth, h = box.clientHeight;
+    field.render(dt, !spectating && !!ahead.me, w, h);
+    if (field.lost) say('The graphics card stopped. Reload the page if this stays.', true); else if (lostShown) say(null);
+    lostShown = field.lost;
+    overlay(now, w, h);
+  }
+  let lostShown = false;
+  /** Where everyone else is drawn, a moment ago. */
+  function move(now: number, dt: number) {
+    const { a, b, f } = past.at(now, BEHIND);
+    for (const p of snap!.players) {
+      const d = body(p.id);
+      d.kick = Math.max(0, d.kick - dt * 7);
+      if (d.load >= 0) { d.load += dt / 1.3; if (d.load > 1) d.load = -1; }
+      if (d.out >= 0) { d.out += dt; if (d.out > OUT_FOR) { d.out = -1; d.shown = false; } }
+      if (p.id === myId && ahead.me) { ahead.at(Math.max(0, Math.min(1, acc / TICK)), me); d.x = me.x; d.y = me.y; d.z = me.z; d.yaw = input.yaw; d.pitch = input.pitch; d.shown = false; d.crouch = ahead.me.crouch ? 1 : 0; d.out = -1; continue; }
+      const pa = a.v.players.find(q => q.id === p.id), pb = b.v.players.find(q => q.id === p.id);
+      const q = pb?.p && (!pa?.p || pa.life !== pb.life) ? (f >= 1 || a === b ? pb : undefined) : pa?.p ? pa : pb?.p ? pb : undefined;
+      if (!(p.f & K.ALIVE) && p.id === myId) { if (d.out < 0) d.shown = false; continue; }
+      if (!q?.p) { if (d.out < 0) d.shown = false; continue; }
+      if (d.out >= 0 && q.life === d.life) continue;
+      d.out = -1;
+      const [x, y, z, yaw, pitch] = q.p, to = q === pa && pb?.p && pb.life === q.life ? pb.p : q.p, nx = mix(x, to[0], f), ny = mix(y, to[1], f), nz = mix(z, to[2], f);
+      const jump = !d.shown || d.life !== q.life;
+      if (jump) { d.stride = p.id; d.pace = 0; }
+      const vx = jump || !dt ? 0 : (nx - d.x) / dt, vz = jump || !dt ? 0 : (nz - d.z) / dt, k = Math.min(1, dt * 14);
+      d.vx += (vx - d.vx) * k; d.vz += (vz - d.vz) * k;
+      const speed = Math.hypot(d.vx, d.vz), back = d.vx * -Math.sin(d.yaw) + d.vz * -Math.cos(d.yaw) < -0.5 ? -1 : 1;
+      d.pace += (Math.min(1, speed / 5) - d.pace) * Math.min(1, dt * 12);
+      const before = d.stride;
+      d.stride += (q.f & K.CLIMBING ? 9 : Math.max(speed * 2.15, d.pace > 0.05 ? 2 : 0)) * dt * (q.f & K.CLIMBING ? 1 : back);
+      if (speed > 4 && !(q.f & K.CROUCHED) && Math.floor(before / Math.PI) !== Math.floor(d.stride / Math.PI)) sound(v => S.foot(v, !!(q.f & K.WADING)), nx, ny, nz, 0.5);
+      d.crouch += ((q.f & K.CROUCHED ? 1 : 0) - d.crouch) * Math.min(1, dt * 14);
+      d.yaw = jump ? yaw : yaw + turn(to[3] - yaw) * f; d.pitch = mix(pitch, to[4], f);
+      d.x = nx; d.y = ny; d.z = nz; d.f = q.f; d.life = q.life; d.shown = true;
+      if (!(q.f & K.RELOADING) && d.load > 0.3) d.load = -1;
+    }
+  }
+  const spot = { x: 0, y: 0, z: 0 };
+  function camera(now: number, dt: number) {
+    const m = ahead.me, w = world!, c = cam;
+    field.cam.fov = input.prefs.fov;
+    stepUp *= Math.exp(-dt * 13); kick = Math.max(0, kick - dt * 8); draw = Math.max(0, draw - dt * 3.2);
+    if (m && !spectating) {
+      eyeY += ((m.crouch ? G.EYE_LOW : G.EYE) - eyeY) * Math.min(1, dt * 16);
+      const v = m.ground && snap!.phase === 'play' ? Math.hypot(m.vx, m.vz) : 0;
+      bob += v * dt * 1.55;
+      c.x = me.x; c.y = me.y + eyeY + Math.max(-0.7, Math.min(0.7, stepUp)); c.z = me.z; c.yaw = input.yaw; c.pitch = input.pitch;
+    } else if (!spectating && dead && bodies.get(myId)) {
+      // Drawn back from where you fell, free to look around.
+      const b = bodies.get(myId)!, back = Math.min(2.6, (now - diedAt) * 6), up = 1.55, s = Math.sin(input.yaw), q = Math.cos(input.yaw);
+      const h = cast(w, b.x, b.y + up, b.z, s, 0, q, back + 0.25), d = Math.max(0, (h ? h.dist : back + 0.25) - 0.25);
+      c.x = b.x + s * d; c.y = b.y + up; c.z = b.z + q * d; c.yaw = input.yaw; c.pitch = input.pitch;
+    } else watch(now, dt);
+    field.cam.position.set(c.x, c.y, c.z); field.cam.rotation.set(c.pitch, c.yaw, 0);
+  }
+  /** Over the whole field, or behind one player. Left alone, it goes where things are happening. */
+  function watch(now: number, dt: number) {
+    const w = world!, c = cam, up = snap!.players.filter(p => bodies.get(p.id)?.shown && bodies.get(p.id)!.out < 0);
+    if (auto && now > hopAt) {
+      // A spell with whoever splatted last, then a look at everything.
+      const next = watching === 0 && up.length ? (now - focusAt < 6 && up.some(p => p.id === watched) ? watched : up[Math.floor(Math.random() * up.length)].id) : 0;
+      watching = next; hopAt = now + (next ? 11 : 6);
+    }
+    if (auto && watching && now - focusAt < 0.4 && now > hopAt - 8 && up.some(p => p.id === watched)) { watching = watched; hopAt = now + 9; }
+    const b = watching ? bodies.get(watching) : undefined;
+    if (b && (b.shown || b.out >= 0)) {
+      const s = Math.sin(b.yaw), q = Math.cos(b.yaw), up = b.crouch > 0.5 ? 1.5 : 2, cp = Math.cos(b.pitch * 0.5), dx = s * cp * 0.97 + q * 0.2, dy = 0.14 - Math.sin(b.pitch * 0.5), dz = q * cp * 0.97 - s * 0.2, l = Math.hypot(dx, dy, dz);
+      const h = cast(w, b.x, b.y + up, b.z, dx / l, dy / l, dz / l, 3.7), d = Math.max(0.3, (h ? h.dist : 3.7) - 0.3);
+      spot.x = b.x + dx / l * d; spot.y = b.y + up + dy / l * d; spot.z = b.z + dz / l * d;
+      const far = Math.hypot(spot.x - c.x, spot.z - c.z) > 8, k = far ? 1 : Math.min(1, dt * 14);
+      c.x += (spot.x - c.x) * k; c.y += (spot.y - c.y) * k; c.z += (spot.z - c.z) * k;
+      c.yaw += turn(b.yaw - c.yaw) * (far ? 1 : Math.min(1, dt * 9)); c.pitch += (b.pitch * 0.7 - 0.04 - c.pitch) * (far ? 1 : Math.min(1, dt * 9));
+    } else {
+      spin += dt * (still ? 0 : 0.05);
+      const r = Math.max(w.w, w.d) * 0.88, k = Math.max(1, (w.w / w.d) / (field.cam.aspect || 1.6));
+      c.x = Math.sin(spin) * r * k; c.z = Math.cos(spin) * r * k; c.y = r * 0.82 * k; c.yaw = spin; c.pitch = -Math.atan2(c.y - 1, r * k);
+      field.cam.fov = 48;
+    }
+  }
+  function paintThings(now: number, dt: number) {
+    const t = field.things, r = t.rig, w = world!;
+    t.begin(); field.shades.begin();
+    let turnLight = 0;
+    for (const p of snap!.players) {
+      const d = body(p.id);
+      if (!d.shown && d.out < 0) continue;
+      if (now > d.next && turnLight < 3) { d.next = now + 0.12; turnLight++; field.light(d.x, d.y + 1, d.z, scratch); for (let i = 0; i < 4; i++) d.light[i] += (scratch[i] - d.light[i]) * 0.6; }
+      t.light = d.light;
+      const f = d.out >= 0 ? 0 : d.f;
+      pose.c = colorOf(p); pose.team = p.team; pose.stride = d.stride; pose.pace = d.pace; pose.crouch = d.crouch; pose.pitch = d.pitch; pose.climb = !!(f & K.CLIMBING); pose.air = !!f && !(f & (K.GROUNDED | K.CLIMBING)); pose.reload = d.load; pose.kick = d.kick; pose.out = d.out; pose.paint = d.paint;
+      // Someone just back blinks until they can be hit.
+      if (d.f & K.SHIELDED && d.out < 0 && Math.sin(now * 22) > 0.45) t.light = GLOW;
+      fighter(r.reset().move(d.x, d.y, d.z).ry(d.yaw), pose);
+      const g = cast(w, d.x, d.y + 0.4, d.z, 0, -1, 0, 3.4);
+      if (g && d.out < 0) { const s = 1 - (g.dist - 0.4) / 3.4; field.shades.rig.reset().move(d.x, g.y + 0.012, d.z).ry(d.yaw).box(0.82 * s, 0.004, 0.62 * s, '#000'); }
+    }
+    const k = Math.max(0, Math.min(1, acc / TICK));
+    t.light = AIR;
+    for (const b of balls) {
+      if (b.spent) continue;
+      b.age += dt;
+      const u = Math.max(0, 1 - b.age / (b.by === myId ? 0.11 : 0.22)), x = mix(b.px, b.ball.x, k) + b.dx * u, y = mix(b.py, b.ball.y, k) + b.dy * u, z = mix(b.pz, b.ball.z, k) + b.dz * u;
+      t.light = y < -0.4 ? DIM : AIR;
+      r.reset().move(x, y, z).ry(b.seed * 1.7 + b.age * 9).rx(b.age * 7).box(0.14, 0.14, 0.14, b.c);
+    }
+    t.light = AIR;
+    let n = 0;
+    for (const d of drops) {
+      d.at += dt;
+      if (d.at > d.life) continue;
+      d.vy -= 11 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
+      const s = d.s * Math.min(1, (d.life - d.at) / 0.15);
+      r.reset().move(d.x, d.y, d.z).box(s, s, s, d.c);
+      drops[n++] = d;
+    }
+    drops.length = n;
+    t.light = AIR;
+    for (const f of w.flags) {
+      const by = f.hill && snap!.hill ? snap!.hill.by : null, team = f.hill ? (by !== null && teams() ? by : -1) : f.c === G.TEAM_COLORS[0] ? 0 : f.c === G.TEAM_COLORS[1] ? 1 : -1;
+      const c = !f.hill ? f.c : by === null ? f.c : teams() ? G.TEAM_COLORS[by] : colorOf(player(by));
+      cloth(r.reset().move(f.x, f.y, f.z), c, team, still ? 0 : now + f.x);
+    }
+    const m = ahead.me, h = field.hands;
+    h.begin();
+    if (!m || spectating) return;
+    if (now > camNext) { camNext = now + 0.1; field.light(cam.x, cam.y, cam.z, scratch); for (let i = 0; i < 4; i++) camLight[i] += (scratch[i] - camLight[i]) * 0.55; }
+    h.light = camLight;
+    const tx = input.turned.x, ty = input.turned.y, go = dt ? 1 - Math.exp(-dt * 12) : 0;
+    input.turned.x = input.turned.y = 0;
+    lagX += (Math.max(-0.05, Math.min(0.05, tx * 0.5)) - lagX) * go; lagY += (Math.max(-0.04, Math.min(0.04, ty * 0.4)) - lagY) * go;
+    const speed = m.ground && snap!.phase === 'play' ? Math.min(1, Math.hypot(m.vx, m.vz) / 6) : 0;
+    sway += (speed - sway) * go;
+    hold.c = colorOf(player(myId)); hold.ammo = m.ammo; hold.reload = m.reload ? 1 - m.reload / G.RELOAD_TICKS : -1; hold.kick = still ? 0 : kick;
+    hold.bobX = still ? 0 : Math.sin(bob) * 0.014 * sway; hold.bobY = still ? 0 : -Math.abs(Math.cos(bob)) * 0.014 * sway + 0.007 * sway; hold.lagX = still ? 0 : lagX; hold.lagY = still ? 0 : -lagY + Math.max(-0.05, Math.min(0.05, m.vy * -0.005)); hold.tall = field.cam.aspect < 1; hold.draw = still ? 0 : draw;
+    hands(h.rig.reset().ry(input.yaw).rx(input.pitch), hold);
+  }
+  let sway = 0;
+  const scratch = new Float32Array(4), AIR = [0, 0, 0, 1] as const, DIM = [0.25, 0.2, 0.12, 0.5] as const, GLOW = [0.5, 0.5, 0.5, 1] as const;
+
+  /** Onto the screen, in pixels. False if it is behind. */
+  function project(x: number, y: number, z: number, w: number, h: number, out: { x: number; y: number; z: number }) {
+    const dx = x - cam.x, dy = y - cam.y, dz = z - cam.z, sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw), sp = Math.sin(cam.pitch), cp = Math.cos(cam.pitch);
+    const rx = dx * cy - dz * sy, f0 = -dx * sy - dz * cy, f = f0 * cp + dy * sp, u = dy * cp - f0 * sp, k = h / 2 / Math.tan(field.cam.fov * Math.PI / 360);
+    out.z = f; const q = k / Math.max(0.05, f);
+    out.x = w / 2 + rx * q; out.y = h / 2 - u * q;
+    return f > 0.1;
+  }
+  function overlay(now: number, w: number, h: number) {
+    const m = ahead.me, mine = me0(snap!), alive = !!m, touch = tools.usingTouch() && !tools.usingPad();
+    hud.startTags();
+    const check = now - lastLabels > 0.06;
+    if (check) lastLabels = now;
+    input.drag = 1;
+    for (const p of snap!.players) {
+      const d = bodies.get(p.id);
+      if (!d?.shown || d.out >= 0 || p.id === myId || spectating && p.id === watching && watching) continue;
+      const on = project(d.x, d.y + (d.crouch > 0.5 ? 1.45 : 2.02), d.z, w, h, v3), dist = v3.z;
+      if (!on || v3.x < -60 || v3.x > w + 60 || v3.y < -20 || v3.y > h + 20) continue;
+      const mate = spectating || !!mine && mine.team >= 0 && mine.team === p.team;
+      const x = v3.x, y = v3.y, off = Math.hypot(x - w / 2, project(d.x, d.y + 1, d.z, w, h, v3) ? v3.y - h / 2 : 0), near = off < Math.max(h * 0.09, h * 0.62 / Math.max(1, dist));
+      if (!mate && !near) continue;
+      // Looked up now and then: it is a ray to the head and one to the chest.
+      if (check || !lookable.has(p.id)) lookable.set(p.id, sees(world!, cam.x, cam.y, cam.z, d.x, d.y + (d.crouch > 0.5 ? 1 : 1.6), d.z) || sees(world!, cam.x, cam.y, cam.z, d.x, d.y + 0.9, d.z));
+      const clear = lookable.get(p.id)!;
+      if (!mate && !clear) continue;
+      if (!mate && near) input.drag = 0.5;
+      hud.tag(p, x, y - 4, !clear, mate);
+    }
+    hud.endTags();
+    const hl = snap!.hill;
+    if (hl && snap!.phase !== 'over' && !(spectating && !watching)) {
+      const z = world!.zone, on = project(z.x, z.y + 2.2, z.z, w, h, v3), pad = 46, top = 120;
+      let { x, y } = v3;
+      if (!on) { const dx = z.x - cam.x, dz = z.z - cam.z; x = dx * Math.cos(cam.yaw) - dz * Math.sin(cam.yaw) >= 0 ? w : 0; y = h * 0.55; }
+      const cx = Math.max(pad, Math.min(w - pad, x)), cy = Math.max(Math.min(top, h * 0.25), Math.min(h - pad * 2.4, y));
+      const c = hl.state === 'contested' ? '#ffcf3f' : hl.by === null ? '#f4ecd6' : teams() ? G.TEAM_COLORS[hl.by] : colorOf(player(hl.by));
+      hud.hill(true, cx, cy, cx !== x || cy !== y, c, `${Math.round(Math.hypot(z.x - cam.x, z.y + 1 - cam.y, z.z - cam.z))} m`);
+    } else hud.hill(false, 0, 0, false, '', '');
+    hud.update({ v: snap!, own, now, myId, spectating, ammo: m?.ammo ?? 0, reload: m?.reload ?? 0, alive, watching, auto, scores: (input.scores || boardOn) && !!snap, touch, pad: tools.usingPad(), playing: input.active, settings });
+    ctx.hint(spectating ? `${watching ? `Watching ${hud.name(watching)}` : 'The whole field'}. Left and right change who you watch${auto ? '' : ', Space lets it choose'}. B shows the scores.` : '');
+    zones.duck.classList.toggle('on', input.ducking);
+  }
+  // On touch there is no Tab, so the scores at the top open the rest.
+  hud.root.querySelector('.sf-top')!.addEventListener('click', () => { boardOn = !boardOn; }, { signal });
+  if (spectating) addEventListener('keydown', e => {
+    if (e.target instanceof Element && e.target.closest('button,input,select')) return;
+    const d = e.code === 'ArrowRight' || e.code === 'KeyD' ? 1 : e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 0;
+    if (d && snap) { e.preventDefault(); if (!e.repeat) cycle(d); } else if (e.code === 'Space') { e.preventDefault(); auto = true; watching = 0; hopAt = 0; } else if (e.code === 'KeyB' && !e.repeat) boardOn = !boardOn;
+  }, { signal });
+  signal.addEventListener('abort', () => field.dispose());
+  if (signal.aborted) field.dispose();
+  return { view, tick, frame };
+}

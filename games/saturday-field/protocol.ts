@@ -1,0 +1,147 @@
+// What the match and the browser say to each other. Positions are metres, y up, `y` of a player is their feet.
+// Yaw 0 looks along -z and grows to the left, pitch grows upward, like a three.js camera with rotation order YXZ.
+import type { Body, Marker } from './physics.ts';
+
+// ---- Browser to server
+
+export const JUMP = 1, CROUCH = 2, FIRE = 4, RELOAD = 8;
+/** What a player does in one 60 Hz tick. Both sides must run physics on a `tidy` one, so they agree exactly. */
+export type Control = {
+  /** Held buttons: JUMP | CROUCH | FIRE | RELOAD. */
+  b: number;
+  /** -1 to 1: right of, and ahead of, where they look. */
+  side: number; fwd: number;
+  yaw: number; pitch: number;
+};
+export const IDLE: Control = { b: 0, side: 0, fwd: 0, yaw: 0, pitch: 0 };
+export const MAX_PITCH = 1.55;
+/** Rounds and limits a control. The browser does this before predicting with it. */
+export function tidy(k: Control): Control {
+  const r = (n: number) => Math.round(Math.max(-1, Math.min(1, n)) * 100) / 100, a = (n: number) => Math.round(n * 1e4) / 1e4;
+  return { b: k.b & 15, side: r(k.side), fwd: r(k.fwd), yaw: a(Math.atan2(Math.sin(k.yaw), Math.cos(k.yaw))), pitch: a(Math.max(-MAX_PITCH, Math.min(MAX_PITCH, k.pitch))) };
+}
+/** [seq, buttons, side * 100, fwd * 100, yaw * 1e4, pitch * 1e4], all whole numbers. */
+export type Packed = [seq: number, b: number, side: number, fwd: number, yaw: number, pitch: number];
+/** Controls in order, oldest first, usually one. `seq` starts at 1 each time the game opens (the server forgets it on join()) and goes up by 1 a tick, during the countdown and while out too. */
+export type Input = { a: 'run'; k: Packed[] };
+export const MAX_BATCH = 12;
+/** `k` must be tidy. */
+export const pack = (seq: number, k: Control): Packed => [seq, k.b, Math.round(k.side * 100), Math.round(k.fwd * 100), Math.round(k.yaw * 1e4), Math.round(k.pitch * 1e4)];
+/** Reads one untrusted packed control, or null if it is nonsense. Gives back exactly what was packed. */
+export function unpack(p: unknown): { seq: number; k: Control } | null {
+  if (!Array.isArray(p) || p.length !== 6 || !p.every(n => Number.isSafeInteger(n)) || p[0] < 1) return null;
+  const [seq, b, side, fwd, yaw, pitch] = p as Packed;
+  if (b < 0 || b > 15 || Math.abs(side) > 100 || Math.abs(fwd) > 100 || Math.abs(yaw) > 31416 || Math.abs(pitch) > MAX_PITCH * 1e4) return null;
+  return { seq, k: { b, side: side / 100, fwd: fwd / 100, yaw: yaw / 1e4, pitch: pitch / 1e4 } };
+}
+
+// ---- Server to browser, 30 times a second. Everything here is filled by the match.
+
+export type Vec = [x: number, y: number, z: number];
+/** Rounds for sending. Own state in `Own.me` is never rounded. */
+export const mm = (n: number) => Math.round(n * 1000) / 1000;
+
+/** ready: the countdown, frozen. play. over: final scores, frozen, for OVER seconds before the match has a result. */
+export type Phase = 'ready' | 'play' | 'over';
+
+/** Bits of PlayerView.f. FIRING is set for views in which they fired. */
+export const ALIVE = 1, CROUCHED = 2, RELOADING = 4, SHIELDED = 8, GROUNDED = 16, CLIMBING = 32, AWAY = 64, FIRING = 128, WADING = 256;
+export type PlayerView = {
+  /** Below 0 for a robot, which also has its name here. */
+  id: number; bot?: string;
+  /** Their room colour, an index into COLORS. Teams wear TEAM_COLORS instead. */
+  color: number;
+  /** RED, BLUE, or SOLO (-1). */
+  team: number;
+  /** Their own points: splats, or on the hill modes seconds held. */
+  score: number; splats: number; outs: number;
+  /** Hits taken since they came back (always 0 with one hit to splat). */
+  hurt: number;
+  f: number;
+  /** [x, y, z, yaw, pitch], rounded. Left out when not ALIVE. AWAY players are never ALIVE. */
+  p?: [x: number, y: number, z: number, yaw: number, pitch: number];
+  /** Which life this is, so nobody is interpolated from where they were splatted to where they came back. */
+  life: number;
+};
+
+/** A paintball in flight. `at` and `v` are as fired, at the end of server tick `tick`. It flies exactly as physics.ts stepBall does. */
+export type BallView = { b: number; by: number; seq: number; tick: number; at: Vec; v: Vec };
+/** A mark left on the world. `by` gives the colour, and `c` is that colour's index: team in team modes, else room colour, so it outlives a player who left. */
+export type Paint = { b: number; by: number; c: number; at: Vec; n: Vec };
+export type Splat = { by: number; on: number };
+
+/** Each has an `id` one higher than the one before, over the whole match. Ignore any id not above the highest seen. */
+export type GameEvent = { id: number } & (
+  /** A ball was fired by the control numbered `seq` of player `by`. Their own browser has already drawn it: match it up by `seq` and take on its id `b`. */
+  | ({ e: 'shot' } & BallView)
+  /** Ball `b` hit the world and left paint. `n` is the face's normal. Draw it here even if your own copy of the ball hit something else. */
+  | ({ e: 'paint' } & Paint)
+  /** Ball `b` hit a player. `n` faces back along its flight. `left` is how many more hits they can take (0: splatted, and an `out` follows). `safe`: their shield or friendly fire rules stopped it counting. */
+  | { e: 'hit'; b: number; by: number; on: number; at: Vec; n: Vec; left: number; safe?: 1 }
+  /** Ball `b` vanished without hitting anything. */
+  | { e: 'gone'; b: number }
+  /** For the splat feed. */
+  | ({ e: 'out' } & Splat)
+  /** Someone came back or came in. */
+  | { e: 'back'; on: number; at: Vec }
+  /** The hill changed hands (see Hill.by). */
+  | { e: 'hill'; by: number }
+  | { e: 'reload'; by: number });
+
+/** Who is in the zone. On team modes `by` and `holders` are teams, else player ids. */
+export type Hill = {
+  /** The last to hold it alone, or null. They keep the flag while nobody is in it. */
+  by: number | null;
+  /** held: `by` is scoring. contested: several sides are in it. empty: nobody is. */
+  state: 'held' | 'contested' | 'empty';
+  holders: number[];
+};
+
+/** Everything that otherwise only arrives as events. Sent to everyone in the next view after join() or watch(): replace what you have with it. */
+export type Full = {
+  /** The highest event id this already includes. Events in the same view with a higher id still apply. */
+  last: number;
+  /** Oldest first, up to PAINT_KEPT. Already yours if you have the ball's id in `b`. */
+  paint: Paint[];
+  balls: BallView[];
+  feed: Splat[];
+};
+
+export type View = {
+  /** Counts server ticks from 0. One view is usually 2 after the last. */
+  tick: number;
+  /** The music clock. */
+  clock: number;
+  phase: Phase;
+  /** Seconds left in this phase. */
+  left: number;
+  /** Index into MAPS, and a mode from rules.ts. Never change during a match. */
+  map: number; mode: number;
+  /** In join order. */
+  players: PlayerView[];
+  /** [red, blue] on team modes. */
+  teams?: [number, number];
+  /** On hill modes. */
+  hill?: Hill;
+  /** Since the last view, in order. */
+  events: GameEvent[];
+  full?: Full;
+  /** Who won, decided once, in the "over" phase. Several is a tie. */
+  won?: string[];
+};
+/** Whether a browser that has seen events up to `seen` already has all of a view's `full`, which may be for somebody else's sake. */
+export const keptUp = (was: View | null, seen: number, v: View) => !!was && !!v.full && v.tick >= was.tick && seen >= v.full.last;
+
+/** From viewFor(). For SPECTATOR `ack` is 0 and the rest is left out. */
+export type Own = {
+  /** The last control the server has used. Replay those after it on top of `me`. */
+  ack: number;
+  /** Exact, unrounded state to carry on predicting from. Left out while out or away. It is only stepped in the `play` phase: in others show it as it is, free to look around. */
+  me?: Body & Marker;
+  /** Matches PlayerView.life. When it changes, take `me` as it is and forget any smoothing. */
+  life?: number;
+  /** Ticks of protection left. */
+  shield?: number;
+  /** Ticks until they come back, and who splatted them. Only while out. */
+  back?: number; by?: number;
+};

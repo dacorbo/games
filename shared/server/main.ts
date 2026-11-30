@@ -13,10 +13,11 @@ const port = Number(process.env.PORT ?? 3000);
 const dist = new URL('../../dist/', import.meta.url);
 const files: Record<string, [string, string]> = {
   '/': ['index.html', 'text/html; charset=utf-8'], '/main.js': ['main.js', 'text/javascript'], '/main.css': ['main.css', 'text/css'],
+  '/saturday-field.js': ['saturday-field.js', 'text/javascript'], // only fetched by people who open it
 };
 // Cloudflare overrides no-cache on scripts and styles, so their addresses change whenever their contents do.
 async function page(html: string) {
-  for (const name of ['main.js', 'main.css']) {
+  for (const name of ['main.js', 'main.css', 'saturday-field.js']) {
     const v = createHash('sha256').update(await readFile(new URL(name, dist))).digest('hex').slice(0, 12);
     html = html.replace(`"${name}"`, `"${name}?v=${v}"`);
   }
