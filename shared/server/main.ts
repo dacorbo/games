@@ -72,14 +72,18 @@ wss.on('connection', (ws, req) => {
     if (me && sockets.get(me) === ws) { sockets.delete(me); room!.leave(me); }
   });
   ws.on('message', data => {
+    // One visitor's bad message must never take the server down for everyone.
+    try { receive(String(data)); } catch (e) { console.error(e); ws.terminate(); }
+  });
+  const receive = (data: string) => {
     if (--budget < 0) { ws.close(4002, 'too many messages'); return; }
     let m: any;
-    try { m = JSON.parse(String(data)); } catch { return; }
+    try { m = JSON.parse(data); } catch { return; }
     if (!m || typeof m !== 'object') return;
     if (m.t === 'join' && !me) {
-      const name = String(m.name ?? '').replace(/[\p{C}]/gu, '').trim().slice(0, 14);
+      const name = (typeof m.name === 'string' ? m.name : '').replace(/[\p{C}]/gu, '').trim().slice(0, 14);
       if (!name) return fail('Enter a name first.');
-      let code = String(m.code ?? '').toUpperCase(), created = false;
+      let code = (typeof m.code === 'string' ? m.code : '').toUpperCase(), created = false;
       if (code && !CODE.test(code)) return fail('Room codes are 3 letters or numbers.');
       if (badCodes.full(ip)) return fail('Too many tries. Try again in a minute.');
       // An unused code starts a new room, so refused ones count as guesses at other people's codes.
@@ -112,7 +116,7 @@ wss.on('connection', (ws, req) => {
       else if (m.t === 'input') room.input(me, m.data);
       else if (m.t === 'leave') { sockets.delete(me); room.leave(me, true); me = undefined; ws.close(); }
     }
-  });
+  };
 });
 
 let last = performance.now(), owed = 0;
