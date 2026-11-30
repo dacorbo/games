@@ -8,7 +8,7 @@
 [data-phase=ended][data-game=repo-derby] #end{top:auto;bottom:1rem;translate:-50% 0;padding:1.2rem 2rem 1.4rem}[data-phase=ended][data-game=repo-derby] #end h2{font-size:2.2rem;margin-bottom:.8rem}
 /* ---- touch ---- */
 .rd-thumb{display:none}
-.touch:not(.pad)[data-game=repo-derby]{
+.touch:not(.pad,[data-watching])[data-game=repo-derby]{
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;-webkit-tap-highlight-color:transparent;
   & #bar{grid-template-columns:1fr auto;padding:.3rem .8rem}& #mark{display:none}& #clock{font-size:1.15rem;justify-self:start}& #tools{justify-self:end;flex-wrap:nowrap}& #tools button{min-height:2.2rem;padding:.2em .55em;font-size:.82rem;white-space:nowrap}
   & .rd-thumb{display:grid;place-items:center;position:absolute;touch-action:none}
@@ -18,4 +18,4 @@
   & .rd-hook{right:1rem;bottom:1rem;background:#ffd34dd9;color:#33202a;border-color:#33202a}& .rd-drift{right:8.2rem;bottom:.6rem;width:5.4rem;height:5.4rem}& .rd-thumb.held:not(.rd-steer){filter:brightness(1.25)}
 }
 .touch[data-game=repo-derby]:not([data-phase=match]) .rd-thumb{visibility:hidden}
-@media(max-height:480px) and (orientation:landscape){.touch:not(.pad)[data-game=repo-derby]{& aside{display:none}& #hint{display:none}& #game{grid-template:minmax(0,1fr)/minmax(0,1fr)}& .rd-hook{width:5.2rem;height:5.2rem}& .rd-drift{width:4.6rem;height:4.6rem;right:7rem}}}
+@media(max-height:480px) and (orientation:landscape){.touch:not(.pad,[data-watching])[data-game=repo-derby]{& aside{display:none}& #hint{display:none}& #game{grid-template:minmax(0,1fr)/minmax(0,1fr)}& .rd-hook{width:5.2rem;height:5.2rem}& .rd-drift{width:4.6rem;height:4.6rem;right:7rem}}}

@@ -30,10 +30,10 @@ function open(ctx: GameContext): GameScreen {
   intro.hidden = card.hidden = true;
   const part = (cls: string, label: string, text = '') => { const e = el('div', 'rd-thumb ' + cls, text); e.ariaLabel = label; return e; };
   const steerZone = part('rd-steer', 'Steer. Pull down to brake'), hookZone = part('rd-hook', 'Fire the hook', 'Hook'), driftZone = part('rd-drift', 'Drift', 'Drift');
-  ctx.stage.append(cv, steerZone, driftZone, hookZone, intro, card);
+  ctx.stage.append(cv, ...(ctx.spectating ? [] : [steerZone, driftZone, hookZone]), intro, card);
   const read = controls(signal), readPad = padReader(), readStick = touchStick(steerZone, signal), readHook = touchButton(hookZone, signal), readDrift = touchButton(driftZone, signal);
   const ahead = new Predictor(myId);
-  let snap: G.View | null = null, track = T.build(tracks[0]), arrived = 0, owed = 0, beeped = 9, cardKey = '', watching = 0;
+  let snap: G.View | null = null, track = T.build(tracks[0]), arrived = 0, owed = 0, beeped = 9, cardKey = '', watching = 0, wasWay = 0;
   let cam = { x: 0, y: 0, z: 0, lx: 0, ly: 0, zoom: 1, set: false }, shake = 0, hum = 0, shriek = 0, quarters = 0, wasF = false, tugs = 0;
   // Steering is relative to the truck unless this player would rather point where to go.
   let point = false;
@@ -58,7 +58,7 @@ function open(ctx: GameContext): GameScreen {
     if (e.target instanceof Element && e.target.closest('button,input,select')) return;
     if (DRIFT.has(e.code)) drifters.add(e.code);
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
-    if (e.code === 'KeyT') { point = !point; try { localStorage.setItem(STEER, point ? 'point' : 'turn'); } catch { /* private mode */ } say(point ? 'Point to drive' : 'Turn to drive', point ? 'the keys point where to go' : 'left and right turn the truck', '#fff', 1.4); if (snap) words(snap); }
+    if (e.code === 'KeyT' && !ctx.spectating) { point = !point; try { localStorage.setItem(STEER, point ? 'point' : 'turn'); } catch { /* private mode */ } say(point ? 'Point to drive' : 'Turn to drive', point ? 'the keys point where to go' : 'left and right turn the truck', '#fff', 1.4); if (snap) words(snap); }
   }, { signal });
   addEventListener('keyup', e => drifters.delete(e.code), { signal });
   addEventListener('blur', () => drifters.clear(), { signal });
@@ -111,21 +111,26 @@ function open(ctx: GameContext): GameScreen {
     owed = Math.max(0, owed - TICK);
     if (!snap) return;
     if (snap.phase === 'race' || snap.phase === 'grid') {
-      const run = ahead.send(k);
+      // The server never answers a spectator, so nothing of theirs waits to be used.
+      const run = ctx.spectating ? { ...k, seq: 0 } : ahead.send(k);
       ctx.send({ a: 'drive', ...run } satisfies G.Input);
       if (snap.phase === 'race') for (const h of ahead.tick(track, run, rules)) if (h.id === myId) feel(h);
     }
     const b = me(), press = k.f && !wasF;
     wasF = k.f;
-    if (!b) { if (k.dx && Math.abs(k.dx) > 0.5) watching = snap.wreck.by; return; }
+    if (!b) {
+      const way = Math.abs(k.dx) > 0.5 ? Math.sign(k.dx) : 0, spots = [0, ...snap.trucks.filter(q => q.on).map(q => q.id)];
+      if (way && way !== wasWay) { watching = spots[(Math.max(0, spots.indexOf(watching)) + way + spots.length) % spots.length]; words(snap); }
+      wasWay = way;
+    }
+    // Frozen corrections would leave tyres a step behind, so marks are made from where each truck is drawn.
+    if (snap.phase === 'race') { for (const q of ahead.trucks) if (q.on) tread(q); if (ahead.wreck.by) tread({ ...ahead.wreck, id: WRECK, drift: 0, air: ahead.wreck.z > T.floor(track, ahead.wreck) + 0.2, dy: 0 }); }
+    if (!b) return;
     if (snap.phase !== 'race') return;
     if (press && ahead.wreck.by === myId) { A.effect(S.horn(color(myId)), clock()); horns.set(myId, now()); }
     const v = P.speed(b);
     if ((hum -= TICK) <= 0) { hum = 0.11; A.effect(S.engine(Math.min(1.25, v / P.TOP) * (b.burn > 0 ? 1.25 : 1), ahead.wreck.by === myId), clock()); }
     if ((shriek -= TICK) <= 0 && !b.air && b.drift) { shriek = 0.1; A.effect(S.squeal(b.gas), clock()); }
-    // Frozen corrections would leave tyres a step behind, so marks are made from where each truck is drawn.
-    for (const q of ahead.trucks) if (q.on) tread(q);
-    for (const q of [ahead.wreck]) if (q.by) tread({ ...q, id: WRECK, drift: 0, air: q.z > T.floor(track, q) + 0.2, dy: 0 });
   }
   function tread(b: { id: number; x: number; y: number; z: number; a: number; vx: number; vy: number; drift: number; air: boolean; dy: number; s: number }) {
     const side = Math.abs(b.vx * Math.sin(b.a) - b.vy * Math.cos(b.a)), forward = b.vx * Math.cos(b.a) + b.vy * Math.sin(b.a), on = !b.air && (b.drift !== 0 || side > 4.5 || (b.dy > 0 && forward > 8)), o = ahead.off.get(b.id);
@@ -195,7 +200,7 @@ function open(ctx: GameContext): GameScreen {
     intro.hidden = m.phase !== 'grid' || m.left <= 3;
     if (!intro.hidden && !intro.dataset.on) { intro.dataset.on = '1'; intro.replaceChildren(el('b', '', track.def.name), el('p', '', track.def.tip)); }
     const turn = pad ? point ? 'Left stick points where to go' : 'Left stick steers, RT gas, LT brake' : touch ? 'Left thumb steers. Pull down to brake' : point ? 'WASD points where to go' : 'W gas, S brake, A/D steer';
-    ctx.hint(m.phase === 'over' ? '' : !mine ? 'You are in as soon as you reconnect.' : m.phase === 'race' && m.wreck.by === myId ? `Keep hold of it for a lap. Swing it into anyone behind you. ${pad ? 'RB' : touch ? 'Drift' : 'Shift'} drifts.`
+    ctx.hint(m.phase === 'over' ? '' : ctx.spectating ? `Watching ${watching ? who(watching) : 'the wreck'}. Left and right change who you watch.` : !mine ? 'You are in as soon as you reconnect.' : m.phase === 'race' && m.wreck.by === myId ? `Keep hold of it for a lap. Swing it into anyone behind you. ${pad ? 'RB' : touch ? 'Drift' : 'Shift'} drifts.`
       : `${turn}. ${pad ? 'RB drifts, X fires the hook.' : touch ? 'Hold Drift in corners, tap Hook.' : `Shift drifts, Space fires the hook. T changes steering.`}`);
     card.hidden = m.phase !== 'over';
     if (card.hidden) return;
@@ -219,7 +224,7 @@ function open(ctx: GameContext): GameScreen {
       return { b: o, x: o.x + o.vx * on + e.x, y: o.y + o.vy * on + e.y, z: Math.max(floor, o.z + (floats ? o.vz * on : 0)) + e.z, a: o.a + e.a + ('w' in o ? -(o as unknown as P.Truck).w * on : 0), floor, tilt: floats ? 0.06 : slope * (Math.cos(o.a) * tx + Math.sin(o.a) * ty) };
     };
     const shown: Shown[] = ahead.trucks.filter(b => b.on).map(b => place(b, b.id, b.air)), W = place(ahead.wreck, WRECK, ahead.wreck.z > T.floor(track, ahead.wreck) + 0.3);
-    const mine = shown.find(s => s.b.id === myId), focus = mine ?? shown.find(s => s.b.id === (watching || snap!.wreck.by)) ?? W, gapTo = Math.hypot(W.x - focus.x, W.y - focus.y);
+    const mine = shown.find(s => s.b.id === myId), focus = mine ?? shown.find(s => s.b.id === (watching || snap!.wreck.by)) ?? shown.find(s => s.b.id === snap!.wreck.by) ?? W, gapTo = Math.hypot(W.x - focus.x, W.y - focus.y);
     // Look ahead along the way it's going, a little toward a wreck that's close, and from further up when fast.
     const v = P.speed(focus.b), ease = 1 - Math.exp(-dt * 3.2), pull = mine && ahead.wreck.by !== myId && gapTo < 34 ? 0.16 * (1 - gapTo / 34) : 0;
     const lx = focus.b.vx * 0.42 + Math.cos(focus.a) * 2.5 + (W.x - focus.x) * pull, ly = focus.b.vy * 0.42 + Math.sin(focus.a) * 2.5 + (W.y - focus.y) * pull;
