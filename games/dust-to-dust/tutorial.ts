@@ -42,7 +42,7 @@ const meter = (k: Kit, q: P.Car, y = 60) => {
   k.pill(x - 14, y - 26, w + 28, 52, 14, '#33202ae6', S.CREAM, 4); k.pill(x, y - 12, w, 24, 12, '#8ed04b'); k.box(x + 8, y - 12, at(-0.55) - x - 8, 24, '#f2c230'); k.box(x + 4, y - 12, at(-P.DANGER) - x - 4, 24, '#e2402b');
   if (q.coffin) { k.g.save(); k.g.translate(at(q.b), y + 13); k.g.scale(44, -44); S.coffin(k.g, 2); k.g.restore(); }
 };
-const keys = (k: Kit, a: boolean, d: boolean, w = false, s = false) => { k.key('W', 120, 400, w); k.key('A', 45, 490, a); k.key('S', 120, 490, s); k.key('D', 195, 490, d); };
+const keys = (k: Kit, brake: boolean, gas: boolean, left = false, right = false) => { k.key('W', 120, 400, gas); k.key('A', 45, 490, left); k.key('S', 120, 490, brake); k.key('D', 195, 490, right); };
 const hilly = road({ ground: [[0, 0], [58, 0], [78, 9], [90, 10.5], [110, 10.5], [130, 2], [400, 2]] });
 const gasUp: Plan = () => ({ dx: 1 });
 
@@ -73,11 +73,11 @@ export function tutorial(all: Settings): Tutorial {
   } };
   return {
     goal: `Drive your hearse from the funeral home to the graveside, ${s.races === 1 ? 'once' : `${s.races} times on different roads`}. **Getting there first pays. Getting there with the right coffin pays a lot more.** Most points wins.`,
-    controls: [['Gas', '[D] or right'], ['Brake, then reverse', '[A] or left'], ['Change lane', '[W] and [S], or up and down'], ['Lean in the air', '[A] back, [D] forward'], ['Burn a candle for speed', '[Space]'], ['Honk', '[H]'], ['Controller', 'RT gas, LT brake, left stick changes lane and leans, A candle, Y honk'], ['Touch', 'Gas is automatic. The stick changes lane, eases off (left) and leans in the air. Buttons brake and burn candles']],
+    controls: [['Gas', '[W] or up'], ['Brake, then reverse', '[S] or down'], ['Change lane', '[A] and [D], or left and right'], ['Lean in the air', '[S] back, [W] forward'], ['Burn a candle for speed', '[Space]'], ['Honk', '[H]'], ['Controller', 'RT gas, LT brake, left stick changes lane and leans, A candle, Y honk'], ['Touch', 'Gas is automatic. The stick changes lane, eases off (left) and leans in the air. Buttons brake and burn candles']],
     chapters: [
       { title: 'Driving', steps: [
-        { title: 'Gas and brake', text: 'Hold [D] to go and [A] to slow down. Keep holding [A] once you’ve stopped to back up.', picture: go },
-        { title: 'Change lanes', text: 'There are four lanes. Tap [W] for the one behind or [S] for the one in front. You need your wheels on the ground.', picture: change },
+        { title: 'Gas and brake', text: 'Hold [W] to go and [S] to slow down. Keep holding [S] once you’ve stopped to back up.', picture: go },
+        { title: 'Change lanes', text: 'There are four lanes. Tap [A] for the one on your left or [D] for the one on your right. You need your wheels on the ground.', picture: change },
         { title: 'What’s on the road', text: '**Petals** throw you forward. **Mud** slows you to a wade. **Logs** jolt you and **open graves** all but stop you, unless you jump them. **Ramps** do the jumping.', picture: hazards },
         { title: 'High road, low road', text: 'Sometimes the lanes part ways. You can drop from the high one to the low one, but there’s no climbing back until they meet.', picture: routes },
       ] },
@@ -90,7 +90,7 @@ export function tutorial(all: Settings): Tutorial {
         { title: 'The sexton', text: `A coffin left lying for ${G.SEXTON} seconds is carried up the road, ahead of you if it’s yours. So losing one costs you time, but never the race.`, picture: { view: VIEW, loop: 4, still: 1, draw(k, t) { const c = road(); show(k, c, { cars: [{ ...P.newCar(1, c, 40, 1), coffin: 0, vx: 14 }], coffins: [{ ...P.newCoffin(1), by: 0, x: 54, lane: 1, z: Math.max(0, 5 - t * 4) }], words: [] }, t, 40, 0.4); k.tag('Delivered ahead', 660, 130); } } },
       ] },
       { title: 'Jumps', steps: [
-        { title: 'Land level', text: 'In the air, [A] leans back and [D] leans forward. Match the dashed line where you’ll land: it turns green. A **clean landing** is soft on the coffin and earns a candle.', picture: lean },
+        { title: 'Land level', text: 'In the air, [S] leans back and [W] leans forward. Match the dashed line where you’ll land: it turns green. A **clean landing** is soft on the coffin and earns a candle.', picture: lean },
         { title: 'Or don’t', text: 'Keep holding the gas and you’ll tip onto your nose. Bad landings cost speed and throw the coffin about. Turn right over and land clean for two candles.', picture: nose },
         { title: 'Burn a candle', text: `Press [Space] for a burst of speed. You hold up to ${P.CANDLES}. It also throws the coffin back, so it’s safest going downhill.`, picture: burn },
         { title: 'Tuck in behind', text: 'Drive right behind someone, in their lane, and you go 10% faster. Then pull out and pass.', picture: draft },

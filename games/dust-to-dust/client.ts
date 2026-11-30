@@ -65,7 +65,8 @@ function open(ctx: GameContext): GameScreen {
   function tick() {
     const k = read(), pad = readPad(), stick = readStick(), candle = readPress(), slow = readBrake(), mine = me();
     owed = Math.max(0, owed - TICK);
-    let { dx, dy, a } = k;
+    // Keys are the driver's: left is the lane behind. Someone watching picks who with left and right.
+    let { dx, dy, a } = mine?.life === 'run' ? { dx: -k.dy, dy: k.dx, a: k.a } : k;
     if (pad && usingPad()) {
       const lean = +pad.held('right') - +pad.held('left') || (Math.abs(pad.left.x) > 0.4 ? Math.sign(pad.left.x) : 0);
       dy ||= +pad.held('down') - +pad.held('up') || (Math.abs(pad.left.y) > 0.6 ? Math.sign(pad.left.y) : 0);
@@ -177,7 +178,7 @@ function open(ctx: GameContext): GameScreen {
       : m.phase === 'race' && mine?.life !== 'run' ? 'You’re in from the next funeral.'
       : m.phase === 'race' || m.phase === 'grid' ? usingPad() ? 'RT gas, LT brake, stick up and down changes lane. In the air, stick left and right leans. A burns a candle.'
         : usingTouch() ? 'Stick up or down changes lane, left eases off. In the air, left and right lean.'
-        : 'D gas, A brake and reverse, W/S change lane. In the air, A and D lean. Space burns a candle. H honks.' : '');
+        : 'W gas, S brake and reverse, A/D change lane. In the air, W and S lean. Space burns a candle. H honks.' : '');
     card.hidden = m.phase !== 'card' && m.phase !== 'over';
     if (!card.hidden) standings(m);
   }

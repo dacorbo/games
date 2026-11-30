@@ -166,7 +166,7 @@ Toy cars race round one room, seen whole from straight above. Batteries drain, a
 
 A paper puppet theater where hearses race from the funeral home to the graveside, and the coffin slides about in the back.
 
-- D gas, A brake and reverse, W/S change lane. In the air A/D lean. Space burns a candle for speed, H honks. Landing level earns candles.
+- W gas, S brake and reverse, A/D change lane. In the air W/S lean. Space burns a candle for speed, H honks. Landing level earns candles.
 - Controller: RT gas, LT brake, left stick or D-pad changes lane and leans, A burns a candle, Y honks. Touch: gas is automatic, the stick changes lane and leans, and buttons brake and burn candles.
 - Climbing, gas, bad landings and being hit from behind slide the coffin to the back doors. Stop beside a dropped one to load it. Anyone empty can take any coffin once it is 3 seconds old, and nobody's lies for long: the sexton carries it up ahead of its owner.
 - Places pay, plus 6 for the right coffin or 2 for the wrong one. With none, half.
