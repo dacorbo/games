@@ -6,6 +6,7 @@ import { offBeat } from './off-beat/client.ts';
 import { switchboard } from './switchboard/client.ts';
 import { stoolPigeon } from './stool-pigeon/client.ts';
 import { peckingOrder } from './pecking-order/client.ts';
+import { nightShift } from './night-shift/client.ts';
 
 /** In the order they appear on the game shelf. */
-export const games: ClientGame[] = [boomParty, divotDerby, sealedBid, offBeat, switchboard, stoolPigeon, peckingOrder];
+export const games: ClientGame[] = [boomParty, divotDerby, sealedBid, offBeat, switchboard, stoolPigeon, peckingOrder, nightShift];

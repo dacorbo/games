@@ -6,5 +6,6 @@ import { offBeat } from './off-beat/match.ts';
 import { switchboard } from './switchboard/match.ts';
 import { stoolPigeon } from './stool-pigeon/match.ts';
 import { peckingOrder } from './pecking-order/match.ts';
+import { nightShift } from './night-shift/match.ts';
 
-export const games: ServerGame[] = [boomParty, divotDerby, sealedBid, offBeat, switchboard, stoolPigeon, peckingOrder];
+export const games: ServerGame[] = [boomParty, divotDerby, sealedBid, offBeat, switchboard, stoolPigeon, peckingOrder, nightShift];

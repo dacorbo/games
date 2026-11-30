@@ -1,0 +1,10 @@
+[data-screen=game][data-game=night-shift]{--display:Georgia,"Iowan Old Style","Times New Roman",serif;--body:"Bricolage Grotesque",sans-serif;--bg:#0c0d1c;--text:#e9e2f5;--card:#f3ead6;--card-ink:#241a33;--edge:#b39a6b;--go:#f5c65a;--go-edge:#a67a1c;--go-ink:#2b1c04;background-image:none}
+[data-game=night-shift] #mark,[data-game=night-shift] #clock,[data-game=night-shift] #banner,[data-game=night-shift] #end h2{font-weight:700}
+[data-game=night-shift] #stage canvas{cursor:crosshair;user-select:none}
+[data-game=night-shift] #banner{text-shadow:0 4px 0 #000,0 0 30px #000}
+[data-game=night-shift] #end{z-index:2}[data-game=night-shift][data-phase=ended] #end{top:auto;bottom:.5rem;translate:-50% 0;padding:1.2rem 2rem 1.4rem}[data-game=night-shift] #end h2{font-size:1.9rem;margin-bottom:.8rem}
+.ns-card{position:absolute;left:50%;top:50%;translate:-50% -50%;width:max-content;max-width:min(94%,36rem);max-height:98%;overflow:auto;background:var(--card);color:var(--card-ink);padding:1.5rem 2rem;border-radius:.4rem;box-shadow:0 0 0 .3rem var(--edge),0 12px 40px #000c}
+.ns-card b{display:block;font:700 2.2rem/1.1 var(--display);margin-bottom:.6rem}.ns-card small{font-size:1rem}.ns-card li{margin:.35rem 0}.ns-card svg{float:right;width:5rem;height:5rem;margin:0 0 .5rem 1rem}
+.ns-card table{border-collapse:collapse;margin:.5rem 0}.ns-card td{padding:.15rem 1.2rem .15rem 0}.ns-card td i{display:inline-block;width:.8em;height:.8em;border-radius:50%;margin-right:.5em;box-shadow:0 0 0 1.5px var(--card-ink)}.ns-card p{margin:.25rem 0}.ns-card .next{font-weight:700}
+[data-phase=ended] .ns-card{top:.5rem;translate:-50% 0;max-height:calc(100% - 15.5rem);padding:.9rem 1.6rem}[data-phase=ended] .ns-report b{display:none}
+[data-game=night-shift][data-phase=ended] .ns-report{width:min(94%,46rem);max-width:none;font-size:.92rem;columns:2;column-gap:1.5rem}[data-game=night-shift][data-phase=ended] .ns-report table{margin:0;break-inside:avoid}

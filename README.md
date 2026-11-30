@@ -103,3 +103,15 @@ Chickens race downhill. After each lap, last place redraws the hill for the next
 - An edit that would leave no route down, without climbing, is refused. Finishing above last scores, and the last lap counts double.
 - Each browser runs the race ahead of the server to hide lag (`predict.ts`), so anything that moves a chicken belongs in `physics.ts`.
 - Courses are one data file each. See [adding a course](games/pecking-order/courses/README.md). The host's options (`SETTINGS`) are in `rules.ts`.
+
+## Night Shift
+
+<img src="games/night-shift/icon.svg" width="64" height="64" alt="">
+
+One badger guards a dark museum with a flashlight. Everyone else is a raccoon who poses as a statue and steals the exhibits. Guarding takes turns from match to match.
+
+- Raccoons: WASD or arrows, hold Space to steal or free the cell, E to pose on an empty plinth and hop down, Q to leave a decoy there. Guard: aim with the mouse, click or Space to grab, E or right click for room lights.
+- Raccoons win by carrying enough loot out. The guard wins by locking up everyone at once or lasting until dawn. Grabbing real art stuns the guard.
+- The server sends the guard, and anyone watching, only what the light touches. Alarms and the loot count reach them late.
+- The night manager, a robot, guards in practice and covers for a guard who leaves.
+- Museums are one data file each. See [adding a museum](games/night-shift/maps/README.md). Rules and the host's options (`SETTINGS`) are in `games/night-shift/rules.ts`.
