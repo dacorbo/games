@@ -80,3 +80,14 @@ Co-op, for 2 to 8 people on a voice call. Run a valley's telephone exchange on t
 - Pick a caller or house, then click a cord or press its letter. Slips about people who moved beat the old directory.
 - The night worsens in five stages. Lost callers and wrong numbers raise the water; calls put through lower it a little.
 - Rules, words and the host's options (`SETTINGS`) are in `games/switchboard/rules.ts`.
+
+## Stool Pigeon
+
+<img src="games/stool-pigeon/icon.svg" width="64" height="64" alt="">
+
+Social deduction in a pigeon post loft, for 4 to 8 players. Get the letters out while one of you secretly fouls the tools for the cat.
+
+- Walk with WASD or arrows. Space picks up, puts down, and (held) works. Each letter needs three jobs, and nobody does two in a row. Hold E to wipe a tool clean; only you learn whether it was fouled.
+- The stool pigeon presses F, then does a job or a wipe. That tool ruins the next letter worked on it. Caught letters show whose feather was on each tool beforehand. Wiping leaves none.
+- Keys 1 to 8 stare at a suspect. More than half staring puts them on the stool, where everyone votes by standing on the left (cage) or the right (let go). Enter talks, Z X C V are quick calls, Q hides your role.
+- Rules and the host's options (`SETTINGS`) are in `games/stool-pigeon/rules.ts`. Nothing in `View` may depend on the stool pigeon before `reveal`.
