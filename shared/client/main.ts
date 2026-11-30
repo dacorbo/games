@@ -10,13 +10,16 @@ const el = (tag: string, cls: string, ...kids: (Node | string)[]) => { const e =
 const text = (e: HTMLElement, s: string) => { if (e.textContent !== s) e.textContent = s; };
 const load = (k: string) => { try { return sessionStorage.getItem(k) ?? ''; } catch { return ''; } };
 const save = (k: string, v: string) => { try { sessionStorage.setItem(k, v); } catch { /* private mode */ } };
+// A tab keeps its own name; a new tab starts with the last name used in this browser.
+const loadName = () => { try { return sessionStorage.getItem('name') || localStorage.getItem('name') || ''; } catch { return ''; } };
+const saveName = (n: string) => { save('name', n); try { localStorage.setItem('name', n); } catch { /* private mode */ } };
 // Settings this player picked as host. They carry over to the next room they host.
 const loadPicks = (g: ClientGame): Settings => {
   try { return cleanSettings(g.info.settings, JSON.parse(localStorage.getItem('settings:' + g.info.id) ?? '{}')); } catch { return {}; }
 };
 const savePicks = (g: ClientGame, p: Settings) => { try { localStorage.setItem('settings:' + g.info.id, JSON.stringify(p)); } catch { /* private mode */ } };
 
-let ws: WebSocket | null = null, myId = 0, code = '', token = '', name = load('name'), joined = false, retries = 0;
+let ws: WebSocket | null = null, myId = 0, code = '', token = '', name = loadName(), joined = false, retries = 0;
 let room: RoomView | null = null;
 let screen: GameScreen | null = null, closing: AbortController | null = null, marks: Parameters<GameContext['marks']>[0] = new Map();
 const send = (m: ClientMsg) => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
@@ -42,7 +45,7 @@ function enter(to: string, joining: boolean) {
   $('error').textContent = '';
   name = nameBox.value.trim();
   code = to;
-  save('name', name);
+  saveName(name);
   token = load('token:' + code);
   A.startAudio();
   connect();
