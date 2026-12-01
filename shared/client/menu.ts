@@ -14,12 +14,12 @@ export function menu(now: number) {
   if (screen === 'lobby' && p.right.y) document.getElementById('lobby')!.scrollTop += p.right.y * 18;
   const { dx, dy } = steps(p), step = stepped(dx, dy, now);
   const dialog = document.querySelector<HTMLDialogElement>('dialog[open]');
-  const spots = reachable(document.querySelectorAll<HTMLButtonElement | HTMLSelectElement | HTMLInputElement>(dialog ? 'dialog[open] :is(button, input)' : stuck ? '#stage :is(.loading, .pb-load) button' : '#update button, #handover, #sound, #shelf button, #setup button, #setup select, #endbtns button'));
+  const spots = reachable(document.querySelectorAll<HTMLButtonElement | HTMLSelectElement | HTMLInputElement>(dialog ? 'dialog[open] :is(button, input)' : stuck ? '#stage :is(.loading, .pb-load) button' : '#update button, #handover, #call, #mic, #hangup, #sound, #shelf button, #setup button, #setup select, #endbtns button'));
   const at = spots.find(e => e === document.activeElement);
   if (dialog && p.hit('B')) { dialog.close(); return; }
   if (p.hit('B')) { const back = document.getElementById('change'); if (spots.some(e => e === back)) back!.click(); return; }
   if (!at) {
-    if (step || p.hit('A')) (spots.find(e => e.classList.contains('go')) ?? spots.find(e => e.id !== 'handover' && e.id !== 'sound' && e.id !== 'reload'))?.focus();
+    if (step || p.hit('A')) (spots.find(e => e.classList.contains('go')) ?? spots.find(e => !['handover', 'reload', 'sound', 'call', 'mic', 'hangup'].includes(e.id)))?.focus();
     return;
   }
   if (at instanceof HTMLInputElement) {

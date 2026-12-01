@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import { same } from '../../kit/ui/dom.ts';
 import { COLORS, MAX_PLAYERS, type Person, type RoomView } from '../protocol.ts';
+import { TalkMark } from './call.tsx';
 import { Copy } from './copy.tsx';
 import { blocked, crowd, headcount, hostName, isHost, range } from './facts.ts';
 import type { Manifest } from './game.ts';
@@ -9,6 +10,7 @@ import { clear, teach } from './howto.tsx';
 import { inviteLink, watchLink } from './links.ts';
 import { picks } from './memory.ts';
 import type { Session } from './session.ts';
+import type { Talk, Voice } from './voice.ts';
 
 /** What the lobby draws from. Its parts are only drawn once there is a room. */
 type In = { s: Session; room: RoomView };
@@ -17,18 +19,18 @@ const at = ({ s, room }: In) => ({ room, id: s.id });
 export const Tiles = ({ code }: { code: string }) => <>{[...code].map((c, i) => <i key={i}>{c}</i>)}</>;
 
 // ---- who is here ----
-function Seat({ p, me, host }: { p: Person; me: boolean; host: boolean }) {
-  return <li class={p.connected ? '' : 'away'} style={{ '--c': COLORS[p.color] }}>
-    <i /><b>{p.name}</b><small>{[me && 'You', host && 'Host', !p.connected && 'Away'].filter(Boolean).join(', ')}</small>
+function Seat({ p, me, host, talk }: { p: Person; me: boolean; host: boolean; talk: Talk }) {
+  return <li class={p.connected ? '' : 'away'} data-who={p.id} style={{ '--c': COLORS[p.color] }}>
+    <i /><TalkMark talk={talk} /><b>{p.name}</b><small>{[me && 'You', host && 'Host', !p.connected && 'Away'].filter(Boolean).join(', ')}</small>
   </li>;
 }
-export const Party = ({ s, room }: In) => <>
+export const Party = ({ s, room, v }: In & { v: Voice }) => <>
   <div id="invite">
     <p>Room code<span id="crowd">{crowd(room)}</span></p><div class="tiles" id="bigcode"><Tiles code={s.code} /></div>
     <Copy id="copy" link={() => inviteLink(s.code)}>Copy invite link</Copy><Copy id="copywatch" link={() => watchLink(s.code)}>Copy spectator link</Copy>
   </div>
   <ul id="seats" aria-label="Players">
-    {room.players.map(p => <Seat key={p.id} p={p} me={p.id === s.id} host={p.id === room.host} />)}
+    {room.players.map(p => <Seat key={p.id} p={p} me={p.id === s.id} host={p.id === room.host} talk={v.talk(p.id)} />)}
     {Array.from({ length: MAX_PLAYERS - room.players.length }, (_, i) => <li key={`free${i}`} class="free" aria-hidden="true"><i /></li>)}
   </ul>
 </>;

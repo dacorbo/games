@@ -26,7 +26,10 @@ export const cleanSettings = (s: Record<string, Setting>, raw: unknown): Setting
 
 /** pick: the host chooses a game. setup: they choose its settings. */
 export type Phase = 'pick' | 'setup' | 'match' | 'ended';
-export type Person = { id: number; name: string; color: number; connected: boolean };
+/** `voice` is which call of the room's they are in, if any: one counted afresh each time someone joins it. */
+export type Person = { id: number; name: string; color: number; connected: boolean; voice?: number; muted?: boolean };
+/** How long what one browser says to another to set up a call can be. */
+export const MAX_SIGNAL = 12_000;
 /** Sent whenever anything in it changes. `matches` counts those started. */
 export type RoomView = {
   phase: Phase; game: string; settings: Settings; host: number; players: Person[];
@@ -40,6 +43,8 @@ export type ServerMsg =
   | { t: 'joined'; id: number; code: string; token: string; created: boolean; build?: string }
   | { t: 'watching'; code: string; build?: string }
   | { t: 'waiting'; code: string; build?: string } // no such room yet, or it closed; `watching` follows once someone creates it
+  | { t: 'call'; call: number } // they are in the voice call
+  | { t: 'signal'; from: number; call: number; data: string } // passed on from another browser in the call
   | { t: 'error'; text: string };
 export type ClientMsg =
   | { t: 'join'; name: string; code: string; token: string; back?: boolean } // no code makes one up; `back` never starts a new room
@@ -50,6 +55,8 @@ export type ClientMsg =
   | { t: 'start' } // host: begin, or rematch
   | { t: 'setup' } // host: back to settings, ending any match in progress
   | { t: 'host'; id: number } // host: make someone else the host, outside a match
+  | { t: 'call'; on: boolean; muted: boolean } // join or leave the voice call, or mute
+  | { t: 'signal'; to: number; call: number; mine: number; data: string } // passed on, if both are still in those calls
   | { t: 'input'; data: unknown }
   | { t: 'sync'; at: number } // measures the clock difference
   | { t: 'leave' };

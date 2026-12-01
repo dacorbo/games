@@ -1,17 +1,20 @@
 // What surrounds a game on screen.
 import { COLORS, type RoomView } from '../protocol.ts';
 import { blocked, isHost } from './facts.ts';
+import { TalkMark } from './call.tsx';
 import type { GameContext } from './game.ts';
 import { gameOf } from './games.ts';
 import type { Session } from './session.ts';
+import type { Voice } from './voice.ts';
 
 export type Marks = Parameters<GameContext['marks']>[0];
-export function Roster({ s, room, marks }: { s: Session; room: RoomView; marks: Marks }) {
+export function Roster({ s, v, room, marks }: { s: Session; v: Voice; room: RoomView; marks: Marks }) {
   return <>{room.players.map(p => {
     const mark = marks.get(p.id), note = p.connected ? mark?.note : 'away';
-    return <li key={p.id} class={mark?.out ? 'out' : ''} style={s.spectating ? { '--c': COLORS[p.color] } : undefined}>
+    return <li key={p.id} class={mark?.out ? 'out' : ''} data-who={p.id} style={s.spectating ? { '--c': COLORS[p.color] } : undefined}>
       <i style={{ background: COLORS[p.color] }} />
       {s.spectating ? <span>{p.name}<small>{note ?? ''}</small></span> : <span>{p.name + (p.id === s.id ? ' (you)' : '') + (note ? ` (${note})` : '')}</span>}
+      <TalkMark talk={v.talk(p.id)} />
     </li>;
   })}</>;
 }

@@ -1,7 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { CODE, MAX_SPECTATORS, TICK, type ServerMsg } from '../protocol.ts';
+import { CODE, MAX_SIGNAL, MAX_SPECTATORS, TICK, type ServerMsg } from '../protocol.ts';
 import { games } from '../../games/server.ts';
 import { clock } from './music.ts';
 import { Room, type Player, type Spectator } from './room.ts';
@@ -44,7 +44,8 @@ function shut(r: Room, why: unknown) {
   }
 }
 
-const wss = new WebSocketServer({ server: http, maxPayload: 1024 });
+const MOST = 1024; // only what sets up a call may be longer
+const wss = new WebSocketServer({ server: http, maxPayload: MAX_SIGNAL + MOST });
 wss.on('connection', (ws, req) => {
   const ip = visitor(req), open = online.get(ip) ?? 0;
   const refuse = (text: string) => {
@@ -57,8 +58,8 @@ wss.on('connection', (ws, req) => {
   online.set(ip, open + 1);
   // Sockets that never join a room don't get to hold a slot.
   const joinBy = setTimeout(() => { if (!me && !spectator && !unwait) ws.terminate(); }, 10_000);
-  let room: Room | undefined, me: Player | undefined, spectator: Spectator | undefined, unwait: (() => void) | undefined, budget = 200, alive = true;
-  const refill = setInterval(() => (budget = 200), 1000);
+  let room: Room | undefined, me: Player | undefined, spectator: Spectator | undefined, unwait: (() => void) | undefined, budget = 200, signals = 100_000, alive = true;
+  const refill = setInterval(() => { budget = 200; signals = Math.min(100_000, signals + 20_000); }, 1000);
   const beat = setInterval(() => { if (!alive) ws.terminate(); alive = false; ws.ping(); }, 10000);
   const fail = (text: string) => ws.send(JSON.stringify({ t: 'error', text }));
   ws.on('pong', () => (alive = true));
@@ -99,6 +100,7 @@ wss.on('connection', (ws, req) => {
   const receive = (data: string) => {
     if (--budget < 0) { ws.close(4002, 'too many messages'); return; }
     const m = read(data);
+    if (data.length > MOST && m?.t !== 'signal') { ws.close(1009); return; }
     if (!m) return;
     if (m.t === 'sync' && (spectator || (me && sockets.get(me) === ws))) ws.send(JSON.stringify({ t: 'sync', at: m.at, clock: clock() } satisfies ServerMsg));
     else if (spectator || unwait) { if (m.t === 'leave') ws.close(); } // anything else is for players
@@ -148,6 +150,9 @@ wss.on('connection', (ws, req) => {
       else if (m.t === 'reset') room.reset(me);
       else if (m.t === 'setup') room.toSetup(me);
       else if (m.t === 'host') room.handOver(me, m.id);
+      else if (m.t === 'call') room.call(me, m.on, m.muted);
+      // So that nobody can flood someone else off the server.
+      else if (m.t === 'signal') { if ((signals -= m.data.length) >= 0) room.signal(me, m.to, m.call, m.mine, m.data); else signals = 0; }
       else if (m.t === 'input') room.input(me, m.data);
       else if (m.t === 'leave') { sockets.delete(me); room.leave(me, true); me = undefined; ws.close(); }
     }

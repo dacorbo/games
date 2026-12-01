@@ -128,6 +128,26 @@ test('everyone hears about the room only when it changes, always before the game
   assert.deepEqual(types.slice(0, 4), ['room', 'room', 'room', 'view']);
 });
 
+test('the voice call outlasts matches, and only those in it can signal each other', () => {
+  const { room, ps: [a, b, c], got, run, seen } = setup(3);
+  const signals = (i: number) => got[i].filter(m => m.t === 'signal');
+  room.call(a, true, false); room.call(b, true, true); run(0.1);
+  assert.deepEqual(got[0].find(m => m.t === 'call'), { t: 'call', call: 1 });
+  assert.deepEqual(seen(2).players.map(p => [p.voice, p.muted]), [[1, false], [2, true], [undefined, undefined]]);
+  room.signal(b, a.id, 1, 2, 'hi');
+  assert.deepEqual(signals(0), [{ t: 'signal', from: b.id, call: 2, data: 'hi' }]);
+  room.signal(c, a.id, 1, 0, 'x'); room.signal(b, c.id, 0, 2, 'x'); room.signal(b, a.id, 9, 2, 'x'); room.signal(b, a.id, 1, 1, 'x'); room.signal(b, b.id, 2, 2, 'x');
+  assert.deepEqual([signals(0).length, signals(1).length, signals(2).length], [1, 0, 0]);
+  room.call(a, true, true); // muting is the same call
+  room.pick(a, 'one'); room.start(a); run(0.1); room.toSetup(a); run(0.1);
+  assert.deepEqual([seen(1).players[0].voice, seen(1).players[0].muted], [1, true]);
+  room.call(a, false, false); room.call(a, true, false);
+  assert.equal(a.voice, 3);
+  room.join('p0', 't0', () => {}); assert.equal(a.voice, 0); // another page
+  room.leave(b); run(0.1);
+  assert.equal(seen(2).players[1].voice, undefined);
+});
+
 test('spectators see the room and the match but take no part in it', () => {
   const { room, ps: [a], run, seen } = setup(8), got: ServerMsg[] = [];
   const s = { send: (m: string) => { got.push(JSON.parse(m)); }, close() {} };

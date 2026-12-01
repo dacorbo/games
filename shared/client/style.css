@@ -28,6 +28,15 @@ body.pad :focus{outline:3px solid var(--go);outline-offset:3px}body.pad #rules :
 .tiles i{display:grid;place-items:center;width:1.5em;height:1.6em;border-radius:.2em;background:#fff6e0;color:#12312b;box-shadow:0 .09em 0 #cdbf9d;font:normal 2.6rem/1 "Bagel Fat One"}
 #title{display:flex;align-items:center;gap:.7rem;min-width:0}#badge{background:var(--go);color:var(--go-ink);font-weight:700;font-size:.9rem;padding:.1em .7em;border-radius:1em}#crowd:not(:empty):before{content:" · "}#gamecrowd:empty{display:none}#gamecrowd{margin-top:.7rem;font-size:.9rem;opacity:.85}
 
+/* ---- voice call ---- */
+.icon{width:1.1em;height:1.1em;flex:none}#call,#mic,#hangup{display:inline-flex;align-items:center;gap:.4em}#mic[aria-pressed=true]:enabled{color:#ff9d8c}#mic:disabled{opacity:.6}
+.talk{display:grid;place-items:center;flex:none;width:1.5rem;height:1.5rem;border-radius:50%;font-style:normal;font-size:.9rem;color:inherit}.talk.muted,.talk.connecting{opacity:.55}.talk.unreachable{opacity:.8;color:#ff9d8c}.talk.connecting{animation:blink 1s infinite alternate}@keyframes blink{to{opacity:.15}}
+#seats li{position:relative}#seats .talk{position:absolute;left:calc(50% + .5rem);top:1.8rem;background:var(--card);color:var(--card-ink);opacity:1}#seats .talk.unreachable{color:#b02812}#seats .talk.muted .icon,#seats .talk.connecting .icon{opacity:.6}
+#seats [data-speaking] .talk{background:var(--go);color:var(--go-ink);box-shadow:0 0 0 3px #f7c53188}#roster [data-speaking] .talk{background:var(--go);color:var(--go-ink)}
+/* Games keep their bars on one line on small screens, where words wouldn't fit. */
+@media(max-width:860px),(max-height:500px){[data-screen=game] :is(#call,#mic,#hangup) span{display:none}}
+@media(max-width:560px){[data-screen=game] #bar #tools:has(#call,#mic){flex-wrap:wrap!important;gap:.2rem}[data-screen=game] #bar #tools:has(#call,#mic) button{padding-inline:.35em}}
+
 /* ---- landing ---- */
 #join{flex:1;overflow:auto;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(20rem,26rem);gap:clamp(1.5rem,5vw,5rem);align-items:center;align-content:safe center;width:min(76rem,100%);margin:auto;padding:1.5rem clamp(1.2rem,4vw,3rem)}
 h1{font:clamp(4.5rem,13.5vw,12.5rem)/.8 var(--display);letter-spacing:-.02em;text-shadow:0 .045em 0 var(--deep)}h1 span{display:block}h1 span+span{margin-left:.24em;color:#f7c531}

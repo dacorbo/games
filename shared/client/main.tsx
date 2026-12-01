@@ -20,9 +20,11 @@ import { menu } from './menu.ts';
 import { $ } from './page.ts';
 import { Play } from './play.ts';
 import { Session } from './session.ts';
+import { MUTE_KEY } from './call.tsx';
 import { MUTES, closeSound } from './sound.tsx';
 import { Title, Tools, pageName } from './toolbar.tsx';
 import { LOBBY, onVolume, toggleMute, useVolume } from './volume.ts';
+import { Voice } from './voice.ts';
 import { Waiting } from './waiting.tsx';
 
 const now = () => performance.now() / 1000;
@@ -30,12 +32,14 @@ const s = new Session({
   open: () => new WebSocket(location.origin.replace(/^http/, 'ws') + (import.meta.env.DEV ? '/ws' : '')),
   now, later: (run, ms) => void setTimeout(run, ms), tokens,
   clock: { reset: A.resetClock, sample: A.clockSample },
-}, { changed: draw, entered, room: update, view: (v, own) => play.seen(v, own), news: t => play.feed(t), adrift: () => play.banner('Reconnecting…'), left });
+}, { changed: draw, entered, room: update, view: (v, own) => play.seen(v, own), news: t => play.feed(t), call: c => voice.joined(c), signal: (from, c, data) => voice.heard(from, c, data), adrift: () => play.banner('Reconnecting…'), left });
 const play = new Play(s, roster);
+const voice = new Voice({ send: m => s.send(m), changed: draw, tell: t => { s.tell(t); play.feed(t); } });
 s.name = names.get();
 
 const blur = () => (document.activeElement as HTMLElement | null)?.blur();
 function entered() {
+  voice.entered();
   play.close(); // a reconnect starts the game's screen afresh
   history.replaceState(null, '', s.spectating ? watchLink(s.code) : inviteLink(s.code));
   document.body.toggleAttribute('data-watching', s.spectating);
@@ -50,6 +54,7 @@ function update(room: RoomView, was: RoomView | null) {
   if (was && room.players.some(p => !was.players.some(q => q.id === p.id))) A.effect(A.joinSound, room.clock);
   // Before the music, which isn't fetched where it is turned off.
   useVolume(inGame(room) ? room.game : LOBBY);
+  voice.saw(room, s.id);
   A.setCues(room.music);
   const g = gameOf(room.game), playing = !!g && inGame(room), { dataset } = document.body;
   dataset.screen = playing ? 'game' : 'lobby';
@@ -66,6 +71,7 @@ function update(room: RoomView, was: RoomView | null) {
 }
 function left() {
   closeSound(); useVolume(LOBBY);
+  voice.leave();
   A.stopMusic(); play.close();
   document.body.dataset.screen = 'join'; delete document.body.dataset.watching;
   if (document.fullscreenElement) void document.exitFullscreen();
@@ -85,14 +91,14 @@ function draw() {
   if (s.joined && !s.waiting && !room) return;
   document.title = pageName(s);
   put('title', <Title s={s} />);
-  put('tools', <Tools s={s} handOver={handOver} leave={leave} />);
+  put('tools', <Tools s={s} v={voice} handOver={handOver} leave={leave} />);
   if (s.waiting) put('waiting', <Waiting s={s} />);
   drawHeirs(s);
   put('update', <Update s={s} />);
   act(s);
   if (!room) return;
   const g = gameOf(room.game);
-  put('party', <Party s={s} room={room} />);
+  put('party', <Party s={s} v={voice} room={room} />);
   put('pick', <Pick s={s} room={room} />);
   put('setup', g && <Setup key={g.info.id} s={s} room={room} g={g} />);
   put('end', <End s={s} room={room} />);
@@ -103,10 +109,10 @@ let listed = '';
 /** Games mark players as often as they like, so this only draws when something differs. */
 function roster() {
   if (!s.room) return;
-  const key = same([s.room.players, play.marks, s.id, s.spectating]);
+  const key = same([s.room.players, play.marks, s.id, s.spectating, s.room.players.map(p => voice.talk(p.id))]);
   if (key === listed) return;
   listed = key;
-  put('roster', <Roster s={s} room={s.room} marks={play.marks} />);
+  put('roster', <Roster s={s} v={voice} room={s.room} marks={play.marks} />);
 }
 /** `?edit` opens paintball's level editor in place of the join screen, without a room. Only then is it fetched. */
 const editor = part('games/paintball/editor/editor.tsx', () => import('../../games/paintball/editor/editor.tsx'));
@@ -139,6 +145,7 @@ onKey(new AbortController().signal, Object.fromEntries(Object.entries(MUTES).map
   toggleMute(ch);
 }])), { buttons: true });
 onVolume(draw);
+onKey(new AbortController().signal, { [MUTE_KEY]: () => { if (!voice.on) return false; voice.toggleMute(); } }, { buttons: true });
 addEventListener('gamepadconnected', e => {
   if (e.gamepad.mapping !== 'standard') s.tell('This browser can’t read your controller. Try another browser.');
 });

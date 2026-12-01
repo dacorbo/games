@@ -1,6 +1,7 @@
 // Reads the outside of what browsers send. What is inside `input` is for its game to read.
 import { z } from 'zod';
-import { flag, message, raw } from '../../kit/validate.ts';
+import { flag, id, message, raw } from '../../kit/validate.ts';
+import { MAX_SIGNAL } from '../protocol.ts';
 
 // These forgive. Something that isn't text counts as none, so that the answer is about the name or the code and not the message.
 const word = raw.transform(v => (typeof v === 'string' ? v : ''));
@@ -15,6 +16,8 @@ const KINDS = [
   kind('set', { key: raw, value: raw }),
   kind('host', { id: raw }),
   kind('reset', {}), kind('start', {}), kind('setup', {}), kind('leave', {}),
+  kind('call', { on: flag, muted: flag }),
+  kind('signal', { to: id, call: id, mine: id, data: z.string().max(MAX_SIGNAL) }),
   kind('input', { data: raw }),
   kind('sync', { at: z.number() }),
 ];

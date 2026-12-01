@@ -19,6 +19,9 @@ export type Hooks = {
   room: (now: RoomView, was: RoomView | null) => void;
   view: (view: unknown, own: unknown) => void;
   news: (text: string) => void;
+  /** The server let us into the voice call. */
+  call: (call: number) => void;
+  signal: (from: number, call: number, data: string) => void;
   /** The connection went, and is about to be tried again. */
   adrift: () => void;
   left: () => void;
@@ -53,6 +56,8 @@ export class Session {
       lost: code => this.lost(code),
       heard: {
         view: m => hooks.view(m.view, m.own),
+        call: m => hooks.call(m.call),
+        signal: m => hooks.signal(m.from, m.call, m.data),
         sync: m => ports.clock.sample(m.at, m.clock),
         error: m => { if (this.joined) this.exit(m.text); else this.complain(m.text); },
         joined: m => {

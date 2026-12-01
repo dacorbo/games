@@ -19,6 +19,7 @@ export class Room {
   private games: ServerGame[];
   private saved = new Map<string, Settings>(); // per game, so switching games and back loses nothing
   private nextId = 1;
+  private calls = 0;
   private ticks = 0;
   private dirty = true;
   constructor(code: string, games: ServerGame[], now: () => number = clock) {
@@ -32,7 +33,7 @@ export class Room {
     if (!back && this.players.length >= MAX_PLAYERS) return 'That room is full.';
     const used = this.players.map(p => p.color);
     const p = back ?? { id: this.nextId++, name, color: [...Array(MAX_PLAYERS).keys()].find(c => !used.includes(c))!, token, send, connected: true, gone: 0 };
-    if (back) Object.assign(back, { send, connected: true, gone: 0, name });
+    if (back) Object.assign(back, { send, connected: true, gone: 0, name, voice: 0 });
     else this.players.push(p);
     if (!this.players.some(q => q.id === this.host)) this.host = p.id;
     this.match?.join(p.id, p.color);
@@ -41,7 +42,7 @@ export class Room {
   }
 
   leave(p: Player, forGood = false) {
-    Object.assign(p, { send: null, connected: false, gone: forGood ? Infinity : 0 });
+    Object.assign(p, { send: null, connected: false, gone: forGood ? Infinity : 0, voice: 0 });
     this.match?.leave(p.id);
     this.dirty = true;
   }
@@ -103,6 +104,18 @@ export class Room {
     this.dirty = true;
   }
 
+  /** The voice call. Browsers talk to each other, so the room only keeps who is in it. It goes on from match to match. */
+  call(p: Player, on: boolean, muted: boolean) {
+    Object.assign(p, { voice: on ? p.voice || ++this.calls : 0, muted });
+    this.dirty = true;
+    if (on) p.send?.(JSON.stringify({ t: 'call', call: p.voice! } satisfies ServerMsg));
+  }
+  /** Passes on what one browser says to another to set the call up. Late words, from or for a call that is over, go no further. */
+  signal(p: Player, to: number, call: number, mine: number, data: string) {
+    const q = this.players.find(o => o.id === to);
+    if (q && q !== p && mine && p.voice === mine && call && q.voice === call) q.send?.(JSON.stringify({ t: 'signal', from: p.id, call: mine, data } satisfies ServerMsg));
+  }
+
   input(p: Player, data: unknown) { if (this.phase === 'match') deliver(this.game!, this.match!, p.id, data); }
 
   tick() {
@@ -132,7 +145,7 @@ export class Room {
         t: 'room', room: {
           spectators: this.spectators.size, phase: this.phase, game: this.game?.info.id ?? '', settings: this.settings, host: this.host, matches: this.matches,
           result: this.match?.result ?? null, music: this.music.cues, clock: this.music.now(),
-          players: this.players.map(({ id, name, color, connected }) => ({ id, name, color, connected })),
+          players: this.players.map(({ id, name, color, connected, voice, muted }) => ({ id, name, color, connected, ...(voice && { voice, muted }) })),
         },
       } satisfies ServerMsg);
       for (const p of this.players) p.send?.(msg);
