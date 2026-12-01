@@ -40,6 +40,10 @@ const { way, gas, drift } = input.read(); // once every tick, in every phase
 - `cursor(signal, moved?)` gives `{ page(), on(canvas), clear() }`. `pointIn(canvas, event)` is in the canvas's own pixels.
 - `areas(element, signal, (x, y) => name | null)` gives `name => () => boolean`, for touch zones that are parts of the board.
 
+## capture.ts
+
+- `capture(canvas, { moved, changed }, signal)` gives `{ locked, loose, take(), free() }`: the mouse held by the game. Call `take()` from a click or a key. Where the browser won't allow it `loose` is true, so play from `cursor` instead.
+
 ## store.ts
 
 - `preference(key, fallback, check)` gives `{ get(), set(value) }` and never throws. Plain words stored before are read too. Checks: `numberIn(min, max)`, `oneOf(...words)`.

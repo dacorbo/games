@@ -152,7 +152,7 @@ export const tutorial = (s: G.Settings): Tutorial => {
       ['Boost', 'Hold [Shift].'],
       ['Fire a clothespin', '[Space]'],
       ['Barrel roll', '[Q] or [E].'],
-      ['Options', '[I] swaps up and down, and so does the ⚙︎ menu. [T] turns mouse steering on and off. With it on, click to fire and right-click to boost.'],
+      ['Options', '[I] swaps up and down, and so does the ⚙︎ menu. [T] turns mouse steering on and off. With it on, click the game and it holds the mouse. Move the crosshair to steer, click to fire and right-click to boost. [Esc] lets the mouse go.'],
       ['Controller', 'The left stick steers. Push up to climb and pull down to dive. A or RT boosts. X fires. LB, RB or B rolls. The Menu button swaps up and down.'],
       ['Touch', 'Drag on the left to steer. Drag up to climb and down to dive. The buttons on the right are Boost, Pin and Roll.'],
     ],
