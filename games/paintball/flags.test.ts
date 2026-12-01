@@ -105,7 +105,7 @@ test('a level needs a fair stand for each side', () => {
   const rest = level.pieces.filter(p => p.piece !== 'flag-stand'), [r, b] = level.pieces.filter(p => p.piece === 'flag-stand');
   assert.match(of([...rest, r]), /blue side has 0 flag stands/);
   assert.match(of([...rest, r, { ...b, x: 0, z: 14 }]), /must be within/);
-  assert.match(of([...rest, r, { ...b, x: 36, z: 34 }]), /6 m of a base/);
+  assert.match(of([...rest, r, { ...b, x: 46, z: 44 }]), /6 m of a base/);
 });
 
 test('robots go for the flag on every map, and bring some home', async () => {
