@@ -87,7 +87,7 @@ function PointsField({ name, value, onChange, context }: FieldProps) {
     // Delete takes out the picked point rather than the piece, and Escape lets it go.
     const key = (e: KeyboardEvent) => {
       const i = now.current.picked, v = pts();
-      if (i < 0 || typing(e) || e.ctrlKey || e.metaKey || !v) return;
+      if (i < 0 || ed.hands?.grabbing || typing(e) || e.ctrlKey || e.metaKey || !v) return;
       const k = e.key.toLowerCase();
       if (k === 'escape') { e.preventDefault(); e.stopImmediatePropagation(); now.current.pick(-1); }
       else if (k === 'delete' || k === 'backspace') {

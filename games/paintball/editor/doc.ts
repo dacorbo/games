@@ -48,6 +48,11 @@ export function turn(d: Doc, at: number[], by = 1): Doc {
   const cx = mid('x'), cz = mid('z'), q = ((by % 4) + 4) % 4;
   return map(d, at, p => { const [x, z] = spin(p.x - cx, p.z - cz, q); return { ...p, x: cx + x, z: cz + z, turn: (p.turn ?? 0) + by }; });
 }
+/** Puts pieces where they started from, moved over and up. Only a move up gives one a height, and what digs keeps to the ground. */
+export function carry(d: Doc, starts: { i: number; x: number; z: number; y: number | undefined; on: number; digs: boolean }[], dx: number, dz: number, up: number): Doc {
+  const by = new Map(starts.map(s => [s.i, s]));
+  return map(d, [...by.keys()], (p, i) => { const s = by.get(i)!; return { ...p, x: s.x + dx, z: s.z + dz, y: up && !s.digs ? s.on + up : s.y }; });
+}
 /** `undefined` puts it back on whatever is under it. */
 export const setY = (d: Doc, at: number[], y: number | undefined): Doc => map(d, at, p => ({ ...p, y }));
 /** `undefined` puts the field back as the piece has it. */
@@ -97,6 +102,8 @@ export class History {
   }
   /** The next change, even with the same key, is a step of its own. */
   seal() { this.key = null; }
+  /** Takes back the step just made with this key, as if it never was. */
+  drop(key: string) { if (this.key !== key) return; this.now = this.past.pop()!; this.key = null; }
   undo() { const d = this.past.pop(); if (!d) return; this.future.push(this.now); this.now = d; this.key = null; }
   redo() { const d = this.future.pop(); if (!d) return; this.past.push(this.now); this.now = d; this.key = null; }
   /** Starts again from this doc, forgetting what came before. */

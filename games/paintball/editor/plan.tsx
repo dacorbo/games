@@ -1,25 +1,25 @@
 // The map from above: pan, zoom, pick, drag, put down. What it draws is the shared build; outlines come from each piece's shape, so they move at once.
-// Drag empty ground to pan (or Space-drag, or the middle or right button), Shift-drag to select an area, wheel or pinch to zoom, trackpad scroll to pan.
+// Blender's controls: drag to select with a marquee (Shift adds, Ctrl takes away), G to move; middle-drag, Space-drag or two fingers to pan, wheel or pinch to zoom. A finger on a touchscreen pans.
 import { useEffect, useRef } from 'preact/hooks';
 import type { Rect } from '../kit.ts';
 import type { Placed } from '../level.ts';
 import { spin } from '../kit.ts';
 import { groundAt } from '../world.ts';
-import { add, move, round, select } from './doc.ts';
+import { add, round, select } from './doc.ts';
 import { CREAM, GOLD, INK, RED, BLUE, drawWorld, flagGlyph, spawnGlyph } from './draw.ts';
 import { addView, onSeams, overlays, type Overlay, type Plan, type PlanPointer, type ViewProps } from './seams.ts';
+import { Hands, grabHelp } from './hands.ts';
+import { WheelKind, combine, modeOf, rectOf, takes, type Pt } from './pointing.ts';
 import { place, shapeOf } from './shape.ts';
+import { snap } from './snap.ts';
 import { Editor, STOREYS, known, storeyOf } from './store.ts';
 
 /** Where the plan was looking, kept while another view is shown. */
 let camera: { x: number; z: number; scale: number } | null = null;
-const PIECE_TYPE = 'application/x-paintball-piece';
+export const PIECE_TYPE = 'application/x-paintball-piece';
 /** The palette's drag carries this. */
 export const dragPiece = (e: DragEvent, id: string) => { e.dataTransfer!.setData(PIECE_TYPE, id); e.dataTransfer!.setData('text/plain', id); e.dataTransfer!.effectAllowed = 'copy'; };
 
-/** How finely a set of pieces moves: whole metres if any of them digs, a tenth otherwise, and freely with Alt. */
-export function stepFor(ed: Editor, at: number[], free = false) { return free ? 0.01 : at.some(i => known(ed.level.pieces[i]?.piece)?.digs) ? 1 : 0.1; }
-export const snap = (v: number, step: number) => round(Math.round(v / step) * step);
 /** A new piece where it was dropped, standing on what the storey shown has there. */
 export function newPiece(ed: Editor, id: string, x: number, z: number, turn = 0, free = false): Placed {
   const q = known(id), step = free ? 0.01 : q?.digs ? 1 : 0.1, p: Placed = { piece: id, x: snap(x, step), z: snap(z, step), turn };
@@ -32,9 +32,9 @@ export function newPiece(ed: Editor, id: string, x: number, z: number, turn = 0,
 }
 
 type Gesture =
-  | { kind: 'pan'; sx: number; sy: number; x: number; z: number; moved: boolean; clear: boolean }
-  | { kind: 'move'; sx: number; sy: number; x: number; z: number; at: number[]; anchor: [number, number]; done: [number, number]; moved: boolean; only: number }
-  | { kind: 'box'; sx: number; sy: number; x: number; z: number; x1: number; z1: number; base: number[]; hit: number; moved: boolean }
+  | { kind: 'pan'; sx: number; sy: number; x: number; z: number; moved: boolean }
+  | { kind: 'zoom'; y: number; px: number; py: number }
+  | { kind: 'box'; sx: number; sy: number; x: number; z: number; x1: number; z1: number; base: number[]; moved: boolean }
   | { kind: 'overlay'; o: Overlay };
 
 export class PlanCanvas implements Plan {
@@ -48,6 +48,9 @@ export class PlanCanvas implements Plan {
   private mouse: [number, number] | null = null;
   private dropping: string | null = null;
   private space = false;
+  private wheels = new WheelKind();
+  private from: [number, number] = [0, 0];
+  private hands: Hands;
   private off: (() => void)[] = [];
   private host: HTMLElement; private ed: Editor; private status: HTMLElement;
   constructor(host: HTMLElement, ed: Editor, status: HTMLElement) {
@@ -63,6 +66,7 @@ export class PlanCanvas implements Plan {
     on(this.canvas, 'pointercancel', (e: PointerEvent) => this.up(e));
     on(this.canvas, 'pointerleave', () => { this.mouse = null; this.hover = -1; this.redraw(); this.say(); });
     on(this.canvas, 'wheel', (e: WheelEvent) => this.wheel(e), { passive: false });
+    on(this.canvas, 'mousedown', (e: MouseEvent) => { if (e.button === 1) e.preventDefault(); }); // no autoscroll
     on(this.canvas, 'contextmenu', (e: Event) => e.preventDefault());
     on(this.canvas, 'dragover', (e: DragEvent) => this.dragOver(e));
     on(this.canvas, 'dragleave', () => { this.dropping = null; this.redraw(); });
@@ -72,10 +76,18 @@ export class PlanCanvas implements Plan {
     on(window, 'keyup', (e: KeyboardEvent) => { if (e.code === 'Space') { this.space = false; this.cursor(); } });
     this.off.push(ed.on(() => this.redraw()), onSeams(() => this.redraw()), () => ro.disconnect());
     ed.plan = this;
+    this.hands = new Hands(ed, {
+      begin: () => { this.from = this.mouse ?? [this.x, this.z]; },
+      moved: () => this.mouse && { x: this.mouse[0] - this.from[0], z: this.mouse[1] - this.from[1], up: 0 },
+      drop: () => this.dropBox(),
+      all: () => ed.level.pieces.map((_, i) => i).filter(i => ed.shows(i)),
+      fit: () => this.fit(),
+      changed: () => { this.cursor(); this.redraw(); ed.tell(); },
+    }, false);
     this.resize();
     if (camera) { this.x = camera.x; this.z = camera.z; this.scale = camera.scale; } else this.fit();
   }
-  destroy() { this.off.forEach(f => f()); cancelAnimationFrame(this.pending); if (this.ed.plan === this) this.ed.plan = null; this.canvas.remove(); }
+  destroy() { this.hands.destroy(); this.off.forEach(f => f()); cancelAnimationFrame(this.pending); if (this.ed.plan === this) this.ed.plan = null; this.canvas.remove(); }
 
   // ---- Plan, for everyone
   toScreen(x: number, z: number): [number, number] { return [(x - this.x) * this.scale + this.w / 2, (z - this.z) * this.scale + this.h / 2]; }
@@ -199,10 +211,10 @@ export class PlanCanvas implements Plan {
     }
     return best;
   }
-  /** Those wholly inside a rectangle. */
+  /** Those a marquee takes. */
   private within(r: Rect): number[] {
     const out: number[] = [];
-    this.ed.level.pieces.forEach((_, i) => { if (!this.ed.shows(i)) return; const b = this.ed.bounds(i); if (b[0] >= r[0] && b[2] <= r[2] && b[1] >= r[1] && b[3] <= r[3]) out.push(i); });
+    this.ed.level.pieces.forEach((_, i) => { if (this.ed.shows(i) && takes(this.ed.rects(i).map(([a, b, c, d]): Pt[] => [[a, b], [c, b], [c, d], [a, d]]), r)) out.push(i); });
     return out;
   }
 
@@ -212,8 +224,10 @@ export class PlanCanvas implements Plan {
   private down(e: PointerEvent) {
     this.canvas.focus();
     const p = this.ptr('down', e), { ed } = this;
+    if (this.hands.grabbing) { if (e.button !== 1) { this.hands.end(e.button === 0); return; } }
+    else if (!this.hands.boxing)
     for (const o of [...overlays].reverse()) if (o.pointer?.(p, this, ed)) { this.gesture = { kind: 'overlay', o }; this.canvas.setPointerCapture(e.pointerId); return; }
-    const pan = e.button === 1 || e.button === 2 || this.space;
+    const pan = e.button === 1 || e.button === 2 || this.space || (e.pointerType === 'touch' && !this.hands.boxing && !ed.placing);
     if (!pan && e.button === 0 && ed.placing) {
       ed.seal(); ed.do(d => add(d, newPiece(ed, ed.placing!.id, p.x, p.z, ed.placing!.turn, e.altKey))); ed.seal();
       if (!e.shiftKey) ed.set({ placing: null });
@@ -221,22 +235,17 @@ export class PlanCanvas implements Plan {
     }
     if (e.button !== 0 && !pan) return;
     this.canvas.setPointerCapture(e.pointerId);
-    const hit = pan ? -1 : this.pick(p.x, p.z);
-    if (pan || (!e.shiftKey && hit < 0)) this.gesture = { kind: 'pan', sx: p.px, sy: p.py, x: this.x, z: this.z, moved: false, clear: !pan };
-    else if (e.shiftKey) this.gesture = { kind: 'box', sx: p.px, sy: p.py, x: p.x, z: p.z, x1: p.x, z1: p.z, base: ed.sel, hit, moved: false };
-    else {
-      const had = ed.sel.includes(hit);
-      if (!had) ed.select([hit]);
-      const q = ed.level.pieces[hit];
-      this.gesture = { kind: 'move', sx: p.px, sy: p.py, x: p.x, z: p.z, at: ed.sel, anchor: [q.x, q.z], done: [0, 0], moved: false, only: had && ed.sel.length > 1 ? hit : -1 };
-    }
+    if (e.button === 1 && p.mod) this.gesture = { kind: 'zoom', y: p.py, px: p.px, py: p.py };
+    else if (pan) this.gesture = { kind: 'pan', sx: p.px, sy: p.py, x: this.x, z: this.z, moved: false };
+    else this.gesture = { kind: 'box', sx: p.px, sy: p.py, x: p.x, z: p.z, x1: p.x, z1: p.z, base: ed.sel, moved: false };
     this.cursor();
   }
   private moveTo(e: PointerEvent) {
     const p = this.ptr('move', e), gs = this.gesture, { ed } = this;
     this.mouse = [p.x, p.z];
     const far = gs && 'sx' in gs && Math.hypot(p.px - gs.sx, p.py - gs.sy) > 3;
-    if (!gs) {
+    if (this.hands.grabbing && !gs) { this.hands.follow(e.altKey); this.redraw(); }
+    else if (!gs) {
       for (const o of overlays) o.pointer?.(p, this, ed);
       const h = ed.placing ? -1 : this.pick(p.x, p.z);
       if (h !== this.hover) this.hover = h;
@@ -245,18 +254,12 @@ export class PlanCanvas implements Plan {
     else if (gs.kind === 'pan') {
       if (far) gs.moved = true;
       if (gs.moved) { this.x = gs.x - (p.px - gs.sx) / this.scale; this.z = gs.z - (p.py - gs.sy) / this.scale; this.keep(); this.redraw(); }
+    } else if (gs.kind === 'zoom') { this.zoom(Math.exp((gs.y - p.py) * 0.01), gs.px, gs.py); gs.y = p.py;
     } else if (gs.kind === 'box') {
       if (far) gs.moved = true;
       gs.x1 = p.x; gs.z1 = p.z;
-      if (gs.moved) ed.select([...gs.base, ...this.within([Math.min(gs.x, gs.x1), Math.min(gs.z, gs.z1), Math.max(gs.x, gs.x1), Math.max(gs.z, gs.z1)])]);
+      if (gs.moved) ed.select(combine(gs.base, this.within(rectOf([gs.x, gs.z], [gs.x1, gs.z1])), modeOf(e)));
       this.redraw();
-    } else if (gs.kind === 'move') {
-      if (far) gs.moved = true;
-      if (gs.moved) {
-        const step = stepFor(ed, gs.at, e.altKey), dx = snap(gs.anchor[0] + p.x - gs.x, step) - gs.anchor[0], dz = snap(gs.anchor[1] + p.z - gs.z, step) - gs.anchor[1];
-        const [ox, oz] = gs.done;
-        if (dx !== ox || dz !== oz) { ed.do(d => move(d, gs.at, dx - ox, dz - oz), 'drag'); gs.done = [dx, dz]; }
-      }
     }
     this.say();
   }
@@ -266,18 +269,25 @@ export class PlanCanvas implements Plan {
     if (this.canvas.hasPointerCapture(e.pointerId)) this.canvas.releasePointerCapture(e.pointerId);
     if (!gs) return;
     if (gs.kind === 'overlay') gs.o.pointer?.(this.ptr('up', e), this, ed);
-    else if (gs.kind === 'pan' && !gs.moved && gs.clear && e.type === 'pointerup') ed.select([]);
-    else if (gs.kind === 'box' && !gs.moved && gs.hit >= 0) ed.select(gs.base.includes(gs.hit) ? gs.base.filter(i => i !== gs.hit) : [...gs.base, gs.hit]);
-    else if (gs.kind === 'move' && !gs.moved && gs.only >= 0) ed.select([gs.only]);
+    else if (e.type !== 'pointerup') { if (gs.kind === 'box') ed.select(gs.base); }
+    else if (gs.kind === 'box' || (gs.kind === 'pan' && e.pointerType === 'touch')) {
+      if (gs.kind === 'box') this.hands.boxing = false;
+      if (!gs.moved) {
+        const [x, z] = this.at(e), i = this.pick(x, z), mode = modeOf(e);
+        ed.select(i < 0 ? (mode === 'set' ? [] : ed.sel) : combine(ed.sel, [i], mode === 'add' && ed.sel.includes(i) ? 'take' : mode));
+      }
+    }
     ed.seal();
     this.cursor(); this.redraw();
   }
   private wheel(e: WheelEvent) {
     e.preventDefault();
-    const [, , px, py] = this.at(e), mouseWheel = e.deltaMode === 1 || (!e.deltaX && Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY));
+    const [, , px, py] = this.at(e), mouseWheel = this.wheels.mouse(e);
     if (e.ctrlKey || e.metaKey || mouseWheel) this.zoom(Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : mouseWheel ? 0.0015 : 0.01)), px, py);
     else { this.x += e.deltaX / this.scale; this.z += e.deltaY / this.scale; this.keep(); this.redraw(); }
   }
+  /** Puts back what was selected before the marquee being drawn. */
+  private dropBox() { const gs = this.gesture; if (gs?.kind !== 'box') return false; this.gesture = null; this.ed.select(gs.base); return true; }
   private dragOver(e: DragEvent) {
     if (!e.dataTransfer?.types.includes(PIECE_TYPE)) return;
     e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy';
@@ -297,7 +307,7 @@ export class PlanCanvas implements Plan {
   }
   private cursor() {
     const gs = this.gesture;
-    this.canvas.style.cursor = gs?.kind === 'pan' && gs.moved || this.space ? 'grabbing' : gs?.kind === 'move' ? 'move' : this.ed.placing ? 'copy' : 'default';
+    this.canvas.style.cursor = gs?.kind === 'pan' && gs.moved || this.space ? 'grabbing' : this.hands.grabbing ? 'move' : this.hands.boxing ? 'crosshair' : this.ed.placing ? 'copy' : 'default';
   }
   /** Where the pointer is, in metres, under the plan. */
   private say() {
@@ -322,7 +332,7 @@ function PlanView({ editor: ed }: ViewProps) {
       <div class="pe-seg"><button title="Zoom out (-)" onClick={() => (ed.plan as PlanCanvas | null)?.zoom(1 / 1.4)}>−</button><button title="Zoom in (+)" onClick={() => (ed.plan as PlanCanvas | null)?.zoom(1.4)}>+</button><button title="Show the whole map (0)" onClick={() => ed.plan?.fit()}>Fit</button></div>
       {ed.placing && <span class="pe-placing">Placing {known(ed.placing.id)?.name}: click to put down, Shift-click for more, R turns, Esc stops</span>}
     </div>
-    <div class="pe-planfoot"><span ref={status} /><span class="pe-help">Drag to pan · Shift-drag to select · Wheel or pinch to zoom · Alt moves freely</span></div>
+    <div class="pe-planfoot"><span ref={status} /><span class="pe-help">{ed.hands?.grabbing ? grabHelp(ed.hands, false) : 'Drag to select (Shift adds, Ctrl takes away) · G moves · R turns · X deletes · Shift+D copies · Middle-drag or two fingers to pan · Wheel or pinch to zoom'}</span></div>
   </div>;
 }
 addView({ id: 'plan', title: 'Plan', render: PlanView });

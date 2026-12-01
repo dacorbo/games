@@ -4,6 +4,7 @@ import { pieceOf, type Piece } from '../pieces/index.ts';
 import { groundAt } from '../world.ts';
 import { History, select, type Doc } from './doc.ts';
 import { build, place, shapeOf, type Built, type Shape } from './shape.ts';
+import type { Hands } from './hands.ts';
 import type { Plan } from './seams.ts';
 import { write } from './text.ts';
 
@@ -29,6 +30,8 @@ export class Editor {
   placing: { id: string; turn: number } | null = null;
   view = 'plan';
   plan: Plan | null = null;
+  /** What the keys do in the view shown. */
+  hands: Hands | null = null;
   /** Pieces copied, as their lines. */
   clip: Placed[] = [];
   /** A word to show for a moment, such as what was pasted. */
@@ -61,6 +64,7 @@ export class Editor {
   seal() { this.history.seal(); }
   undo() { const was = this.level; this.history.undo(); this.changed(was); }
   redo() { const was = this.level; this.history.redo(); this.changed(was); }
+  cancel(key: string) { const was = this.level; this.history.drop(key); this.changed(was); }
   select(sel: number[]) { this.history.seal(); this.do(d => select(d, sel)); }
   /** Opens a whole level in place of this one. It can be undone. */
   load(level: Level) { this.history.seal(); this.do(() => ({ level, sel: [] })); this.history.seal(); this.plan?.fit(); }

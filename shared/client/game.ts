@@ -39,4 +39,8 @@ export type ClientGame = {
   open(ctx: GameContext): GameScreen;
 };
 /** What the lobby needs of a game before anyone picks it. */
-export type Manifest = { info: GameInfo; art: string; load: () => Promise<ClientGame> };
+export type Manifest = {
+  info: GameInfo; art: string; load: () => Promise<ClientGame>;
+  /** A page of the game's own to offer beside How to play. Opens in a new tab, so nobody leaves the room. */
+  extra?: { label: string; href: string };
+};

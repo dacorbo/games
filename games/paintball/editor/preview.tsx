@@ -4,7 +4,8 @@ import './preview.css';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { part } from '../../../shared/client/load.ts';
 import { addView, type ViewProps } from './seams.ts';
-import { STOREYS } from './store.ts';
+import { grabHelp } from './hands.ts';
+import { STOREYS, known } from './store.ts';
 import type { Preview, State } from './previewer.ts';
 
 const heavy = part('games/paintball/editor/previewer.ts', () => import('./previewer.ts'));
@@ -26,7 +27,7 @@ function PreviewView({ editor: ed }: ViewProps) {
   return <div class="pe-3d" ref={host}>
     {s && <div class="pe-planbar">
       <div class="pe-seg" role="group" aria-label="How to look">
-        <button aria-pressed={!walking} title="Look round: drag to turn, right-drag to pan, wheel to zoom" onClick={() => p?.stop()}>Look round</button>
+        <button aria-pressed={!walking} title="Look round: middle-drag or two fingers to turn, with Shift to pan; wheel or pinch to zoom" onClick={() => p?.stop()}>Look round</button>
         <button aria-pressed={walking} title="Walk as a player from the middle of the view (or double-click a spot). Esc stops." onClick={() => p?.walkHere()}>Walk</button>
       </div>
       <div class="pe-seg" role="group" aria-label="Time of day">
@@ -43,6 +44,7 @@ function PreviewView({ editor: ed }: ViewProps) {
         </label>
         <div class="pe-seg"><button title="See the whole level (0)" onClick={() => p?.overview()}>Overview</button></div>
       </>}
+      {ed.placing && <span class="pe-placing">Placing {known(ed.placing.id)?.name}: click to put down, Shift-click for more, R turns, Esc stops</span>}
     </div>}
     {(trouble || !s) && <p class="pe-3dsay" role="status">{trouble ?? 'Loading the 3D view…'}</p>}
     {s?.baking != null && <div class="pe-baking" role="status" aria-label="Baking the light"><span style={{ width: `${Math.round(s.baking * 100)}%` }} />Baking {Math.round(s.baking * 100)}%</div>}
@@ -50,7 +52,8 @@ function PreviewView({ editor: ed }: ViewProps) {
     {s && <div class="pe-planfoot">
       <span class={s.problem ? 'pe-bad' : ''}>{s.problem ?? ''}</span>
       <span class="pe-help">{walking ? 'WASD to walk · Space jumps · C or Shift crouches · walk into a ladder to climb' + (s.night ? ' · T for a light' : '') + ' · Esc stops'
-        : 'Drag to turn · Right-drag or Alt-drag to pan · Wheel to zoom · Click to select · Double-click to walk from there · F frames what is selected'}</span>
+        : ed.hands?.grabbing ? grabHelp(ed.hands, true)
+        : 'Drag to select (Shift adds, Ctrl takes away) · G moves · R turns · X deletes · Shift+D copies · Middle-drag, Alt-drag or two fingers to turn, with Shift to pan · Wheel or pinch to zoom · F frames · Double-click to walk'}</span>
     </div>}
   </div>;
 }

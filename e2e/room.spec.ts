@@ -36,6 +36,21 @@ test('settings reach everyone, only the host sets them, and they come back in th
   await expect(lives(host)).toHaveValue(before);
 });
 
+test('paintball offers its level editor in a new tab, and the room stays', async ({ visit }) => {
+  const host = await visit('Host');
+  await create(host);
+  await pick(host, 'Boom Party');
+  await expect(host.page.locator('#extra')).toHaveCount(0);
+  await host.page.locator('#change').click();
+  await pick(host, 'Paintball');
+  const opened = host.ctx.waitForEvent('page');
+  await host.page.locator('#extra').click();
+  const tab = await opened;
+  await expect(tab.locator('.pe-top')).toBeVisible();
+  await expect(host.page.locator('#setup')).toBeVisible();
+  await expect(screen(host)).toHaveAttribute('data-screen', 'lobby');
+});
+
 test('a choice on its way to the server stays put when the room is redrawn', async ({ visit }) => {
   const host = await visit('Host'), guest = await visit('Guest');
   // Like a slow connection, but only for the choice.

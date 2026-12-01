@@ -82,7 +82,7 @@ export function Setup({ s, room, g }: In & { g: Manifest }) {
   useLayoutEffect(() => { const box = howto.current!; return () => clear(box); }, []);
   return <>
     <button id="change" hidden={!host} onClick={() => s.send({ t: 'pick', game: '' })}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M17 10H4m6-6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" /></svg>Back to games</button>
-    <div id="chosen"><div id="box"><div class="cover"><Cover g={g} note={range(info.players)} /></div></div><p id="about">{info.about}</p><button id="learn" onClick={learn}>How to play</button></div>
+    <div id="chosen"><div id="box"><div class="cover"><Cover g={g} note={range(info.players)} /></div></div><p id="about">{info.about}</p><div id="more"><button id="learn" onClick={learn}>How to play</button>{g.extra && <button id="extra" title="Opens in a new tab" onClick={() => window.open(g.extra!.href, '_blank', 'noopener')}>{g.extra.label}</button>}</div></div>
     <div id="rules">
       <h2>Settings</h2><div id="settings" role="group" aria-label="Game settings">{settings}</div>
       <button id="reset" hidden={!host} disabled={Object.entries(info.settings).every(([k, v]) => room.settings[k] === v.value)} onClick={() => { picks(info).set({}); s.send({ t: 'reset' }); }}>Reset settings</button>

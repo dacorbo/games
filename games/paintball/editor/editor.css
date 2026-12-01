@@ -1,12 +1,12 @@
 /* The level editor: the site's greens, cream and gold, packed close like a tool. */
 [data-screen=edit] #bar,[data-screen=edit] #update{display:none}
 [data-screen=edit]{background-image:none;--panel:#0c4f43;--line:#fff6e01f;--field:#083a31;--soft:#fff6e0a6}
-#edit{flex:1;min-height:0;display:grid;grid-template:auto minmax(0,1fr)/15.5rem minmax(0,1fr) 20rem;font-size:13px;line-height:1.35}
+#edit{flex:1;min-height:0;display:grid;grid-template:auto minmax(0,1fr) auto/auto minmax(0,1fr) auto;font-size:13px;line-height:1.35}
 #edit>.loading{grid-column:1/-1;grid-row:1/-1;place-self:center;text-align:center}
 #edit button{border:1px solid var(--line);border-radius:.35rem;padding:.2em .6em;font-weight:600;background:#fff6e00d}
 #edit button:hover:enabled{background:#fff6e01f}#edit button:disabled{opacity:.4}
 #edit button[aria-pressed=true]{background:var(--go);color:var(--go-ink);border-color:var(--go)}
-#edit select{height:1.65rem;padding:0 .3em}
+#edit select{height:1.65rem;min-height:0;padding:0 .3em}
 #edit input,#edit select,#edit textarea{background:var(--field);border:1px solid var(--line);border-radius:.3rem;padding:.2em .4em;min-width:0;color:var(--text)}
 #edit input[type=checkbox]{accent-color:var(--go)}#edit input[type=range]{accent-color:var(--go);padding:0;border:0;background:none}
 #edit :focus-visible{outline:2px solid var(--go);outline-offset:1px}
@@ -24,16 +24,17 @@
 .pe-note{margin-left:auto;color:var(--go);overflow:hidden;text-overflow:ellipsis}.pe-built{color:var(--soft);font-size:12px}
 
 .pe-left,.pe-right{display:flex;flex-direction:column;min-height:0;background:var(--panel)}
+.pe-left{width:15.5rem}.pe-right{width:20rem}.pe-left.pe-shut,.pe-right.pe-shut{width:2rem}
+#edit .pe-fold{display:flex;align-items:center;gap:.5rem;flex:none;border:0;border-radius:0;padding:.4rem .6rem;background:none;font-weight:700;text-align:left}.pe-right>.pe-fold{justify-content:space-between}
+#edit .pe-shut>.pe-fold{flex:1;flex-direction:column;justify-content:flex-start;padding:.6rem 0}.pe-shut>.pe-fold span{writing-mode:vertical-rl}.pe-right.pe-shut>.pe-fold span{order:1}
+.pe-library{grid-column:1/-1;display:flex;flex-direction:column;min-height:0;background:var(--panel);border-top:1px solid var(--line)}
+.pe-library header{display:flex;align-items:center;gap:.6rem;padding-right:.6rem}.pe-library .pe-find{margin:.3rem 0;width:16rem}#edit .pe-library select{width:auto;padding-right:2rem}
+.pe-cards{height:clamp(9rem,24vh,15rem);padding:0 .6rem .6rem}.pe-cards h3{position:sticky;top:0;z-index:1;background:var(--panel);padding:.2rem 0}
+.pe-cards ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(7rem,1fr));gap:.4rem;padding-bottom:.4rem}
+#edit .pe-card{display:flex;flex-direction:column;width:100%;padding:.3rem;cursor:grab;line-height:1.2}.pe-card img,.pe-card i{display:block;width:100%;aspect-ratio:13/9;object-fit:contain}
+#edit .pe-card span{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;width:100%;text-align:center}
 .pe-left{border-right:1px solid var(--line)}.pe-right{border-left:1px solid var(--line)}
-.pe-palette{flex:1 1 55%;display:flex;flex-direction:column;min-height:0;border-bottom:1px solid var(--line)}
 .pe-find{margin:.5rem .5rem .3rem;width:calc(100% - 1rem)}
-.pe-group ul{padding:0 0 .3rem}
-#edit .pe-grouphead{display:flex;justify-content:space-between;width:100%;border:0;border-radius:0;background:none;padding:.3rem .6rem;color:var(--soft);font-size:11.5px;text-transform:uppercase;letter-spacing:.05em}
-.pe-grouphead[aria-expanded=false]:before{content:"▸ "}.pe-grouphead[aria-expanded=true]:before{content:"▾ "}.pe-grouphead small{margin-left:auto}
-#edit .pe-item{display:flex;align-items:center;gap:.45rem;width:100%;text-align:left;border:0;border-radius:0;background:none;padding:.16rem .6rem .16rem 1.1rem;font-weight:500;cursor:grab}
-#edit .pe-item:hover{background:#fff6e01a}#edit .pe-item[aria-pressed=true]{background:var(--go);color:var(--go-ink)}
-.pe-dot{width:.55rem;height:.55rem;border-radius:2px;flex:none;background:#83c957}.pe-underground{background:#c9a468}.pe-both{background:linear-gradient(135deg,#83c957 50%,#c9a468 50%)}.pe-marker{background:none;border:1.5px dashed currentColor;border-radius:50%}
-
 .pe-list{flex:1 1 45%;display:flex;flex-direction:column;min-height:0}
 .pe-listhead{display:flex;align-items:center;gap:.3rem;padding-right:.5rem}.pe-listhead .pe-find{flex:1;width:auto;margin-right:0}.pe-listhead label{display:flex;gap:.25rem;align-items:center;font-size:11.5px;color:var(--soft)}
 .pe-list ol{flex:1;padding-bottom:.4rem}

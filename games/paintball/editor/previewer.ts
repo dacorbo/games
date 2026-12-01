@@ -15,7 +15,13 @@ import { TICK } from '../../../shared/protocol.ts';
 import { busy } from '../../../kit/input/guard.ts';
 import { clamp } from '../../../kit/math.ts';
 import { GOLD } from './draw.ts';
-import type { Editor } from './store.ts';
+import { add, round } from './doc.ts';
+import { PIECE_TYPE } from './plan.tsx';
+import { snap } from './snap.ts';
+import { Hands } from './hands.ts';
+import { WheelKind, around, combine, hull, modeOf, rectOf, touches, type Pt } from './pointing.ts';
+import type { Rect } from '../kit.ts';
+import { known, type Editor } from './store.ts';
 
 /** What the view's bar shows. `baking` is how far along, 0 to 1, while a bake is on. `cut` is the height above which nothing is drawn, or null. `locked`: the mouse steers the walker. */
 export type State = { baking: number | null; walking: boolean; night: boolean; cut: number | null; problem: string | null; locked: boolean };
@@ -48,7 +54,13 @@ export class Preview {
   private gone = false;
   private frame = 0; private last = 0; private w = 1; private h = 1;
   private off = new AbortController();
-  private drag: { x: number; y: number; sx: number; sy: number; pan: boolean; moved: boolean; id: number } | null = null;
+  private drag: { x: number; y: number; sx: number; sy: number; what: 'turn' | 'pan' | 'zoom' | 'box'; base: number[]; moved: boolean; id: number } | null = null;
+  private wheels = new WheelKind();
+  private hands: Hands;
+  private band = document.createElement('div');
+  /** Where the pointer last was, and where a grab began. */
+  private mouse: { clientX: number; clientY: number; altKey?: boolean } | null = null;
+  private from = { x: 0, z: 0, y: 0, up: 0, clientY: 0 };
   private sky = new Color(); private fogAt: [number, number] = [60, 190];
   private marks = new Group();
   private edges = new EdgesGeometry(new BoxGeometry(1, 1, 1));
@@ -67,7 +79,8 @@ export class Preview {
     this.state = { baking: null, walking: false, night: kept.night, cut: kept.cut, problem: null, locked: false };
     this.canvas.tabIndex = -1; this.canvas.setAttribute('aria-label', 'The level in 3D');
     this.field = new Field(this.canvas);
-    host.prepend(this.canvas);
+    this.band.className = 'pe-band'; this.band.hidden = true;
+    host.prepend(this.canvas, this.band);
     this.w = Math.max(1, host.clientWidth); this.h = Math.max(1, host.clientHeight);
     this.eye = kept.eye ?? this.overlook();
     this.marks.renderOrder = 1000;
@@ -81,15 +94,28 @@ export class Preview {
     on(this.canvas, 'pointermove', (e: PointerEvent) => this.move(e));
     on(this.canvas, 'pointerup', (e: PointerEvent) => this.up(e));
     on(this.canvas, 'pointercancel', (e: PointerEvent) => this.up(e));
-    on(this.canvas, 'dblclick', (e: MouseEvent) => { if (!this.state.walking) { const h = this.hit(e); if (h) this.walk(h); } });
+    on(this.canvas, 'dblclick', (e: MouseEvent) => { if (!this.state.walking && !this.ed.placing && e.timeStamp - this.putAt > 600 && !e.altKey && !e.shiftKey && !e.ctrlKey && !e.metaKey) { const h = this.hit(e); if (h) this.walk(h); } });
     on(this.canvas, 'wheel', (e: WheelEvent) => this.wheel(e), { passive: false });
+    on(this.canvas, 'mousedown', (e: MouseEvent) => { if (e.button === 1) e.preventDefault(); }); // no autoscroll
+    on(this.canvas, 'pointerleave', () => { if (!this.hands.grabbing) this.mouse = null; });
     on(this.canvas, 'contextmenu', (e: Event) => e.preventDefault());
     // While walking every key is the walker's, so the editor's own (R turns, arrows nudge) leave the level alone. See the shell's keys().
     on(window, 'keydown', (e: KeyboardEvent) => {
       if (this.state.walking) { if (!e.ctrlKey && !e.metaKey && !e.altKey) e.preventDefault(); return; }
-      if (busy(e.target) || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.pe-dialog[open]')) return;
-      if (e.key === '0') { e.preventDefault(); this.overview(); } else if (e.key.toLowerCase() === 'f' && this.ed.sel.length) { e.preventDefault(); this.frameSelection(); }
+      if (busy(e.target) || this.hands.grabbing || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.pe-dialog[open]')) return;
+      if (e.code === 'Digit0') { e.preventDefault(); this.overview(); } else if ((e.key.toLowerCase() === 'f' || e.code === 'NumpadDecimal') && this.ed.sel.length) { e.preventDefault(); this.frameSelection(); }
     }, { capture: true });
+    this.hands = new Hands(ed, {
+      begin: () => this.beginGrab(),
+      moved: () => this.grabbed(),
+      drop: () => this.dropBox(),
+      all: () => ed.level.pieces.map((_, i) => i).filter(i => this.inSight(i)),
+      fit: () => this.overview(),
+      side: (k, other) => this.side(k, other),
+      changed: () => { this.canvas.style.cursor = this.hands.grabbing ? 'move' : this.hands.boxing ? 'crosshair' : ''; ed.tell(); this.poke(); },
+    }, true);
+    on(this.canvas, 'dragover', (e: DragEvent) => { if (!this.state.walking && e.dataTransfer?.types.includes(PIECE_TYPE)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+    on(this.canvas, 'drop', (e: DragEvent) => { const id = e.dataTransfer?.getData(PIECE_TYPE); if (id && !this.state.walking) { e.preventDefault(); e.stopPropagation(); this.put(e, id, 0); this.canvas.focus(); } });
     const offEd = ed.on(() => this.changed());
     signal.addEventListener('abort', offEd);
     (globalThis as { preview3d?: Preview }).preview3d = this;
@@ -98,13 +124,14 @@ export class Preview {
 
   destroy() {
     if (this.gone) return;
+    this.hands.destroy();
     this.gone = true; this.run++;
     kept.eye = this.eye;
     cancelAnimationFrame(this.frame);
     this.off.abort();
     this.marks.clear(); this.edges.dispose(); this.gold.dispose();
     this.field.dispose();
-    this.canvas.remove();
+    this.canvas.remove(); this.band.remove();
     if ((globalThis as { preview3d?: Preview }).preview3d === this) delete (globalThis as { preview3d?: Preview }).preview3d;
   }
 
@@ -263,45 +290,140 @@ export class Preview {
     }
     return best;
   }
+  /** Whether a piece can be seen at all, as things are cut. What is underground can't be from above, until the ground is cut away. */
+  private inSight(i: number) {
+    const ed = this.ed, p = ed.level.pieces[i], cut = this.state.cut, y = ed.yOf(i) + ed.shape(i).y0;
+    if (known(p.piece)?.layer === 'underground' && !(cut !== null && cut <= 0) && this.eye.el >= 0) return false;
+    return cut === null || y < cut;
+  }
+  /** The outline on screen of a box in the scene, without what is behind the eye. */
+  private outline(r: Rect, y0: number, y1: number): Pt[] {
+    const cam = this.field.cam, near = 0.1, f = new Vector3(), right = new Vector3(), up = new Vector3(), k = this.h / 2 / Math.tan(FOV * Math.PI / 360);
+    cam.matrixWorld.extractBasis(right, up, f);
+    const at = [0, 1, 2, 3, 4, 5, 6, 7].map(n => { const v = new Vector3(n & 1 ? r[2] : r[0], n & 2 ? y1 : y0, n & 4 ? r[3] : r[1]).sub(cam.position); return new Vector3(v.dot(right), v.dot(up), -v.dot(f)); });
+    const seen = at.filter(v => v.z >= near);
+    for (let n = 0; n < 8; n++) for (const b of [1, 2, 4]) if (!(n & b)) {
+      const p = at[n], q = at[n | b];
+      if ((p.z < near) !== (q.z < near)) seen.push(p.clone().lerp(q, (near - p.z) / (q.z - p.z)));
+    }
+    return hull(seen.map((v): Pt => [this.w / 2 + v.x / v.z * k, this.h / 2 - v.y / v.z * k]));
+  }
+  /** Those a marquee takes, in pixels on the canvas. */
+  private within(r: Rect): number[] {
+    const ed = this.ed, cam = this.field.cam, out: number[] = [];
+    this.aim(); cam.updateMatrixWorld();
+    ed.level.pieces.forEach((_, i) => {
+      if (!this.inSight(i)) return;
+      const sh = ed.shape(i), y = ed.yOf(i), y0 = y + sh.y0, y1 = Math.min(this.state.cut ?? Infinity, y + Math.max(sh.y1, sh.y0 + 0.2));
+      if (!touches(this.outline(ed.bounds(i), y0, y1), r)) return;
+      const hulls = ed.rects(i).map(q => this.outline(q, y0, y1));
+      if (hulls.some(h => touches(h, r)) && !hulls.some(h => around(h, r))) out.push(i);
+    });
+    return out;
+  }
+  private onCanvas(x: number, y: number): Pt { const r = this.canvas.getBoundingClientRect(); return [x - r.left, y - r.top]; }
   private down(e: PointerEvent) {
     if (this.state.walking) { if (!this.input.locked && !this.input.waiting) this.input.resume(); return; }
     this.canvas.focus();
+    if (this.hands.grabbing && e.button !== 1) { this.hands.end(e.button === 0); return; }
+    if (this.drag) return;
     this.canvas.setPointerCapture(e.pointerId);
-    this.drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, pan: e.button !== 0 || e.altKey, moved: false, id: e.pointerId };
+    // Blender's: the middle button turns, with Shift pans, with Ctrl zooms; Alt with the left button stands in for it. The right button pans as well.
+    const mid = e.button === 1 || (e.button === 0 && e.altKey) || (e.pointerType === 'touch' && !this.hands.boxing);
+    const what = e.button === 2 ? 'pan' : !mid ? 'box' : e.shiftKey ? 'pan' : e.ctrlKey || e.metaKey ? 'zoom' : 'turn';
+    this.drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, what, base: this.ed.sel, moved: false, id: e.pointerId };
   }
   private move(e: PointerEvent) {
+    if (this.state.walking) return;
+    this.mouse = { clientX: e.clientX, clientY: e.clientY };
     const g = this.drag;
-    if (!g || e.pointerId !== g.id) return;
+    if (!g) { if (this.hands.grabbing) this.hands.follow(e.altKey); return; }
+    if (e.pointerId !== g.id) return;
     if (Math.hypot(e.clientX - g.sx, e.clientY - g.sy) > 4) g.moved = true;
     if (!g.moved) return;
-    const dx = e.clientX - g.x, dy = e.clientY - g.y, o = this.eye;
+    const dx = e.clientX - g.x, dy = e.clientY - g.y;
     g.x = e.clientX; g.y = e.clientY;
-    if (g.pan || e.shiftKey) {
-      const k = o.dist * 2 * Math.tan(FOV * Math.PI / 360) / this.h, s = Math.sin(o.yaw), c = Math.cos(o.yaw);
-      o.x += -c * dx * k - s * dy * k / Math.max(0.35, Math.sin(Math.abs(o.el)));
-      o.z += s * dx * k - c * dy * k / Math.max(0.35, Math.sin(Math.abs(o.el)));
-      this.keepIn();
-    } else { o.yaw -= dx * 0.006; o.el = clamp(o.el + dy * 0.005, -1.2, 1.55); }
+    if (g.what === 'box' && !this.ed.placing) {
+      const r = rectOf(this.onCanvas(g.sx, g.sy), this.onCanvas(e.clientX, e.clientY)), s = this.band.style;
+      this.band.hidden = false; s.left = r[0] + 'px'; s.top = r[1] + 'px'; s.width = r[2] - r[0] + 'px'; s.height = r[3] - r[1] + 'px';
+      this.ed.select(combine(g.base, this.within(r), modeOf(e)));
+    } else if (g.what === 'pan') this.pan(dx, dy);
+    else if (g.what === 'zoom') { this.eye.dist = clamp(this.eye.dist * Math.exp(dy * 0.01), 2, 900); this.poke(); }
+    else this.orbit(dx, dy);
+  }
+  private orbit(dx: number, dy: number) { const o = this.eye; o.yaw -= dx * 0.006; o.el = clamp(o.el + dy * 0.005, -1.2, 1.55); this.poke(); }
+  private pan(dx: number, dy: number) {
+    const o = this.eye, k = o.dist * 2 * Math.tan(FOV * Math.PI / 360) / this.h, s = Math.sin(o.yaw), c = Math.cos(o.yaw), tall = Math.max(0.35, Math.sin(Math.abs(o.el)));
+    o.x += -c * dx * k - s * dy * k / tall;
+    o.z += s * dx * k - c * dy * k / tall;
+    this.keepIn(); this.poke();
+  }
+  private side(k: 1 | 3 | 7, other: boolean) {
+    const o = this.eye;
+    if (k === 7) { o.yaw = 0; o.el = other ? -1.2 : 1.55; } else { o.yaw = (k === 1 ? 0 : Math.PI / 2) + (other ? Math.PI : 0); o.el = 0.02; }
     this.poke();
   }
   private up(e: PointerEvent) {
     const g = this.drag;
     if (!g || e.pointerId !== g.id) return;
-    this.drag = null;
+    this.drag = null; this.band.hidden = true;
     if (this.canvas.hasPointerCapture(e.pointerId)) this.canvas.releasePointerCapture(e.pointerId);
-    if (g.moved || e.button !== 0 || e.type !== 'pointerup') return;
+    if (g.what === 'box') { this.hands.boxing = false; this.canvas.style.cursor = ''; }
+    if (e.type !== 'pointerup') { if (g.what === 'box') this.ed.select(g.base); return; }
+    if ((g.moved && !(this.ed.placing && g.what === 'box')) || e.button !== 0 || (g.what !== 'box' && e.pointerType !== 'touch')) return;
+    if (this.ed.placing) { const { id, turn } = this.ed.placing; this.put(e, id, turn); if (!e.shiftKey) this.ed.set({ placing: null }); return; }
     // A click selects what it is on, as on the plan.
-    const h = this.hit(e), i = h ? this.pieceAt(h.x, h.y - (h.ny > 0 ? 0.01 : 0) + (h.ny < 0 ? 0.01 : 0), h.z) : -1, sel = this.ed.sel;
-    if (e.shiftKey) { if (i >= 0) this.ed.select(sel.includes(i) ? sel.filter(j => j !== i) : [...sel, i]); }
-    else this.ed.select(i >= 0 ? [i] : []);
+    const h = this.hit(e), i = h ? this.pieceAt(h.x, h.y - (h.ny > 0 ? 0.01 : 0) + (h.ny < 0 ? 0.01 : 0), h.z) : -1, sel = this.ed.sel, mode = modeOf(e);
+    this.ed.select(i < 0 ? (mode === 'set' ? [] : sel) : combine(sel, [i], mode === 'add' && sel.includes(i) ? 'take' : mode));
+  }
+  private putAt = -Infinity;
+  /** Puts down a piece where a point on the canvas falls. It finds its own height, unless something is cut away: then it stands on what is seen. */
+  private put(e: PointerEvent | DragEvent, id: string, turn: number) {
+    const ed = this.ed, h = this.hit(e), q = known(id), step = e.altKey ? 0.01 : 0.1;
+    this.from.y = 0;
+    const at = h ?? this.onLevel(e), { w, d } = ed.level;
+    if (!at || Math.abs(at.x) > w / 2 || Math.abs(at.z) > d / 2) return ed.say('That is off the map.');
+    const s = q?.digs ? 1 : step;
+    this.putAt = e.timeStamp;
+    ed.seal(); ed.do(doc => add(doc, { piece: id, x: snap(at.x, s), z: snap(at.z, s), turn, y: h && h.ny > 0 && this.state.cut !== null && !q?.digs ? round(h.y) : undefined })); ed.seal();
+  }
+  /** Puts back what was selected before the marquee being drawn. */
+  private dropBox() {
+    const g = this.drag;
+    if (g?.what !== 'box') return false;
+    this.drag = null; this.band.hidden = true; this.ed.select(g.base);
+    return true;
+  }
+  /** Where the pointer is on the level a grab goes along, if it points at it. */
+  private onLevel(e: { clientX: number; clientY: number }) {
+    this.aim();
+    const d = this.ray(e), p = this.field.cam.position, t = Math.abs(d.y) < 0.02 ? -1 : (this.from.y - p.y) / d.y;
+    return t > 0 && t < 2000 ? { x: p.x + d.x * t, z: p.z + d.z * t } : null;
+  }
+  private beginGrab() {
+    const r = this.canvas.getBoundingClientRect(), e = this.mouse ??= { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }, b = this.ed.sel.map(i => this.ed.bounds(i)), f = this.from;
+    f.y = this.ed.yOf(this.ed.sel[0]); f.clientY = e.clientY;
+    // Up and down goes by how far off the selection is.
+    this.aim();
+    const x = (b[0][0] + b[0][2]) / 2, z = (b[0][1] + b[0][3]) / 2;
+    f.up = this.field.cam.position.distanceTo(new Vector3(x, f.y, z)) * 2 * Math.tan(FOV * Math.PI / 360) / this.h;
+    const at = this.onLevel(e) ?? { x, z };
+    f.x = at.x; f.z = at.z;
+  }
+  private grabbed() {
+    const e = this.mouse, f = this.from;
+    if (!e) return null;
+    const up = (f.clientY - e.clientY) * f.up, at = this.onLevel(e);
+    return at ? { x: at.x - f.x, z: at.z - f.z, up } : this.hands.axis === 'z' ? { x: 0, z: 0, up } : null;
   }
   private wheel(e: WheelEvent) {
     e.preventDefault();
     if (this.state.walking) return;
-    const o = this.eye, mouseWheel = e.deltaMode === 1 || (!e.deltaX && Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY));
+    const o = this.eye, mouseWheel = this.wheels.mouse(e);
     if (!e.ctrlKey && !e.metaKey && !mouseWheel) {
-      // Two fingers on a trackpad turn round, as dragging does.
-      o.yaw -= e.deltaX * 0.004; o.el = clamp(o.el + e.deltaY * 0.004, -1.2, 1.55); this.poke(); return;
+      // Two fingers on a trackpad turn the level the way they go, as dragging does, and with Shift slide it.
+      if (e.shiftKey) this.pan(-e.deltaX, -e.deltaY); else this.orbit(-e.deltaX, -e.deltaY);
+      return;
     }
     const by = Math.exp(e.deltaY * (e.deltaMode === 1 ? 0.05 : mouseWheel ? 0.0015 : 0.01)), dist = clamp(o.dist * by, 2, 900), f = 1 - dist / o.dist;
     // Towards what is under the pointer, on the level looked at.
@@ -321,6 +443,7 @@ export class Preview {
   private walk(h: Hit | null) {
     const w = this.world;
     if (!w || this.state.walking) return;
+    this.hands.end(true);
     let x: number, y: number, z: number;
     if (h) { x = h.x + h.nx * 0.35; y = h.y + (h.ny < 0 ? -1.85 : 0.02); z = h.z + h.nz * 0.35; }
     else { const s = w.spawns[0] ?? { x: 0, y: groundAt(w, 0, 0), z: 0 }; ({ x, y, z } = s); }

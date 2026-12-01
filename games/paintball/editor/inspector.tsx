@@ -3,6 +3,7 @@ import { C, SUNNY } from '../kit.ts';
 import type { Level } from '../level.ts';
 import { duplicate, moveTo, remove, reorder, setField, setY, settle, turn, valueOf } from './doc.ts';
 import { ColourBox, NumberBox } from './fields.tsx';
+import { folded, keepFolded } from './panels.ts';
 import { fieldEditors, type FieldContext } from './seams.ts';
 import { PALETTE } from './text.ts';
 import { known, type Editor } from './store.ts';
@@ -66,8 +67,8 @@ function LevelSettings({ ed }: { ed: Editor }) {
   const l = ed.level, patch = (p: Partial<Level>, key?: string) => ed.do(d => settle(d, p), key), done = () => ed.seal();
   const even = (v: number) => Math.max(10, Math.round(v / 2) * 2);
   return <section class="pe-inspector" aria-label="Level settings">
-    <header class="pe-head"><h2>Level</h2><small>Nothing is selected. Click a piece on the plan, or pick one from the palette.</small></header>
-    <div class="pe-rows">
+    <header class="pe-head"><h2>Level</h2><small>Nothing is selected. Click a piece, or pick one from the library.</small></header>
+    <Fold id="level" title="Size and ground">
       <Row label="name"><input type="text" aria-label="name" value={l.name} onInput={e => patch({ name: e.currentTarget.value }, 'name')} onBlur={done} /></Row>
       <Row label="w" hint="width, east to west, in metres: an even number"><NumberBox label="w" value={l.w} min={10} max={400} step={2} onChange={v => patch({ w: even(v) }, 'w')} onDone={done} /></Row>
       <Row label="d" hint="depth, north to south, in metres: an even number"><NumberBox label="d" value={l.d} min={10} max={400} step={2} onChange={v => patch({ d: even(v) }, 'd')} onDone={done} /></Row>
@@ -77,12 +78,15 @@ function LevelSettings({ ed }: { ed: Editor }) {
       {[0, 1].map(i => <Row key={i} label={`ground ${i + 1}`} hint="the two colours of the checkered ground" reset={l.ground ? () => patch({ ground: undefined }) : undefined}>
         <ColourBox label={`ground ${i + 1}`} value={(l.ground ?? DEFAULTS.ground)[i]} onChange={v => { const g: [string, string] = [...(l.ground ?? DEFAULTS.ground)] as [string, string]; g[i] = v; patch({ ground: g }, 'ground'); }} onDone={done} />
       </Row>)}
-    </div>
-    <h3 class="pe-sub">Palette</h3>
-    <div class="pe-rows">
+    </Fold>
+    <Fold id="colours" title="Palette">
       {PALETTE.map(k => <Row key={k} label={k} reset={l.palette?.[k] !== undefined ? () => { const p = { ...l.palette }; delete p[k]; patch({ palette: Object.keys(p).length ? p : undefined }); } : undefined}>
         <ColourBox label={k} value={l.palette?.[k] ?? SUNNY[k]} onChange={v => patch({ palette: { ...l.palette, [k]: v } }, 'palette:' + k)} onDone={done} />
       </Row>)}
-    </div>
+    </Fold>
   </section>;
+}
+/** Rows that fold away, and stay so. */
+function Fold({ id, title, children }: { id: string; title: string; children: preact.ComponentChildren }) {
+  return <details class="pe-panel" open={!folded()[id]} onToggle={e => keepFolded(id, !e.currentTarget.open)}><summary>{title}</summary><div class="pe-rows">{children}</div></details>;
 }
