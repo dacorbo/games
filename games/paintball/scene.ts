@@ -1,5 +1,5 @@
 // Draws the field with three.js: one mesh for the map, one for everything that moves, one for paint.
-import { AdditiveBlending, BufferAttribute, BufferGeometry, BoxGeometry, Color, CylinderGeometry, DataTexture, DirectionalLight, DoubleSide, DynamicDrawUsage, Fog, HemisphereLight, InstancedBufferAttribute, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, PCFShadowMap, PerspectiveCamera, Points, PointsMaterial, Scene, SpotLight, Sprite, SpriteMaterial, WebGLRenderer, type Material } from 'three';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, BoxGeometry, Color, CylinderGeometry, DataTexture, DirectionalLight, DoubleSide, DynamicDrawUsage, Fog, HemisphereLight, InstancedBufferAttribute, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, PCFShadowMap, PerspectiveCamera, Plane, Points, PointsMaterial, Scene, SpotLight, Sprite, SpriteMaterial, Vector3, WebGLRenderer, type Material } from 'three';
 import { decoNear, rgb, lightAt, sunny, SUN, type Baked } from './bake.ts';
 import { BEAM, BEAM_FAR, TEAM_COLORS } from './rules.ts';
 import { squares } from './splat.ts';
@@ -399,6 +399,10 @@ export class Field {
     if (dt > 1 / 40) this.slow += dt; else this.slow = Math.max(0, this.slow - dt * 0.7);
     if (this.slow > 1.5 && this.ratio > 0.6) { this.slow = 0; this.ratio = Math.max(0.6, this.ratio * 0.8); this.w = 0; }
   }
+  /** For the level editor's 3D view, which adds marks and pushes the fog back. The game never uses it. */
+  get stage() { return this.scene; }
+  /** For the level editor's 3D view: draws nothing higher than `y`, so what is under a roof or the ground shows from above. Null draws it all again. The game never uses it. */
+  cutAbove(y: number | null) { this.gl.clippingPlanes = y === null ? [] : [new Plane(new Vector3(0, -1, 0), y)]; this.sunlight(); }
   stats() { return { calls: this.gl.info.render.calls, triangles: this.gl.info.render.triangles, geometries: this.gl.info.memory.geometries, textures: this.gl.info.memory.textures, ratio: this.ratio }; }
   dispose() {
     this.clearWorld();

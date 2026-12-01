@@ -1,0 +1,10 @@
+/* The 3D view: the plan's bar and foot over the game's own field. */
+.pe-3d{position:relative;flex:1;min-width:0;overflow:hidden;background:#0a4539}
+.pe-3d canvas{position:absolute;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none}
+.pe-cut{display:flex;align-items:center;gap:.35rem;background:var(--deep);border:1px solid var(--line);border-radius:.35rem;padding:.1rem .5rem;font-size:12px;font-variant-numeric:tabular-nums}
+.pe-cut input{width:7rem}.pe-cut span{min-width:3.2em}
+.pe-3dsay{position:absolute;inset:0;display:grid;place-items:center;margin:0;pointer-events:none;color:var(--soft)}
+.pe-3dclick{color:var(--go);font:24px var(--display);text-shadow:0 2px 0 #0008}
+.pe-baking{position:absolute;right:.6rem;bottom:2rem;overflow:hidden;min-width:8.5rem;padding:.2rem .6rem;border-radius:.35rem;background:var(--deep);border:1px solid var(--line);font-size:12px;font-variant-numeric:tabular-nums;pointer-events:none}
+.pe-baking span{position:absolute;left:0;top:0;bottom:0;background:#f7c53140;z-index:-1}
+.pe-baking{isolation:isolate}
