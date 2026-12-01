@@ -212,3 +212,16 @@ Biplanes over a fjord island trail clotheslines. Take laundry from the lines str
 - It draws with three.js. Only `flight.ts`, `scene.ts`, `craft.ts` and `paint.ts` may import it, and only `client.ts` may load `flight.ts`. The palette is in `look.ts`, and the paint and ink in `paint.ts`. What it should look like is in [docs/hung-out-to-dry](docs/hung-out-to-dry/README.md). A slow machine loses resolution first, then the brush, and never the ink (`pace.ts`).
 - The tutorial draws the same island, planes and laundry flat (`sketch.ts`), and flies them by the same physics. Someone watching sees whatever `director.ts` finds most interesting.
 - Robots (`robot.ts`) use the same controls and see what everyone is sent. `node games/hung-out-to-dry/sim.ts` plays whole matches of them to tune the numbers in `rules.ts` and how good each skill is (`sim.ts 40 5 mixed` has all three in one sky). The host's options (`SETTINGS`) are in `rules.ts`, and its songs in `music.ts`.
+
+## JailBreak
+
+<img src="games/lockdown/icon.svg" width="64" height="64" alt="">
+
+Blocky inmates work their way out of prison: farm, mine and smelt for money, buy keycards to get further in, beat the Warden, then get through town to the getaway car. Up to 8 players. Its folder and id are still `lockdown`.
+
+- WASD moves, the mouse looks (click to lock it, or drag), click uses what you hold, right click wears armor or the disguise and eats burgers, 1-9 or the wheel pick from the hotbar, E opens the inventory, Space jumps, V switches between first person and over the shoulder.
+- Money: the Trader buys wheat (16 for $1), seeds (32 for $1), coal ($2), iron ore ($4) and iron ingots ($8), and sells a wooden pickaxe ($100, coal only) and a stone one ($200, iron too). Furnaces smelt iron ore into ingots, 4 seconds each. The Money setting multiplies what selling pays, for testing.
+- Keycard 1 ($50, Chill room) opens the No Guards room, which sells Keycard 2 ($300); its door leads to Room 3, which sells Keycard 3 ($500), for the No Escape Zone. The Angry Man trades iron ingots for the aggressive sword (10) and armor (5 a piece).
+- Past the red line the guards attack; they stay down once beaten. The Warden fights one on one in his room and drops the escape key, which opens the way out to the road and the town.
+- In town, police on patrol chase anyone not in disguise back to the Hall (inventory kept). Clothes Carla sells the disguise ($75), Burger Bob burgers ($5, right click to eat), and Mechanic Mo car keys ($150) and gas ($50). Clicking the getaway car with both wins.
+- Prices, yields and times are in `items.ts`; the map, the crosshair's ray (`aim`) and pathfinding in `level.ts`. Each browser moves inmates ahead of the server (`predict.ts`), so anything that moves one belongs in `physics.ts`.

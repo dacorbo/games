@@ -78,6 +78,10 @@ const PROFILES: Record<string, Omit<K.Profile, 'game'>> = {
     inputs: (_v, _o, id, seq) => [{ seq, x: way(seq, id), y: way(seq, id + 2) / 2, boost: seq % 80 > 50, fire: seq % 60 === 3, roll: seq % 200 === 9 }],
     watching: own => assert.deepEqual(own, { ack: 0, me: null, pins: 0, pinIn: 0, out: 0, life: 0 }),
   },
+  'lockdown': {
+    play: 'play', roster: players, ack, robots: { robots: 3 }, colors: true,
+    inputs: (_v, _o, id, seq) => [{ seq, dx: way(seq, id), dy: way(seq, id + 2), hit: seq % 60 === 3 }],
+  },
 };
 /** Known to be broken. Un-todo each when it is mended. */
 const TODO: Record<string, string[]> = {
