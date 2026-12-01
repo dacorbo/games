@@ -73,34 +73,34 @@ export function tutorial(s: G.Settings): Tutorial {
   } });
   const loop: Picture = { view: [0, 0, 160], loop: 6, still: 1, draw(k, t) { k.box(0, 0, 160, 90, '#7a2438'); const on = Math.floor(t / 2); ['Race down the hill', 'Points for your place', 'Bottom player redraws the hill'].forEach((x, i) => { k.tag(x, 80, 18 + i * 27, { size: 4.6, color: i === on ? '#f7c531' : '#fff6e0' }); if (i < 2) k.arrow(80, 25 + i * 27, 80, 37 + i * 27); }); k.g.lineWidth = 2; k.g.strokeStyle = '#fff6e0'; k.g.beginPath(); k.g.moveTo(140, 72); k.g.bezierCurveTo(158, 60, 158, 30, 126, 19); k.g.stroke(); k.arrow(127, 19.2, 119, 18.4); } };
   return {
-    goal: `${s.laps} laps down the same hill. After each one, **whoever is bottom of the standings redraws the course**. Most points after the last lap wins.`,
-    controls: [['Steer', '[A] [D] or left and right'], ['Tuck for speed', 'Hold [W] or up'], ['Brake', 'Hold [S] or down'], ['Flap', '[Space]. Keep holding to glide'], ['Drawing', 'Drag with the mouse, [1] to [7] change brush, scroll or arrows move along the hill'], ['Controller', 'Left stick steers, [RT] tucks, [LT] brakes, [A] flaps. Drawing: left stick moves the brush, hold [A] to draw, [LB] and [RB] change brush, right stick looks along the hill, [B] undoes, [Y] is done'], ['Touch', 'Hold the sides to steer, tap the middle to flap, and there are Tuck and Brake buttons. Drawing: drag on the hill, and slide along the strip below to move along it']],
+    goal: `You race ${s.laps} laps down the same hill. After each lap, **the player at the bottom of the standings redraws the course**. The player with the most points after the last lap wins.`,
+    controls: [['Steer', 'Press [A] and [D], or left and right.'], ['Tuck for speed', 'Hold [W] or up.'], ['Brake', 'Hold [S] or down.'], ['Flap', 'Press [Space]. Keep holding it to glide.'], ['Drawing', 'Drag with the mouse. Press [1] to [7] to change your brush. Scroll or use the arrows to move along the hill.'], ['Controller', 'The left stick steers. [RT] tucks, [LT] brakes and [A] flaps. When you draw, the left stick moves the brush. Hold [A] to draw. [LB] and [RB] change your brush. The right stick looks along the hill. Press [B] to undo. Press [Y] when you are done.'], ['Touch', 'Hold the sides of the screen to steer. Tap the middle to flap. There are also Tuck and Brake buttons. When you draw, drag on the hill. Slide along the strip below to move along the hill.']],
     chapters: [
       { title: 'Running', steps: [
-        { title: 'You run by yourself', text: 'Your chicken is always heading downhill, faster where it’s steep. You steer with [A] and [D], and [S] brakes.', picture: steer },
-        { title: 'Tuck', text: 'Hold [W] to tuck. You run 13% faster, but steer much less.', picture: tuck },
-        { title: 'Flap and glide', text: 'Tap [Space] to hop over logs. Keep holding on the way down to glide for a moment. Hit a log on foot and you trip.', picture: log },
-        { title: 'Ramps clear hedges', text: 'A flap isn’t high enough to clear a hedge, a rock or a rolling bale. A ramp is. Run onto one at speed and you’re thrown right over.', picture: rampUp },
-        { title: 'Run close behind someone', text: 'You go a little faster when you’re right behind another chicken. Use it to catch up, then pull out and pass.', picture: slip },
-        { title: 'Getting stuck', text: `Run into a dead end and you can hold [S] to back up the hill a little and go around. If you make no progress for ${P.RESCUE} seconds, you’re moved to an open spot just ahead.`, picture: rescue },
+        { title: 'You run by yourself', text: 'Your chicken always runs downhill by itself. It runs faster where the hill is steep. Steer with [A] and [D]. Hold [S] to brake.', picture: steer },
+        { title: 'Tuck', text: 'Hold [W] to tuck. You run 13% faster, but you can’t steer nearly as much.', picture: tuck },
+        { title: 'Flap and glide', text: 'Tap [Space] to hop over logs. Keep holding [Space] on the way down to glide for a moment. If you run into a log on the ground, you trip.', picture: log },
+        { title: 'Ramps clear hedges', text: 'A flap is not high enough to get over a hedge, a rock or a rolling bale. A ramp is high enough. Run onto a ramp fast and it throws you right over.', picture: rampUp },
+        { title: 'Run close behind someone', text: 'You go a little faster when you are right behind another chicken. Use this to catch up. Then move to the side and pass.', picture: slip },
+        { title: 'Getting stuck', text: `If you run into a dead end, hold [S] to back up the hill a little. Then go around. If you don’t get any further down the hill for ${P.RESCUE} seconds, the game moves you to an open spot just ahead.`, picture: rescue },
       ] },
-      { title: 'What’s on the hill', steps: [{ title: 'Know your obstacles', text: '**Hedges** and **rocks** are solid. **Logs** trip you unless you hop. **Mud** slows you to a wade, and **ice** is fast with no grip (hop over either). **Gales** push you the way their arrows point, even in the air. **Bales** roll from side to side and bowl you over.', picture: stuff }] },
+      { title: 'What’s on the hill', steps: [{ title: 'Know your obstacles', text: '**Hedges** and **rocks** are solid, so you can’t run through them. **Logs** trip you unless you hop over them. **Mud** makes you very slow. **Ice** is fast, but you can hardly steer on it. You can hop over mud and ice. **Gales** are strong winds. They push you the way their arrows point, even when you are in the air. **Bales** roll from side to side and knock you over.', picture: stuff }] },
       ...(s.bump ? [{ title: 'Fighting dirty', steps: [
-        { title: 'Peck', text: 'Run into someone from behind and you peck them. They stumble out of your way and you gain a little speed.', picture: peck },
-        { title: 'Squash', text: 'Come down on top of someone and you bounce off them while they’re flattened. Ramps are good for this.', picture: squash },
+        { title: 'Peck', text: 'If you run into someone from behind, you peck them. They stumble out of your way, and you get a little faster.', picture: peck },
+        { title: 'Squash', text: 'If you land on top of someone, you bounce off them. They are flattened for a moment. Ramps are good for this.', picture: squash },
       ] }] : []),
       { title: 'Redrawing the hill', steps: [
-        { title: 'How a match goes', text: 'Race, score, redraw, repeat. The editor is whoever is bottom of the **whole standings**, not whoever lost that lap. Changes stay for the rest of the match.', picture: loop },
-        { title: 'Drawing', text: `You get ${s.strokes === 1 ? '1 stroke' : `${s.strokes} strokes`} and ${s.time} seconds. Pick a brush and drag across the hill. A gale blows the way you draw it. You can undo. If you draw nothing, the farmer draws something instead.`, picture: draw },
-        { title: 'Or clear things away', text: 'The rake removes whatever it passes over, so last place can also make the hill kinder to themselves.', picture: rake },
-        { title: 'There must be a way down', text: 'You can’t wall the hill off. A hedge that leaves no route to the finish is refused, and you can try again.', picture: refuse },
-        ...(s.pass ? [{ title: 'Builder’s pass', text: 'On the next lap, your own new hedges, logs, mud and ice don’t affect you at all. They look faded to you. After that lap, they’re real for everyone.', picture: pass }] : []),
+        { title: 'How a match goes', text: 'First you race. Then you score points. Then one player redraws the hill. Then it all starts again. The player who draws is the one at the bottom of the **whole standings**, not the one who lost that lap. The changes stay for the rest of the match.', picture: loop },
+        { title: 'Drawing', text: `You get ${s.strokes === 1 ? '1 stroke' : `${s.strokes} strokes`} and ${s.time} seconds. Pick a brush and drag it across the hill. A gale blows the way you draw it. You can undo a stroke. If you draw nothing, the farmer draws something instead.`, picture: draw },
+        { title: 'Or clear things away', text: 'The rake removes anything it passes over. So the player in last place can also make the hill easier for themselves.', picture: rake },
+        { title: 'There must be a way down', text: 'You can’t block the whole hill. If a hedge leaves no way to reach the finish, the game refuses it. Then you can try again.', picture: refuse },
+        ...(s.pass ? [{ title: 'Builder’s pass', text: 'On the next lap, your own new hedges, logs, mud and ice don’t affect you at all. They look faded to you. After that lap, they work on everyone, including you.', picture: pass }] : []),
       ] },
       { title: 'Scoring', steps: [
-        { title: 'Points for each place', text: 'You score one point for every chicken you beat, and first place gets a bonus point with three or more racing. Last place and anyone who doesn’t finish get nothing.', picture: table(false) },
-        { title: 'The last lap counts double', text: 'So almost nobody is ever out of it.', picture: table(true) },
+        { title: 'Points for each place', text: 'You score one point for every chicken you beat. If three or more chickens race, first place gets one bonus point. Last place gets nothing. Anyone who doesn’t finish gets nothing too.', picture: table(false) },
+        { title: 'The last lap counts double', text: 'Points on the last lap are worth double. So almost everyone still has a chance to win.', picture: table(true) },
       ] },
     ],
-    tips: [`Once the first chicken finishes, the rest have ${G.RUSH} seconds.`, 'Being last puts you slightly ahead on the starting line.', ...(s.catchUp ? ['Tailwind for stragglers is on: the further behind the leader, the faster you run.'] : []), 'Draw where everyone has to go: narrow parts, and landing spots after ramps.', 'Nothing can be drawn right by the start or the finish.', 'Space clucks when you aren’t running. It does nothing. It’s important.'],
+    tips: [`After the first chicken finishes, everyone else has ${G.RUSH} seconds to finish.`, 'If you are last in the standings, you start a little ahead on the starting line.', ...(s.catchUp ? ['Tailwind for stragglers is on. The further you are behind the leader, the faster you run.'] : []), 'Draw in places where everyone has to go. Narrow parts are good. So are the spots where chickens land after ramps.', 'Nothing can be drawn right next to the start or the finish.', 'When you aren’t running, Space makes your chicken cluck. The cluck does nothing. It is still important.'],
   };
 }

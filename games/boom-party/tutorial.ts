@@ -134,40 +134,40 @@ export function tutorial(all: G.Settings): Tutorial {
   } };
 
   return {
-    goal: s.boxes ? 'You start sealed in a small pocket of bricks. **Blast your way out, get the other tanks, and be the last one standing.**' : '**Get the other tanks and be the last one standing.**',
+    goal: s.boxes ? 'You start in a small space with bricks all around you. **Blow up the bricks to get out. Blow up the other tanks. Be the last tank left.**' : '**Blow up the other tanks. Be the last tank left.**',
     controls: [
       ['Drive', '[W] [A] [S] [D] or arrows'],
       ...(s.bombs ? [['Drop a bomb', '[Space]']] as [string, string][] : []),
-      ...(guns ? [['Shoot', 'Aim with the mouse, then click or press [F]']] as [string, string][] : []),
-      ...(s.lobs ? [['As a ghost', 'Hold [Space] to aim, let go to throw']] as [string, string][] : []),
-      ['Controller', `Left stick drives${s.bombs ? ', [A] or [LT] bombs' : ''}${guns ? ', right stick aims, [RT] fires' : ''}`],
-      ['Touch', `Drag on the left to drive${s.bombs ? ', tap the bomb to drop it' : ''}${guns ? ', drag on the right to aim and let go to fire' : ''}`],
+      ...(guns ? [['Shoot', 'Aim with the mouse. Then click or press [F].']] as [string, string][] : []),
+      ...(s.lobs ? [['As a ghost', 'Hold [Space] to aim. Let go to throw.']] as [string, string][] : []),
+      ['Controller', `The left stick drives.${s.bombs ? ' [A] or [LT] drops a bomb.' : ''}${guns ? ' The right stick aims. [RT] shoots.' : ''}`],
+      ['Touch', `Drag on the left to drive.${s.bombs ? ' Tap the bomb to drop it.' : ''}${guns ? ' Drag on the right to aim. Let go to shoot.' : ''}`],
     ],
     chapters: [
       ...(s.bombs ? [{ title: 'Bombs', steps: [
-        ...(s.boxes ? [{ title: 'Dig yourself out', text: `Drop a bomb with [Space], then get out of its reach. It goes off after ${s.fuse} seconds and smashes nearby bricks. Steel blocks never break.`, picture: dig }] : []),
-        { title: 'Blasts turn corners', text: `A blast spreads ${squares} through open floor in every direction, including around corners. Red stripes show exactly which squares will burn. Hiding behind steel isn’t enough: be far enough away to walk.`, picture: pour },
-        { title: 'Bombs set off bombs', text: `You can have ${s.bombs === 1 ? '1 bomb' : `${s.bombs} bombs`} down at once. Any bomb a blast reaches goes off too, no matter whose it is or how long its fuse has left.`, picture: chain },
-        { title: 'Trap people', text: 'Nobody can drive through a bomb, apart from getting off one they are standing on. Drop one in a dead end and whoever is inside has nowhere to go.', picture: trap },
+        ...(s.boxes ? [{ title: 'Dig yourself out', text: `Press [Space] to drop a bomb. Then drive away so the blast can’t reach you. The bomb blows up after ${s.fuse} seconds and breaks the bricks near it. Steel blocks never break.`, picture: dig }] : []),
+        { title: 'Blasts turn corners', text: `A blast spreads ${squares} across open floor in every direction. It also goes around corners. Red stripes show every square that will burn. Hiding behind steel is not enough. You are only safe if the drive from the bomb to you is longer than the blast.`, picture: pour },
+        { title: 'Bombs set off bombs', text: `You can have ${s.bombs === 1 ? '1 bomb' : `${s.bombs} bombs`} on the map at one time. If a blast reaches another bomb, that bomb blows up too. It does not matter who dropped it or how much time it had left.`, picture: chain },
+        { title: 'Trap people', text: 'Nobody can drive through a bomb. If you are on top of a bomb, you can still drive off it. Drop a bomb in a dead end, and any tank inside is stuck.', picture: trap },
       ] }] : []),
-      ...(guns ? [{ title: 'Shooting', steps: [{ title: 'Shots bounce', text: `A shot bounces off walls up to ${G.SHOT_BOUNCES} times and gets any tank it touches. Reloading takes ${G.SHOT_RELOAD} seconds. Shots don’t break bricks${s.friendly ? ', and yours can come back and get you' : ''}.`, picture: shoot }] }] : []),
+      ...(guns ? [{ title: 'Shooting', steps: [{ title: 'Shots bounce', text: `A shot can bounce off walls up to ${G.SHOT_BOUNCES} times. It blows up any tank it touches. After you shoot, you wait ${G.SHOT_RELOAD} seconds before you can shoot again. Shots don’t break bricks.${s.friendly ? ' Your own shot can bounce back and hit you.' : ''}`, picture: shoot }] }] : []),
       { title: 'How it ends', steps: [
-        ...(s.gas ? [{ title: 'Stay ahead of the gas', text: `Poison gas closes in on a random spot in stages until it covers everything. The white line shows where it stops next. You last ${G.GAS_LIMIT} seconds inside, and recover slowly outside. Bricks crumble just ahead of it.`, picture: gas }] : []),
-        ...(s.lives > 1 ? [{ title: `${s.lives} lives each`, text: `Lose one and you come back somewhere safe, shielded for ${G.SHIELD} seconds. Shooting drops the shield early.`, picture: lives }] : []),
-        ...(s.lobs ? [{ title: 'Come back as a ghost', text: `When you’re out, you ride around the rim. Hold [Space] to set the distance and let go to lob a bomb, every ${s.lobs} seconds. With two tanks left, ghosts throw half as often. Ghost bombs don’t break bricks.`, picture: ghost }] : []),
-        { title: 'Winning', text: `The last tank standing wins. If the last ones go together, it’s a draw. ${s.lives > 1 ? 'If time runs out, most lives wins, then most kills.' : 'If time runs out with several left, it’s a draw.'}`, picture: win },
+        ...(s.gas ? [{ title: 'Stay ahead of the gas', text: `Poison gas closes in on a random spot. It moves in steps and rests between them, until it covers the whole map. The white line shows where the gas will stop next. You can stay alive in the gas for ${G.GAS_LIMIT} seconds. Outside the gas, you slowly get better. Bricks fall apart just before the gas reaches them.`, picture: gas }] : []),
+        ...(s.lives > 1 ? [{ title: `${s.lives} lives each`, text: `If you lose a life, you come back in a safe place. A shield protects you for ${G.SHIELD} seconds. If you shoot, the shield goes away early.`, picture: lives }] : []),
+        ...(s.lobs ? [{ title: 'Come back as a ghost', text: `When you’re out, you become a ghost. You ride around the outside edge of the map. Hold [Space] to choose how far to throw. Let go to throw a bomb. You can throw one every ${s.lobs} seconds. When only two tanks are left, ghosts throw half as often. Ghost bombs don’t break bricks.`, picture: ghost }] : []),
+        { title: 'Winning', text: `The last tank left wins. If the last tanks blow up at the same time, it’s a draw. ${s.lives > 1 ? 'If time runs out, the tank with the most lives wins. If lives are tied, the tank with the most kills wins.' : 'If time runs out and more than one tank is left, it’s a draw.'}`, picture: win },
       ] },
       { title: 'Who you’re up against', steps: [
-        bots ? { title: 'Robots', text: `Alone, you play against **${bots}** ${['slow and clumsy', 'decent', 'sharp'][s.skill]} robot${bots === 1 ? '' : 's'}. ${s.robots < 0 ? 'With two or more people they stay out of it.' : `They play when there are more people too, as long as there’s room: no more than ${G.MAX_PLAYERS} tanks start a match.`} They play by your rules${s.lobs ? ', and come back as ghosts too' : ''}.`, picture: robots }
-          : { title: 'Practice alone', text: `Robots are off. Alone, you have the map to yourself until ${s.lives > 1 ? 'you lose your last life' : 'you’re out'} or time runs out.`, picture: robots },
+        bots ? { title: 'Robots', text: `When you play alone, you play against **${bots}** ${['slow and clumsy', 'fairly good', 'very good'][s.skill]} robot${bots === 1 ? '' : 's'}. ${s.robots < 0 ? 'When two or more people play, the robots don’t play.' : `The robots also play when more people join, if there is room. A match starts with at most ${G.MAX_PLAYERS} tanks.`} Robots follow the same rules as you.${s.lobs ? ' They come back as ghosts too.' : ''}`, picture: robots }
+          : { title: 'Practice alone', text: `Robots are off. When you play alone, you have the map to yourself. The match ends when ${s.lives > 1 ? 'you lose your last life' : 'you’re out'} or when time runs out.`, picture: robots },
       ] },
     ],
     tips: [
-      'Came late? You play from the next match, and watch until then.',
-      ...(s.bombs ? ['Work out your way back before you drop a bomb, not after.'] : []),
-      s.friendly ? '**Friendly fire is on:** your own bombs and shots can get you.' : '**Friendly fire is off:** your own bombs and shots can’t get you. Everyone else’s can.',
-      ...(guns && s.bombs ? ['Shoot a bomb and it goes off right away, no matter whose it is.'] : []),
-      ...(s.bombs && s.boxes ? ['Bricks only break right beside a bomb or one square out, even when the blast reaches further.'] : []),
+      'If you join late, you watch this match. You play in the next one.',
+      ...(s.bombs ? ['Before you drop a bomb, plan where you will drive to get away.'] : []),
+      s.friendly ? '**Friendly fire is on:** your own bombs and shots can blow you up.' : '**Friendly fire is off:** your own bombs and shots can’t blow you up. Other players’ bombs and shots can.',
+      ...(guns && s.bombs ? ['If you shoot a bomb, it blows up right away. It does not matter who dropped it.'] : []),
+      ...(s.bombs && s.boxes ? ['Bricks only break if they are next to the bomb or one square farther away. This is true even when the blast spreads farther.'] : []),
     ],
   };
 }

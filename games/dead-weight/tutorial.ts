@@ -54,33 +54,33 @@ export function tutorial(s: G.Settings): Tutorial {
   const score: Picture = { view: VIEW, loop: 5, still: 4, draw(k, t) { k.box(0, 0, 16, 9, '#1d4e89'); k.pill(2, 0.9, 12, 7.2, 0.5, B.PAPER, B.INK, 0.12); const ink = { color: B.INK, edge: null }; ([['Time', '34 sec', '34'], ['Damage', '8%', '+ 8'], ['Score', '', '42']] as const).forEach(([a, b, v], i) => { const y = 2.2 + i * 1.5; k.say(a, 3, y, { ...ink, align: 'left', size: 4.6 }); k.say(b, 8, y, { ...ink, size: 4 }); k.say(v, 13, y, { ...ink, align: 'right', size: 5 }); }); k.line(3, 4.5, 13, 4.5, B.INK, 0.06); for (let i = 0; i < 3; i++) { const on = i < 2 && t > 1 + i * 0.5, x = 6 + i * 2; k.g.beginPath(); for (let j = 0; j < 10; j++) { const r = j % 2 ? 0.38 : 0.85, a = (j * Math.PI) / 5 - Math.PI / 2; k.g.lineTo(x + Math.cos(a) * r, 6.9 + Math.sin(a) * r); } k.g.closePath(); k.g.fillStyle = on ? '#f2c230' : '#d8cdb2'; k.g.fill(); k.g.strokeStyle = B.INK; k.g.lineWidth = 0.1; k.g.stroke(); } } };
   const lost: Picture = { view: VIEW, loop: 4, still: 2.4, draw(k, t) { const c = site(), w = P.newWorld(c); Object.assign(w.load, { x: 8, y: 4.5 }); show(k, c, { w, hp: 100 - ramp(t, 0, 1.2) * 100, hurt: -9, parked: false }, t); if (t > 1.2) { k.mark(false, 8, 4.5, 14); k.tag(s.retries >= G.FOREVER ? 'Try again' : s.retries ? `Second chances left: ${s.retries - 1}` : 'You’re all fired!', 8, 7.4, { size: 4.6 }); } } };
   return {
-    goal: `You’re a moving crew, all roped to the same ridiculous object. **Get it to the drop-off before time runs out, without smashing it.** There are ${n} jobs, picked at random and getting harder as you go. You win or lose together.`,
-    controls: [['Walk and pull', '[W] [A] [S] [D] or arrows'], ['Tie on, let go', '[Space] next to the load'], ['Brake', 'Stand still on a tight rope'], ['Controller', 'Left stick or D-pad walks, [A] or [RT] ties on and lets go'], ['Touch', 'Drag on the left to walk, tap Rope to tie on and let go']],
+    goal: `You’re a crew of movers. You are all tied by ropes to the same big, silly object. **Get it to the drop-off before time runs out, and don’t smash it.** There are ${n} jobs. They are picked at random, and they get harder as you go. Your crew wins or loses together.`,
+    controls: [['Walk and pull', '[W] [A] [S] [D] or arrows'], ['Tie on, let go', 'Press [Space] next to the load.'], ['Brake', 'Stand still while your rope is tight.'], ['Controller', 'The left stick or D-pad walks. [A] or [RT] ties on and lets go.'], ['Touch', 'Drag on the left to walk. Tap Rope to tie on and let go.']],
     chapters: [
       { title: 'Ropes', steps: [
-        { title: 'Tie on', text: 'Walk up to the load and press [Space]. Your rope ties to the bit nearest you, so where you stand decides where you pull from. Press it again to let go.', picture: grab },
-        { title: 'Ropes only pull', text: 'Walk away from the load until the rope goes tight, then keep going to drag it. A red rope is at full strain. You can lean on the load to nudge it, but pulling is far stronger.', picture: pull },
-        { title: 'Pull together', text: 'Everyone pulling the same way moves it fastest. Call out a direction.', picture: together },
-        { title: 'Turn it', text: 'Pull on a corner and it swings around. Two people pulling opposite ends in opposite directions spin it on the spot.', picture: turn },
-        { title: 'Brake', text: 'It’s heavy and it keeps going. Have someone behind it, tied on, who **stands still** to dig in. Braking is stronger than pulling. Start before the corner, not at it.', picture: brake },
+        { title: 'Tie on', text: 'Walk up to the load and press [Space]. Your rope ties to the part of the load closest to you. So where you stand decides where you pull from. Press [Space] again to let go.', picture: grab },
+        { title: 'Ropes only pull', text: 'Walk away from the load until the rope is tight. Keep walking to drag the load. A red rope is pulling as hard as it can. You can also push the load a little with your body, but pulling is much stronger.', picture: pull },
+        { title: 'Pull together', text: 'The load moves fastest when everyone pulls the same way. Call out a direction to your crew.', picture: together },
+        { title: 'Turn it', text: 'If you pull on a corner, the load swings around. Two people can spin it in place. They pull on opposite ends, in opposite directions.', picture: turn },
+        { title: 'Brake', text: 'The load is heavy, and it keeps moving. One person should be tied on behind it. That person **stands still** to slow it down. Braking is stronger than pulling. Start braking before the corner, not at the corner.', picture: brake },
       ] },
       { title: 'Don’t break it', steps: [
-        { title: 'Bumps cost condition', text: `Gentle contact is free, but a real knock against a wall, post or machine takes off condition, and harder knocks take much more.${s.packing === 100 ? '' : s.packing < 100 ? ' Bubble wrap is on, so damage is halved.' : ' Eggshell is on, so damage is doubled.'} At 0%, the job is lost.`, picture: crash },
-        { title: 'Don’t get squashed', text: `Get caught between the load and something solid and you’re flattened for ${P.STUN} seconds and lose your rope.`, picture: squash },
-        { title: 'Every load is different', text: 'The aquarium’s water shoves it around after you stop. The cake barely slows down. The bear bounces off walls. The sofa and baguette don’t fit around corners straight.', picture: parade },
+        { title: 'Bumps cost condition', text: `A soft touch costs nothing. A hard hit against a wall, post or machine takes away some condition. Harder hits take away much more.${s.packing === 100 ? '' : s.packing < 100 ? ' Bubble wrap is on, so damage is cut in half.' : ' Eggshell is on, so damage is doubled.'} If condition reaches 0%, the job is lost.`, picture: crash },
+        { title: 'Don’t get squashed', text: `If you get caught between the load and something solid, you’re flattened for ${P.STUN} seconds. You also lose your rope.`, picture: squash },
+        { title: 'Every load is different', text: 'The water in the aquarium keeps pushing it around after you stop. The cake hardly slows down. The bear bounces off walls. The sofa and the baguette don’t fit around corners unless you turn them.', picture: parade },
       ] },
       { title: 'On the way', steps: [
-        { title: 'Ice', text: 'You can hardly push or brake on ice, and nothing slows down. Set your speed before you get on it, and brake from solid ground.', picture: ice },
-        { title: 'Mud', text: 'You walk slower and the load drags twice as much.', picture: mud },
-        { title: 'Conveyor belts', text: 'They carry both you and the load. Pulling against one is hard work.', picture: belts },
-        { title: 'Machines', text: 'Carts and spinners never stop for you. If a fast one hits you, you’re stunned and let go. If one hits the load, that’s a bump.', picture: movers },
+        { title: 'Ice', text: 'On ice, you can hardly push or brake, and nothing slows down. Get to the right speed before you go onto the ice. Brake while you stand on solid ground.', picture: ice },
+        { title: 'Mud', text: 'In mud, you walk slower. The load is twice as hard to drag.', picture: mud },
+        { title: 'Conveyor belts', text: 'Belts carry both you and the load along. It is hard work to pull against a belt.', picture: belts },
+        { title: 'Machines', text: 'Carts and spinners never stop for you. If a fast one hits you, you’re stunned and you let go of your rope. If one hits the load, that counts as a bump.', picture: movers },
       ] },
       { title: 'Finishing a job', steps: [
-        { title: 'Park it', text: 'The **whole** load has to be inside the taped drop-off and nearly still for half a second. Someone needs to brake.', picture: drop },
-        { title: 'Your score', text: 'A job’s score is its seconds plus one for every percent of damage. Lower is better. Par or less earns 3 stars, up to one and a half times par earns 2, and anything else delivered earns 1.', picture: score },
-        { title: 'Losing a job', text: `If it’s destroyed or you run out of time, ${s.retries >= G.FOREVER ? 'you start that job again, as often as you need.' : s.retries ? `that uses up a second chance and you start the job again. You have ${s.retries} for the whole match.` : 'the match is over. There are no second chances.'}`, picture: lost },
+        { title: 'Park it', text: 'The **whole** load has to be inside the taped drop-off. It also has to stay almost still for half a second. Someone needs to brake.', picture: drop },
+        { title: 'Your score', text: 'The score for a job is the number of seconds it took, plus one for every percent of damage. A lower score is better. A score of par or less earns 3 stars. A score up to one and a half times par earns 2 stars. Any other load you deliver earns 1 star.', picture: score },
+        { title: 'Losing a job', text: `If the load is destroyed or you run out of time, ${s.retries >= G.FOREVER ? 'you start that job again. You can try as many times as you need.' : s.retries ? `you use up a second chance and start the job again. You have ${s.retries} second chances for the whole match.` : 'the match is over. There are no second chances.'}`, picture: lost },
       ] },
     ],
-    tips: ['Put someone in charge of calling turns.', 'Let go, walk around and tie on at the other side when you need to pull a new way. Ropes can’t push.', 'A bigger crew is stronger overall, but each person is weaker, so one person pulling the wrong way matters less.', `Up to ${G.CREW} people are on the crew. Anyone else watches until a place opens.`, 'Slow is fine. A dent worth 10% costs as much as 10 seconds.'],
+    tips: ['Pick one person to call out the turns.', 'Ropes can’t push. To pull a new way, let go, walk around the load, and tie on at the other side.', 'A bigger crew is stronger as a whole, but each person is weaker. So one person pulling the wrong way matters less.', `Up to ${G.CREW} people can be on the crew. Anyone else watches until a spot opens.`, 'Going slow is fine. A dent worth 10% costs the same as 10 seconds.'],
   };
 }

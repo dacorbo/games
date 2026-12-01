@@ -102,29 +102,29 @@ export function tutorial(s: G.Settings): Tutorial {
     ['1st', '2nd', '3rd', '4th', '5th'].forEach((p, i) => { const y = 23 + i * 14; k.pill(12, y - 6, 136, 12, 3, '#fff3dc'); k.disc(21, y, 4.2, INK); k.disc(21, y, 3.2, COLORS[i]); k.say(p, 30, y, { align: 'left', color: INK, edge: null, size: 4.4 }); k.say(`picks ${['last', '4th', '3rd', '2nd', 'first'][i]}`, 80, y, { color: '#6b5a66', edge: null, size: 3.8 }); k.say(`+${G.points(i + 1, 5)}`, 141, y, { align: 'right', color: '#2f7a3f', edge: null, size: 5 }); });
   } };
   return {
-    goal: `${s.laps} laps, and **everyone swaps rides after each one**. Last place picks first, and the winner gets whatever nobody wanted. Finishing well scores points, and the most points at the end wins.`,
-    controls: [['Gas and brake', '[W] and [S], or up and down'], ['Steer', '[A] [D], or left and right'], ['Drift', 'Hold [Space] while turning, let go to boost'], ['Honk', '[H]'], ['In the garage', 'Arrows and [Space], or click a ride'], ['Controller', 'RT gas, LT brake, stick steers, RB or X drifts, Y honks, A picks'], ['Touch', 'Drag on the left to steer. The gas is always on. Hold Drift in corners']],
+    goal: `The race is ${s.laps} laps long. **Everyone swaps rides after each lap.** The driver in last place picks first. The winner gets the ride that nobody wanted. You score points for finishing well. The driver with the most points at the end wins.`,
+    controls: [['Gas and brake', '[W] and [S], or the up and down arrows.'], ['Steer', '[A] [D], or the left and right arrows.'], ['Drift', 'Hold [Space] while you turn. Let go to get a boost.'], ['Honk', '[H].'], ['In the garage', 'Use the arrows and [Space], or click a ride.'], ['Controller', 'RT is the gas. LT is the brake. The stick steers. RB or X drifts. Y honks. A picks a ride.'], ['Touch', 'Drag on the left to steer. The gas is always on. Hold Drift in corners.']],
     chapters: [
       { title: 'A lap', steps: [
-        { title: 'Drive', text: 'Hold [W] and steer with [A] and [D]. Stay on the road: most things are much slower on grass.', picture: steer },
-        { title: 'Drift for a boost', text: 'Turn and hold [Space] to drift. Sparks go blue, gold, then pink. Let go for a boost: the longer the drift, the longer the boost.', picture: drift },
-        { title: 'Draft', text: 'Tuck in close behind someone and you go up to 9% faster. Big things make a bigger hole in the air, so the ice cream truck tows best of all.', picture: draft },
+        { title: 'Drive', text: 'Hold [W] to go. Steer with [A] and [D]. Stay on the road. Most rides are much slower on grass.', picture: steer },
+        { title: 'Drift for a boost', text: 'Turn and hold [Space] to drift. The sparks turn blue, then gold, then pink. Let go to get a boost. A longer drift gives you a longer boost.', picture: drift },
+        { title: 'Draft', text: 'Drive close behind another driver and you go up to 9% faster. A bigger ride blocks more wind for you. The ice cream truck helps the most.', picture: draft },
       ] },
       { title: 'On the road', steps: [
-        { title: 'Boost pads', text: 'Drive over the arrows for a push.', picture: pads },
-        { title: 'Ramps', text: 'A ramp throws you over whatever is behind it.', picture: jump },
-        { title: 'Puddles, oil, ice and spilt slush', text: 'No grip until you’re off it. The bathtub doesn’t mind.', picture: slick },
-        { title: 'Things that move', text: 'Lawnmowers, forklifts, snowballs and dodgems slide from side to side. Time it, or go around.', picture: lawn },
-        { title: 'The repair lane', text: 'Driving along the green lane mends your ride as you go. It’s off the quick line, so it costs a moment.', picture: mend },
+        { title: 'Boost pads', text: 'Drive over the arrows to get a push.', picture: pads },
+        { title: 'Ramps', text: 'A ramp throws you over the thing that is behind it.', picture: jump },
+        { title: 'Puddles, oil, ice and spilt slush', text: 'Your ride slides until you are off them. They do not bother the bathtub.', picture: slick },
+        { title: 'Things that move', text: 'Lawnmowers, forklifts, snowballs and bumper cars slide from side to side. Wait for a gap, or go around them.', picture: lawn },
+        { title: 'The repair lane', text: 'Drive along the green lane to mend your ride as you go. The green lane is not the fastest way around, so it costs you a little time.', picture: mend },
       ] },
       { title: 'Hand-me-downs', steps: [
-        { title: 'Last picks first', text: `After each lap, rides are chosen in reverse order. You have ${s.pick} seconds, and the best ride left is chosen for you if you dither.`, picture: garage },
-        { title: 'Damage stays with the ride', text: `Walls and crashes dent it, and a battered ride is up to 15% slower. ${s.mend ? `Everything is mended ${s.mend}% between laps.` : 'Nothing is mended between laps.'} So you can hand someone a wreck.`, picture: swap },
-        { title: 'Ramming', text: 'Both sides get hurt. The lighter one gets hurt more, and some things (the sofa) barely notice.', picture: ram },
-        { title: 'But mind who gets it', text: 'A wreck slows you down now, and nobody will pick it. If you win, what nobody picked is yours.', picture: last },
+        { title: 'Last picks first', text: `After each lap, drivers pick rides in reverse order. Last place picks first. You have ${s.pick} seconds to pick. If you take too long, the best ride left is picked for you.`, picture: garage },
+        { title: 'Damage stays with the ride', text: `Walls and crashes dent your ride. A badly damaged ride is up to 15% slower. ${s.mend ? `Between laps, every ride is mended by ${s.mend}%.` : 'Nothing is mended between laps.'} So you can pass a wrecked ride on to someone else.`, picture: swap },
+        { title: 'Ramming', text: 'When two rides crash, both get hurt. The lighter ride gets hurt more. Some rides, like the sofa, hardly get hurt at all.', picture: ram },
+        { title: 'But mind who gets it', text: 'A wrecked ride slows you down right now. Later, nobody will pick it. If you win the lap, you get the ride that nobody picked.', picture: last },
       ] },
-      { title: 'Scoring', steps: [{ title: 'Points', text: 'One for everyone you beat, plus one for not being last. **Last place scores nothing**, so coming last on purpose for a nice ride costs more than the ride wins back.', picture: table }] },
+      { title: 'Scoring', steps: [{ title: 'Points', text: 'You get one point for each driver you beat. You get one more point if you are not last. **Last place scores nothing.** If you come last on purpose to get a good ride, you lose more points than the ride wins back.', picture: table }] },
     ],
-    tips: [`Once someone finishes, the rest have ${G.RUSH} seconds.`, `Anyone who doesn’t get ${Math.round(G.TRIED * 100)}% of the way round picks last and scores nothing, so don’t just park.`, 'Last lap’s last place starts this one at the front.', 'The shopping cart pulls to one side, then the other. The mower is quicker on the grass.', 'If you’re stuck, you’re put back on the road after a few seconds.', 'Newcomers take over a robot, score and all, when the garage next opens.', ...(s.track === G.TOUR ? ['The track changes every lap.'] : [])],
+    tips: [`After the first driver finishes, everyone else has ${G.RUSH} seconds to finish.`, `If you do not get ${Math.round(G.TRIED * 100)}% of the way around the lap, you pick last and score nothing. So do not just park.`, 'The driver who came last in one lap starts the next lap at the front.', 'The shopping cart pulls to one side and then to the other. The mower is faster on grass than on the road.', 'If you get stuck, you are put back on the road after a few seconds.', 'A new player takes over a robot and keeps its score. They join the next time the garage opens.', ...(s.track === G.TOUR ? ['The track changes every lap.'] : [])],
   };
 }

@@ -71,32 +71,32 @@ export function tutorial(s: G.Settings): Tutorial {
   const tour = s.track === -2;
   const table: Picture = { view: [0, 0, 160], loop: 4, still: 1, draw(k) { k.box(0, 0, 160, 90, '#1d1933'); k.say('Points in each room', 80, 12, { size: 5, color: '#ffd34d' }); G.POINTS.forEach((n, i) => { const x = 26 + (i % 4) * 36, y = 36 + Math.floor(i / 4) * 30; k.pill(x - 15, y - 11, 30, 22, 4, '#33202a'); k.disc(x - 7, y, 4, COLORS[i]); k.say(String(n), x + 6, y, { size: 6 }); }); } };
   return {
-    goal: `${s.laps} laps${tour ? ' of each of the four rooms' : ''}, first home ${tour ? 'scores most' : 'wins'}. **Your battery won’t last**, so get charge from the green pads${s.bump ? ' or out of somebody else’s back bumper' : ''}.`,
-    controls: [['Drive', '[W] or up'], ['Steer', '[A] [D] or left and right, as if you were in the car'], ['Brake and reverse', '[S] or down'], ['Drift', 'Hold [Space] while steering'], ['Boost', 'Hold [Shift] or [E]'], ['Honk', '[H] or click'], ['Controller', 'Stick steers, RT or A drives, LT or B brakes, RB or X drifts, LB or Y boosts'], ['Touch', 'Slide your left thumb to steer, pull it back to brake. The car drives itself. Right thumb drifts and boosts']],
+    goal: `Race ${s.laps} laps${tour ? ' of each of the four rooms' : ''}. The first car to finish ${tour ? 'scores the most points' : 'wins'}. **Your battery will run down**, so charge it on the green pads${s.bump ? ' or steal charge by bumping into another car' : ''}.`,
+    controls: [['Drive', '[W] or up.'], ['Steer', '[A] [D] or left and right. Steer as if you were sitting in the car.'], ['Brake and reverse', '[S] or down.'], ['Drift', 'Hold [Space] while you steer.'], ['Boost', 'Hold [Shift] or [E].'], ['Honk', '[H] or click.'], ['Controller', 'The stick steers. RT or A drives. LT or B brakes. RB or X drifts. LB or Y boosts.'], ['Touch', 'Slide your left thumb to steer. Pull it back to brake. The car drives by itself. Your right thumb drifts and boosts.']],
     chapters: [
       { title: 'Driving', steps: [
-        { title: 'You’re the one with the ring', text: 'Everyone is on screen the whole time. The white ring and arrow are yours, and left is always **your car’s** left.', picture: drive },
-        { title: 'Drift, then boost', text: 'Hold [Space] in a bend to swing the tail out. Sliding fills the **blue part of your ring**. Hold [Shift] to burn it. Boosting empties your battery much faster.', picture: drift },
-        { title: 'Tuck in behind', text: 'Right behind another car you go faster, use half the battery and slowly fill your boost.', picture: draft },
+        { title: 'You’re the one with the ring', text: 'Every car is on screen the whole time. Your car has the white ring and arrow. Left always means **your car’s** left.', picture: drive },
+        { title: 'Drift, then boost', text: 'Hold [Space] in a bend to slide the back of your car out. Sliding fills the **blue part of your ring**. Hold [Shift] to use it up as a boost. Boosting empties your battery much faster.', picture: drift },
+        { title: 'Tuck in behind', text: 'When you are right behind another car, you go faster. You also use half as much battery, and your boost slowly fills.', picture: draft },
       ] },
       { title: 'Batteries', steps: [
-        { title: 'Charging pads', text: 'Drive over the green pads to charge. They drag, and they’re on the slow line, so take only what you need.', picture: charge },
-        { title: 'Going flat', text: 'An empty battery isn’t the end. You crawl, and can’t boost, until you reach a pad' + (s.bump ? ' or bump somebody.' : '.'), picture: flat },
-        ...(s.bump ? [{ title: 'Bump to steal', text: `Drive into someone and you take some of their charge, up to 16% for a hard hit. They’re then safe for ${P.SAFE} seconds.`, picture: thief }] : []),
+        { title: 'Charging pads', text: 'Drive over the green pads to charge. Pads slow you down, and they are off the fastest path. So take only the charge you need.', picture: charge },
+        { title: 'Going flat', text: 'You can still drive with an empty battery. But you go very slowly and can’t boost until you reach a pad' + (s.bump ? ' or bump another car.' : '.'), picture: flat },
+        ...(s.bump ? [{ title: 'Bump to steal', text: `If you drive into another car, you take some of its charge. A hard hit takes up to 16%. That car is then safe for ${P.SAFE} seconds.`, picture: thief }] : []),
       ] },
       ...(s.lights ? [{ title: 'Lights out', steps: [
-        { title: 'Hit the switch', text: `Touch the glowing switch by the road and the room goes dark for ${G.DARK} seconds. The **race leader can’t** set it off. It then rests for ${G.REST[s.lights]} seconds before it works again.`, picture: out },
-        { title: 'Good for hunters', text: `${s.bump ? 'In the dark, steals take double. ' : ''}Whoever hit the switch gets long headlights, and the rest can follow taillights. The leader has nothing to follow.`, picture: beams },
+        { title: 'Hit the switch', text: `Touch the glowing switch by the road, and the room goes dark for ${G.DARK} seconds. The **race leader can’t** turn the lights off. After that, the switch rests for ${G.REST[s.lights]} seconds before it works again.`, picture: out },
+        { title: 'Good for hunters', text: `${s.bump ? 'In the dark, a bump steals twice as much charge. ' : ''}The player who hit the switch gets long headlights. Everyone else can follow the taillights of the cars ahead. The leader has no car to follow.`, picture: beams },
       ] }] : []),
       { title: 'Round the room', steps: [
-        { title: 'Ramps', text: 'Take a ramp to sail over what’s behind it. You can jump over other cars too.', picture: rampUp },
-        { title: 'Bridges', text: 'Roads cross at different heights. Cars below a bridge show through it.', picture: bridge },
-        { title: 'Under the furniture', text: 'Pads are often tucked under beds and tables. Cars show through there too.', picture: below },
-        { title: 'Strips and rugs', text: '**Zip strips** fling you forward for free. **Rugs** slow you down.', picture: zips },
-        { title: 'Spills and solids', text: 'You can hardly steer on a **spill**. **Cubes, balls, mugs** and the **robot vacuum** don’t move for anyone.', picture: wet },
+        { title: 'Ramps', text: 'Drive up a ramp to fly over whatever is behind it. You can jump over other cars too.', picture: rampUp },
+        { title: 'Bridges', text: 'Some roads cross over other roads on bridges. You can still see cars that are under a bridge.', picture: bridge },
+        { title: 'Under the furniture', text: 'Pads are often hidden under beds and tables. You can still see cars under there too.', picture: below },
+        { title: 'Strips and rugs', text: '**Zip strips** shoot you forward, and it costs you nothing. **Rugs** slow you down.', picture: zips },
+        { title: 'Spills and solids', text: 'You can hardly steer on a **spill**. **Cubes, balls, mugs** and the **robot vacuum** are solid. They will not get out of anyone’s way.', picture: wet },
       ] },
-      ...(tour ? [{ title: 'House tour', steps: [{ title: 'Four rooms, most points wins', text: 'Last place in the standings starts each room at the front.', picture: table }] }] : []),
+      ...(tour ? [{ title: 'House tour', steps: [{ title: 'Four rooms, most points wins', text: 'The player in last place in the standings starts each room at the front.', picture: table }] }] : []),
     ],
-    tips: [`Once the first car is home, everyone else has ${G.RUSH} seconds.`, 'Coasting uses hardly any battery.', 'Braking on a pad charges more, and costs more time.', ...(s.catchUp ? ['Help for stragglers is on: the further behind the leader, the faster you go.'] : []), 'Wedged against something? Keep driving and you’re set back on the road after 3 seconds.', ...(s.fill > 1 ? [`Bots fill the grid up to ${s.fill} cars. They need charging too.`] : ['With no bots and nobody else, it’s a time trial. Your best lap in each room is kept.'])],
+    tips: [`After the first car finishes, everyone else has ${G.RUSH} seconds to finish.`, 'When you let go of the gas, your car uses almost no battery.', 'If you brake on a pad, you charge more, but you lose more time.', ...(s.catchUp ? ['Help for stragglers is on. The further you are behind the leader, the faster you go.'] : []), 'Are you stuck against something? Keep driving. After 3 seconds, the game puts you back on the road.', ...(s.fill > 1 ? [`Bots fill the race up to ${s.fill} cars. Bots need to charge too.`] : ['With no bots and no other players, you race against the clock. The game keeps your best lap in each room.'])],
   };
 }

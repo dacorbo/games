@@ -84,32 +84,32 @@ export function tutorial(s: G.Settings): Tutorial {
   } };
   const win: Picture = { view: VIEW, loop: 4, still: 1, draw(k, t) { const b = t / BEAT; floor(k, b); ([[0, 5, 'You'], [1, 3, 'Ana'], [2, 2, 'Ben']] as const).forEach(([c, n, name], i) => { who(k, c, { x: 1 + i * 2, y: 1 }, b, { name, sad: !!i }); k.tag(s.win ? (i ? 'Out' : '2 lives left') : `${n} knockouts`, 1.5 + i * 2, 2.8, { size: 3.4, color: i ? '#fff1d8' : HOT }); }); } };
   return {
-    goal: `Fight on a drum machine, **in time with the music**. Press a move on the beat and it happens. Press off the beat and you trip. ${s.win ? `Everyone has ${G.LIVES} lives, and the last one standing wins.` : 'Most knockouts when the song ends wins.'}`,
-    controls: [['Step or shove', '[W] [A] [S] [D]'], ['Strike', 'Arrow keys'], ['Block', '[Space]'], ['Rest', 'Press nothing'], ['Controller', 'D-pad or left stick steps, [Y] [B] [A] [X] strike that way, bumpers or triggers block'], ['Touch', 'Tap a side of the left pad to step, of the right pad to strike, and [Block] to block'], ['Shift your beat', 'Square bracket keys, if presses feel right but count as early or late']],
+    goal: `You fight on a drum machine, **in time with the music**. If you press a move on the beat, it happens. If you press off the beat, you trip. ${s.win ? `Everyone has ${G.LIVES} lives. The last player still in the game wins.` : 'When the song ends, the player with the most knockouts wins.'}`,
+    controls: [['Step or shove', '[W] [A] [S] [D]'], ['Strike', 'Arrow keys'], ['Block', '[Space]'], ['Rest', 'Press nothing'], ['Controller', 'Use the D-pad or left stick to step. Press [Y] [B] [A] [X] to strike in that direction. Press a bumper or trigger to block.'], ['Touch', 'Tap a side of the left pad to step. Tap a side of the right pad to strike. Tap [Block] to block.'], ['Shift your beat', 'Use the square bracket keys. Do this if your presses feel right but the game counts them as early or late.']],
     chapters: [
       { title: 'The beat', steps: [
-        { title: 'One move per beat', text: `Marks slide in and meet in the middle on every beat, and a green ring closes on your fighter at the same moment. Press within ${s.timing / 1000} seconds of it. Press off the beat and you trip and lose that beat. Pressing nothing is always safe.`, picture: timing },
-        { title: 'Step', text: '[W] [A] [S] [D] hop you one pad. Everyone’s moves happen together, so two people after the same pad both stay put.', picture: step },
-        { title: 'Soundcheck', text: 'The first stretch of the song is practice. Nobody gets hurt. If you’re steadily early or late (Bluetooth does this), the game quietly moves your beat to fit you.', picture: check },
+        { title: 'One move per beat', text: `On every beat, marks slide in and meet in the middle. A green ring closes on your fighter at the same moment. Press within ${s.timing / 1000} seconds of that moment. If you press off the beat, you trip and lose that beat. Pressing nothing is always safe.`, picture: timing },
+        { title: 'Step', text: 'Press [W] [A] [S] [D] to hop one pad. Everyone’s moves happen at the same time. If two players try to hop to the same pad, both stay where they are.', picture: step },
+        { title: 'Soundcheck', text: 'The first part of the song is practice. Nobody gets hurt. Your presses may always be a little early or a little late. Bluetooth can cause this. If that happens, the game moves your beat to fit you. It does this by itself.', picture: check },
       ] },
       { title: 'Fighting', steps: [
-        { title: 'Strike', text: 'An arrow key hits the next pad in that direction. It takes a heart and knocks them back one pad.', picture: strike },
-        { title: 'Shove', text: 'Step into someone who stays where they are and you shove them back a pad. It does no damage, but it can push them off the floor.', picture: shove },
-        { title: 'Block', text: '[Space] stops an ordinary strike, from any side, and dazes whoever threw it so they miss the next beat. You can’t block two beats running.', picture: block },
-        { title: 'What beats what', text: '**Strike beats shove:** they’re hit before they reach you. **Shove beats block:** the blocker is pushed and dazed. **Block beats strike:** the striker is dazed.', picture: wheel },
-        { title: 'Clash', text: 'If you strike each other on the same beat, you both bounce back unhurt.', picture: clash },
-        { title: 'Knock them off', text: `You have ${hearts}. Lose them all and you’re knocked out, but **falling off the floor knocks you out straight away**. Whoever last hit or pushed you gets the knockout.${s.win ? '' : ` You’re back in ${G.BACK} beats, shielded for a few more until you strike.`}`, picture: edge },
-        { title: 'Earn a solo', text: `Moves that land on the beat build groove: 1 each, or 2 for a perfect beat. At ${G.SOLO}, your next strike is a solo: it reaches 3 pads, goes through blocks, takes 2 hearts and knocks back 2 pads. Resting costs 1 groove. Tripping loses it all.`, picture: solo },
+        { title: 'Strike', text: 'Press an arrow key to hit the next pad in that direction. A hit takes one heart from the player on that pad. It also knocks them back one pad.', picture: strike },
+        { title: 'Shove', text: 'If you step into a player who stays where they are, you shove them back one pad. A shove does no damage, but it can push them off the floor.', picture: shove },
+        { title: 'Block', text: 'Press [Space] to block. A block stops a normal strike from any side. The player who struck is dazed and misses the next beat. You can’t block two beats in a row.', picture: block },
+        { title: 'What beats what', text: '**Strike beats shove:** the player who shoves is hit before they reach you. **Shove beats block:** the player who blocks is pushed and dazed. **Block beats strike:** the player who strikes is dazed.', picture: wheel },
+        { title: 'Clash', text: 'If two players strike each other on the same beat, both bounce back and nobody is hurt.', picture: clash },
+        { title: 'Knock them off', text: `You have ${hearts}. If you lose them all, you are knocked out. But **if you fall off the floor, you are knocked out right away**. The player who last hit or pushed you gets the knockout.${s.win ? '' : ` You come back after ${G.BACK} beats. Then nothing can hurt you for a few more beats, or until you strike.`}`, picture: edge },
+        { title: 'Earn a solo', text: `Moves you make on the beat build groove. Each move adds 1, or 2 if your timing is perfect. At ${G.SOLO} groove, your next strike is a solo. A solo reaches 3 pads and goes through blocks. It takes 2 hearts and knocks players back 2 pads. Resting costs 1 groove. If you trip, you lose all your groove.`, picture: solo },
       ] },
       ...(s.arena ? [{ title: 'The song changes the floor', steps: [
-        { title: 'Sections', text: `A song has a soundcheck and then ${s.length} sections. The bar along the top shows where you are, and the next section is announced just before it starts.`, picture: songs },
-        { title: 'Turntable', text: 'Two rings of pads turn one step on every beat 1, carrying whoever is on them. The arrows show which way.', picture: section('spin', 12) },
-        { title: 'Half-time', text: 'Only beats 1 and 3 count, and every hit takes double hearts. Pressing on 2 or 4 trips you.', picture: section('break', 8) },
-        { title: 'Light show', text: 'Marked lanes count down and fire on beat 4. Being in one costs a heart.', picture: section('strobe', 8) },
-        { title: 'The drop', text: 'Striped pads fall away on the next beat 1, from the outside in. Don’t be on one. The floor comes back when the section ends.', picture: section('drop', 16) },
+        { title: 'Sections', text: `A song has a soundcheck and then ${s.length} sections. The bar along the top shows where you are in the song. The game tells you what the next section is just before it starts.`, picture: songs },
+        { title: 'Turntable', text: 'Two rings of pads turn one step on every beat 1. They carry anyone who is standing on them. The arrows show which way they turn.', picture: section('spin', 12) },
+        { title: 'Half-time', text: 'Only beats 1 and 3 count. Every hit takes twice as many hearts. If you press on beat 2 or 4, you trip.', picture: section('break', 8) },
+        { title: 'Light show', text: 'Marked lanes count down and fire on beat 4. If you are in a lane when it fires, you lose a heart.', picture: section('strobe', 8) },
+        { title: 'The drop', text: 'Striped pads fall away on the next beat 1. The outside pads fall first. Don’t stand on a striped pad. The floor comes back when the section ends.', picture: section('drop', 16) },
       ] }] : []),
-      { title: 'Winning', steps: [{ title: s.win ? 'Last one standing' : 'Most knockouts', text: s.win ? `You have ${G.LIVES} lives. Lose them all and you’re out. If the song ends first, most lives left wins, then most knockouts, then fewest falls.` : 'When the song ends, most knockouts wins. A tie goes to whoever was knocked out fewer times.', picture: win }] },
+      { title: 'Winning', steps: [{ title: s.win ? 'Last one standing' : 'Most knockouts', text: s.win ? `You have ${G.LIVES} lives. If you lose them all, you are out. If the song ends first, the player with the most lives left wins. If that is a tie, the player with the most knockouts wins. If that is also a tie, the player with the fewest falls wins.` : 'When the song ends, the player with the most knockouts wins. If there is a tie, the player who was knocked out fewer times wins.', picture: win }] },
     ],
-    tips: ['Don’t mash. Every off-beat press costs you a beat.', 'Near an edge, shoving is as deadly as striking.', 'When someone has gold sparks circling them, their solo is ready. Get out of their line.', 'A knockout is yours if they fall within 8 beats of your last hit or shove.'],
+    tips: ['Don’t press buttons fast without thinking. Every press that is off the beat costs you a beat.', 'Near an edge, a shove is as dangerous as a strike.', 'Gold sparks circling a player mean their solo is ready. Don’t stand in a straight line with them.', 'You get the knockout if a player falls within 8 beats of your last hit or shove.'],
   };
 }

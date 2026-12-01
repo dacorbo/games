@@ -87,43 +87,43 @@ export function tutorial(s: G.Settings): Tutorial {
   } };
   const taunt: Picture = { view: VIEW, loop: 4, still: 1, draw(k, t) { course(k, plain, t); ball(k, 4, 5.4, 0); ball(k, 8, 4.4, 1); ball(k, 11, 5.8, 2); const n = Math.floor(t); k.bubble(G.TAUNTS[n], [4, 8, 11, 4][n], [4.9, 3.9, 5.3, 4.9][n], 4.4); G.TAUNTS.forEach((_, i) => k.key(String(i + 1), 6.2 + i * 1.5, 7.6, i === n)); } };
   return {
-    goal: `${holes === 1 ? 'One hole' : `${holes} holes`} of mini golf with everyone putting at the same time. **Lowest total wins**, counted in ${s.scoring ? 'finishing places' : 'strokes'}.`,
+    goal: `You play ${holes === 1 ? 'one hole' : `${holes} holes`} of mini golf. Everyone putts at the same time. ${s.scoring ? 'Your score on each hole is the place you finish in.' : 'Your score is the number of strokes you take.'} **The lowest total score wins.**`,
     controls: [
-      ['Putt', 'Drag back anywhere with the mouse, then let go'],
-      ['With keys', 'Left and right aim, up and down set power, [Space] putts'],
-      ['Call it off', '[Esc] or right click'],
-      ['Heckle', '[1] to [4]'],
-      ['Controller', 'Left stick aims, right stick or D-pad fine-tunes and sets power, [A] or [RT] putts, [B] cancels, [X] [Y] [LB] [RB] heckle'],
-      ['Touch', 'Drag back anywhere, then let go. A second finger calls it off. Tap a remark to heckle'],
+      ['Putt', 'Drag back anywhere with the mouse. Then let go.'],
+      ['With keys', 'Left and right aim. Up and down set the power. [Space] putts.'],
+      ['Call it off', 'Press [Esc] or right click to cancel your putt.'],
+      ['Heckle', 'Press [1] to [4].'],
+      ['Controller', 'The left stick aims. The right stick or D-pad makes small changes to your aim and sets the power. [A] or [RT] putts. [B] cancels. [X] [Y] [LB] [RB] heckle.'],
+      ['Touch', 'Drag back anywhere. Then let go. Touch with a second finger to cancel your putt. Tap a remark to heckle.'],
     ],
     chapters: [
       { title: 'Putting', steps: [
-        { title: 'Pull back and let go', text: 'It works like a slingshot: pull away from where you want to go. The further you pull, the harder you hit. You can start the drag anywhere on screen.', picture: putt },
-        { title: 'Nobody waits', text: `Everyone putts at once, and you can putt again whenever your ball stops. ${s.knocks ? 'Balls knock each other around, so line one up and shunt it off course. You can’t be hit before your first putt.' : 'Ball bumping is off, so balls pass through each other.'}`, picture: together },
-        { title: 'Don’t smack it', text: 'A ball rolling too fast skips straight over the cup. A near miss at a gentle speed gets drawn in.', picture: cup },
+        { title: 'Pull back and let go', text: 'It works like a slingshot. Pull away from where you want the ball to go. The farther you pull, the harder you hit. You can start the drag anywhere on the screen.', picture: putt },
+        { title: 'Nobody waits', text: `Everyone putts at the same time. You can putt again as soon as your ball stops. ${s.knocks ? 'Balls bump into each other. You can aim at another ball and knock it off its path. Nobody can hit your ball before your first putt.' : 'Ball bumping is turned off, so balls pass through each other.'}`, picture: together },
+        { title: 'Don’t smack it', text: 'A ball that rolls too fast goes right over the cup. If a slow ball just misses the cup, the cup pulls it in.', picture: cup },
       ] },
       { title: 'The ground', steps: [
-        { title: 'Water costs a stroke', text: 'Land in water and you get one extra stroke, then you’re back where you hit from.', picture: splash },
-        { title: 'Know your surfaces', text: '**Sand** slows you right down. On **ice** you barely slow at all. A **slope** pulls you the way its arrows point, and a **boost** fires you along.', picture: ground },
-        { title: 'Easy on the ice', text: 'On ice a soft putt goes a very long way. Use less power than feels right.', picture: lie([L.ice(L.rect(4, 1.4, 8, 6))], 0.4, 'A soft putt on ice') },
-        { title: 'Things in the way', text: '**Bumpers** kick you away. **Spinners** and **sliders** swat you. **Gophers** pop up to block the path: their eyes show just before. **Burrows** are one-way tunnels to the other patch of earth.', picture: parts },
+        { title: 'Water costs a stroke', text: 'If your ball lands in water, you get one extra stroke. Then your ball goes back to where you hit it from.', picture: splash },
+        { title: 'Know your surfaces', text: '**Sand** slows your ball a lot. **Ice** hardly slows your ball at all. A **slope** pulls your ball the way its arrows point. A **boost** shoots your ball forward.', picture: ground },
+        { title: 'Easy on the ice', text: 'On ice, a soft putt goes a very long way. Use less power than you think you need.', picture: lie([L.ice(L.rect(4, 1.4, 8, 6))], 0.4, 'A soft putt on ice') },
+        { title: 'Things in the way', text: '**Bumpers** push your ball away. **Spinners** and **sliders** hit your ball as they move. **Gophers** pop up and block the path. You can see their eyes just before they pop up. **Burrows** are tunnels that only go one way. A ball that goes in comes out at the other patch of earth.', picture: parts },
       ] },
       ...(s.goodies ? [{ title: 'Goodies', steps: [
         { title: 'Roll over a present', text: `You get one of three surprises. The present comes back ${G.GOODY_BACK} seconds later.`, picture: goody },
-        { title: 'Heavy ball', text: `Your next putt uses a bigger, much heavier ball${s.knocks ? ' that barges everyone out of the way' : ''}.`, picture: heavy },
-        { title: 'Magnet', text: 'On your next putt, the cup pulls your ball in from a distance.', picture: magnet },
-        { title: 'Dizzy', text: 'Everyone else still playing gets this one. Their aim sways on their next putt, so they have to time it.', picture: dizzy },
+        { title: 'Heavy ball', text: `Your next putt uses a bigger and much heavier ball.${s.knocks ? ' It pushes every other ball out of the way.' : ''}`, picture: heavy },
+        { title: 'Magnet', text: 'On your next putt, the cup pulls your ball in from farther away.', picture: magnet },
+        { title: 'Dizzy', text: 'This one goes to every other player who is still playing. On their next putt, their aim swings from side to side. They have to let go at the right moment.', picture: dizzy },
       ] }] : []),
       { title: 'Scoring', steps: [
-        s.scoring ? { title: 'Finish first', text: 'Your score on each hole is the place you finished in: 1 for first, 2 for second. Not finishing scores the same as last. Lowest total wins.', picture: score }
-          : { title: 'Fewest strokes', text: `Your score is how many strokes you took. Reach ${s.limit} without sinking it, or run out of time, and you score ${s.limit + 1}. Lowest total wins.`, picture: score },
-        { title: 'Heckle', text: 'Press [1] to [4] while they’re lining up.', picture: taunt },
+        s.scoring ? { title: 'Finish first', text: 'Your score on each hole is the place you finished in. First place scores 1 and second place scores 2. If you do not finish, you score the same as last place. The lowest total wins.', picture: score }
+          : { title: 'Fewest strokes', text: `Your score is the number of strokes you took. If you reach ${s.limit} strokes without getting the ball in the cup, you score ${s.limit + 1}. You also score ${s.limit + 1} if you run out of time. The lowest total wins.`, picture: score },
+        { title: 'Heckle', text: 'Press [1] to [4] to shout a remark while the other players are aiming.', picture: taunt },
       ] },
     ],
     tips: [
-      `You have ${s.time} seconds a hole. Once someone has finished and only one player is left, that player gets at most ${G.RUSH}.`,
-      ...(s.scoring ? [`Strokes don’t count here, but ${s.limit} of them still puts you out of the hole.`] : []),
-      'Something moving can push your ball even while it’s stopped.', 'If you’re squeezed off the map, you go back where you hit from for free.', 'Joining late costs you the worst score anyone got on each hole you missed.',
+      `You have ${s.time} seconds for each hole. When someone has finished and only one player is still playing, that player gets at most ${G.RUSH} seconds.`,
+      ...(s.scoring ? [`Strokes do not count toward your score here. But if you take ${s.limit} strokes, you are still out of the hole.`] : []),
+      'A moving thing can push your ball even when your ball has stopped.', 'If you are pushed off the map, your ball goes back to where you hit it from. This does not cost a stroke.', 'If you join late, each hole you missed gives you the worst score that anyone got on it.',
     ],
   };
 }

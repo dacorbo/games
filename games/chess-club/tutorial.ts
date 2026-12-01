@@ -97,15 +97,15 @@ const passing: Picture = { view: [0, 0, 16], loop: 5, still: 2.2, draw(k, t) {
 } };
 const crowning: Picture = walk('P', 'b7', 'b8', ['b8'], { g1: 'K', g7: 'k' }, 'Q');
 const newcomers = { title: 'New to chess? How the pieces move', steps: [
-  { title: 'Rook', text: 'Any distance in a straight line. Like everything but the knight, it can’t jump. Move onto an enemy piece to **capture** it.', picture: walk('R', 'd4', 'd7', span('d4', CROSS, 8, FOE), FOE) },
-  { title: 'Bishop', text: 'Any distance diagonally, so it always stays on one color.', picture: walk('B', 'd4', 'g7', span('d4', SLANT)) },
-  { title: 'Queen', text: 'A rook and a bishop in one. Your strongest piece.', picture: walk('Q', 'd4', 'g4', span('d4', [...CROSS, ...SLANT])) },
-  { title: 'Knight', text: 'Two squares one way and one to the side. It **jumps** over whatever is between.', picture: walk('N', 'd4', 'e6', span('d4', LEAP, 1), { d5: 'P', e5: 'p', c4: 'P' }) },
-  { title: 'King', text: 'One square any way, but never onto a square that’s under attack. If it’s attacked, that’s **check**, and you have to deal with it at once.', picture: walk('K', 'd4', 'e5', span('d4', [...CROSS, ...SLANT], 1)) },
-  { title: 'Pawn', text: 'One square forward, or two from where it starts. It captures **diagonally forward** only.', picture: pawnWalk },
-  { title: 'Promotion', text: 'A pawn that reaches the far side becomes a queen, or a knight, rook or bishop if you’d rather.', picture: crowning },
-  { title: 'Castling', text: 'If neither has moved and nothing is between them, the king goes two squares toward a rook, which hops over it. Not out of, through or into check. Move the king two squares, or onto the rook.', picture: castling },
-  { title: 'En passant', text: 'When a pawn jumps two squares and lands beside yours, you can take it as if it had gone one. Only on your very next move.', picture: passing },
+  { title: 'Rook', text: 'The rook moves any number of squares in a straight line. It can’t jump over pieces. Only the knight can jump. Move onto an enemy piece to **capture** it.', picture: walk('R', 'd4', 'd7', span('d4', CROSS, 8, FOE), FOE) },
+  { title: 'Bishop', text: 'The bishop moves any number of squares diagonally. That means it always stays on squares of one color.', picture: walk('B', 'd4', 'g7', span('d4', SLANT)) },
+  { title: 'Queen', text: 'The queen can move like a rook or like a bishop. It is your strongest piece.', picture: walk('Q', 'd4', 'g4', span('d4', [...CROSS, ...SLANT])) },
+  { title: 'Knight', text: 'The knight moves two squares one way, then one square to the side. It **jumps** over any pieces in between.', picture: walk('N', 'd4', 'e6', span('d4', LEAP, 1), { d5: 'P', e5: 'p', c4: 'P' }) },
+  { title: 'King', text: 'The king moves one square in any direction. It can never move onto a square that’s under attack. When your king is attacked, that is called **check**. You must get out of check right away.', picture: walk('K', 'd4', 'e5', span('d4', [...CROSS, ...SLANT], 1)) },
+  { title: 'Pawn', text: 'A pawn moves one square forward. From the square where it starts, it can move two. It only captures **diagonally forward**.', picture: pawnWalk },
+  { title: 'Promotion', text: 'When a pawn reaches the far side, it becomes a queen. You can pick a knight, rook or bishop if you like that better.', picture: crowning },
+  { title: 'Castling', text: 'Castling moves your king and a rook in one turn. The king goes two squares toward the rook, and the rook hops over the king. You can only castle if neither piece has moved and nothing is between them. You can’t castle if the king is in check, would cross an attacked square, or would land in check. To castle, move the king two squares, or move it onto the rook.', picture: castling },
+  { title: 'En passant', text: 'Sometimes an enemy pawn moves two squares and lands beside your pawn. You can capture it as if it had moved only one square. You can only do this on your very next move.', picture: passing },
 ] };
 
 // ---- bughouse ----
@@ -175,35 +175,35 @@ const ask: Picture = { view: [0, 0, 16], loop: 5, still: 1.6, draw(k, t) {
 
 export function tutorial(s: G.Settings): Tutorial {
   const duo = s.mode === G.BUGHOUSE, mins = G.clockFor(s) / 60;
-  const clock = { title: 'The clock', text: `You each have **${mins} minute${mins === 1 ? '' : 's'}**. Only the clock of whoever’s turn it is runs. At zero you lose${duo ? '' : ', unless your opponent has nothing left that could ever checkmate'}.${s.bonus ? ` Every move gives you back ${s.bonus} seconds.` : ''}`, picture: clocks(s) };
-  const move = { title: 'Moving', text: 'Drag a piece, or click it and then where to. Dots mark where it can go.', picture: moving };
-  const pre = { title: 'Move ahead of time', text: 'While it’s their turn, you can line up your next move. It’s played at once if it turns out to be legal. Right-click, [Esc] or a tap elsewhere calls it off.', picture: premove };
-  const controls: Tutorial['controls'] = [['Move', 'Drag, or click or tap where from and where to. Or arrows and [Enter]'], ...(duo ? [['Drop a piece', 'Drag or click it in your pocket, or [1] to [5]'], ['Talk to your partner', 'Buttons, or [Shift] [1] to [5] to ask for a piece and [Z] [X] [C] [V] [B] for the rest']] as Tutorial['controls'] : []), ['Cancel', 'Right-click or [Esc]'], ['Draw on the board', 'Right-drag for arrows and circles'], ['Controller', `Stick or D-pad and [A] move, [B] cancels${duo ? ', [LB] [RB] pick a piece to drop' : ''}, [Y] reaches the buttons`]];
+  const clock = { title: 'The clock', text: `Each player has **${mins} minute${mins === 1 ? '' : 's'}**. Your clock only counts down on your turn. If your clock reaches zero, you lose.${duo ? '' : ' There is one exception. You don’t lose if your opponent has too few pieces left to ever checkmate you.'}${s.bonus ? ` Each move you make adds ${s.bonus} seconds to your clock.` : ''}`, picture: clocks(s) };
+  const move = { title: 'Moving', text: 'Drag a piece to a square. Or click the piece, then click the square. Dots show where the piece can go.', picture: moving };
+  const pre = { title: 'Move ahead of time', text: 'While it’s your opponent’s turn, you can pick your next move. If the move is allowed when your turn comes, it’s played right away. To cancel it, right-click, press [Esc], or tap somewhere else.', picture: premove };
+  const controls: Tutorial['controls'] = [['Move', 'Drag a piece. Or click or tap the piece, then the square. You can also use the arrows and [Enter].'], ...(duo ? [['Drop a piece', 'Drag or click a piece in your pocket. Or press [1] to [5].'], ['Talk to your partner', 'Use the buttons. Or press [Shift] [1] to [5] to ask for a piece. Press [Z] [X] [C] [V] [B] for the other messages.']] as Tutorial['controls'] : []), ['Cancel', 'Right-click or [Esc]'], ['Draw on the board', 'Right-drag to draw arrows and circles.'], ['Controller', `Use the stick or D-pad and [A] to move. [B] cancels.${duo ? ' [LB] [RB] pick a piece to drop.' : ''} [Y] takes you to the buttons.`]];
   if (!duo) return {
-    goal: '**Trap your opponent’s king.** Attack it so that it can’t move away, be shielded, or have its attacker taken: that’s checkmate, and you win.',
+    goal: '**Trap your opponent’s king.** Attack the king so that it has no way out. It can’t move away, no piece can block the attack, and the attacker can’t be captured. That is called checkmate, and you win.',
     controls,
-    chapters: [{ title: 'At the board', steps: [{ title: 'Sit across from someone', text: 'Pick a seat before the match. Everyone plays at once, two to a table, and a robot fills any seat left over. Your pieces are always at the bottom.', picture: start() }, move, pre] },
-      { title: 'How it ends', steps: [{ title: 'Checkmate', text: 'The king is under attack and nothing can save it.', picture: mate }, ...(mins ? [clock] : []), { title: 'Draws', text: 'With no legal move and no check it’s a draw. So are the same position three times, 50 moves each with no capture or pawn move, and too few pieces left to mate. You can also offer one. Making a move declines it.', picture: draws }] }, newcomers],
-    tips: ['You don’t have to capture. You do have to get out of check.', 'A pawn that reaches the far side becomes a queen, rook, bishop or knight. One lined up ahead of time becomes a queen.', 'Once your game is over you can watch the other tables.', 'Came late? Take over any robot’s seat.', ...(mins ? ['If you lose your connection, your clock keeps running.'] : [])],
+    chapters: [{ title: 'At the board', steps: [{ title: 'Sit across from someone', text: 'Pick a seat before the match starts. Everyone plays at the same time, with two players at each table. A robot takes any empty seat. Your pieces are always at the bottom of the board.', picture: start() }, move, pre] },
+      { title: 'How it ends', steps: [{ title: 'Checkmate', text: 'The king is under attack, and no move can save it.', picture: mate }, ...(mins ? [clock] : []), { title: 'Draws', text: 'The game is a draw if the player to move has no legal move and is not in check. It is also a draw if the same position comes up three times. It is a draw if each player makes 50 moves with no capture and no pawn move. It is a draw if too few pieces are left to checkmate. You can also offer a draw. If your opponent makes a move, that means no.', picture: draws }] }, newcomers],
+    tips: ['You don’t have to capture. You do have to get out of check.', 'A pawn that reaches the far side becomes a queen, rook, bishop or knight. If you picked that move ahead of time, the pawn becomes a queen.', 'When your game is over, you can watch the other tables.', 'If you join late, you can take any robot’s seat.', ...(mins ? ['If you lose your connection, your clock keeps running.'] : [])],
   };
   return {
-    goal: 'Two against two on two boards. **Every piece you capture goes to your partner**, who can drop it on their own board instead of moving. **The first win on either board wins for the whole team.**',
+    goal: 'Two teams of two play on two boards. **Every piece you capture goes to your partner.** Your partner can drop it on their own board instead of moving. **The first win on either board wins for the whole team.**',
     controls,
     chapters: [
       { title: 'Two boards, one team', steps: [
-        { title: 'Who’s with whom', text: 'Partners sit side by side and play **opposite colors**, so the pieces you take are ones your partner can use. Robots fill any empty seats.', picture: teams },
-        { title: 'Captures change hands', text: 'Take a piece and it slides over into your partner’s pocket, ready to use.', picture: hand },
-        { title: 'Drops', text: 'Instead of moving, put a piece from your pocket on **any empty square**. You can drop to give check, to block, or even to checkmate.', picture: drop },
-        { title: 'Talk', text: 'Ask your partner for the piece you need, or tell them to stop trading. A bubble pops up and a bell rings on their screen.', picture: ask },
+        { title: 'Who’s with whom', text: 'Partners sit side by side and play **opposite colors**. That way, the pieces you capture are the color your partner plays. Robots take any empty seats.', picture: teams },
+        { title: 'Captures change hands', text: 'When you capture a piece, it slides into your partner’s pocket. Your partner can use it right away.', picture: hand },
+        { title: 'Drops', text: 'On your turn, you can put a piece from your pocket on **any empty square** instead of moving. This is called a drop. A drop can give check, block a check, or even give checkmate.', picture: drop },
+        { title: 'Talk', text: 'You can ask your partner for the piece you need. You can also tell them to stop trading pieces. A speech bubble shows up on their screen, and a bell rings.', picture: ask },
       ] },
       { title: 'The details', steps: [
-        { title: 'Pawns', text: 'Pawns can’t be dropped on the first or last row. One dropped on your second row can still jump two.', picture: pawns },
-        { title: 'Promoted pieces', text: 'A promoted piece turns back into a **pawn** when it’s captured.', picture: promoted },
-        { title: 'Waiting for a piece', text: 'In check with no way out? If some piece could be dropped in the way, you aren’t mated. You wait for your partner to send one while **your clock runs**. Line up the drop you’re hoping for, and it’s played the moment the piece arrives.', picture: wait },
-        { title: 'Checkmate', text: 'It’s only mate if no piece that could ever arrive would help. A knight’s check can’t be blocked, and neither can one from the next square.', picture: bugmate },
+        { title: 'Pawns', text: 'You can’t drop a pawn on the first row or the last row. If you drop a pawn on your second row, it can still move two squares.', picture: pawns },
+        { title: 'Promoted pieces', text: 'When a promoted piece is captured, it turns back into a **pawn**.', picture: promoted },
+        { title: 'Waiting for a piece', text: 'Sometimes you are in check and have no way out. If a dropped piece could block the check, it is not checkmate. You wait for your partner to send you a piece, and **your clock runs** while you wait. You can pick the drop you’re hoping for ahead of time. It’s played as soon as the piece arrives.', picture: wait },
+        { title: 'Checkmate', text: 'It’s only checkmate if no piece that could ever arrive would help. A check from a knight can’t be blocked. A check from a piece on the next square can’t be blocked either.', picture: bugmate },
       ] },
       { title: 'At the board', steps: [move, pre, clock] }, newcomers,
     ],
-    tips: ['Boards don’t take turns with each other. Both play at full speed, and time is a weapon.', 'Giving up a queen can be worth it if your partner mates with what you took.', 'Don’t capture pieces that your opponent’s partner badly needs… and watch what they’re holding.', 'Keep pieces near your king. Holes next to it are where drops land.', 'With a big lead on the clock, sitting still can win. With a small one, hurry.', 'Once your table is done you can watch the others. Came late? Take over any robot’s seat.'],
+    tips: ['The two boards don’t wait for each other. Both games go on at the same time, and you can use the clock to help you win.', 'It can be worth losing your queen if your partner gets checkmate with the piece you captured.', 'Don’t let your opponent capture a piece that their partner badly needs. Also watch which pieces they’re holding.', 'Keep pieces close to your king. Empty squares next to your king are where your opponent will drop pieces.', 'If you have a lot more time than your opponent, you can win by waiting. If you have only a little more time, play fast.', 'When your table is done, you can watch the other tables. If you join late, you can take any robot’s seat.'],
   };
 }
