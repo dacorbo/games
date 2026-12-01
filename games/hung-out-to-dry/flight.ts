@@ -35,9 +35,10 @@ const BEHIND = 0.1;
 const BACK = 23, UP = 5.4, FOLLOW = 7, TILT = 0.07, NOD = 0.42, DOWN = 0.14, FOV = 57, FOV_BOOST = 8;
 /** Your own laundry shrinks away from here to here as it nears the camera. */
 const HIDE = [7, 13] as const;
-type Prefs = { invert: boolean; mouse: boolean };
-const kept = preference<Prefs>('hung-out-to-dry:prefs', { invert: false, mouse: false }, v => { const p = (v ?? {}) as Partial<Prefs>; return { invert: p.invert === true, mouse: p.mouse === true }; });
-const HINT = { keys: 'WASD or arrows steer, Shift boosts, Space fires, Q or E rolls. I inverts up and down, T steers with the mouse.', pad: 'Left stick steers, A or RT boosts, X fires, LB or RB rolls. Menu inverts up and down.', touch: '' };
+/** `pull` is whether S and the down arrow climb. `invert` is for everything but keys. */
+type Prefs = { invert: boolean; mouse: boolean; pull: boolean };
+const kept = preference<Prefs>('hung-out-to-dry:prefs', { invert: false, mouse: false, pull: true }, v => { const p = (v ?? {}) as Partial<Prefs>; return { invert: p.invert === true, mouse: p.mouse === true, pull: p.pull !== false }; });
+const HINT = { keys: 'WASD or arrows steer, Shift boosts, Space fires, Q or E rolls. I swaps up and down, T steers with the mouse.', pad: 'Left stick steers, A or RT boosts, X fires, LB or RB rolls. Menu inverts up and down.', touch: '' };
 type Drawn = { x: number; y: number; z: number; yaw: number; pitch: number; w: number; roll: number; side: number; v: number; f: number; on: boolean; life: number; trail: Trail; hang: number[]; /** Where each wingtip has been lately, while boosting. */ tips: number[][] };
 type Scrap = { x: number; y: number; z: number; vx: number; vy: number; vz: number; r: number; spin: number; t: number; life: number; c: string };
 type Shot = { by: number; x: number; y: number; z: number; v: G.Vec; t: number; said: boolean };
@@ -64,6 +65,7 @@ export async function flight(ctx: Context<G.Settings, G.Input>, say: (words: str
   ctx.stage.append(box);
   let prefs = { ...kept.get() };
   const set = (p: Partial<Prefs>, words: string) => { prefs = { ...prefs, ...p }; kept.set(prefs); toast(words); gear.show(opts()); };
+  const pull = () => set({ pull: !prefs.pull }, prefs.pull ? 'W goes up, S goes down' : 'S goes up, W goes down');
   const invert = () => set({ invert: !prefs.invert }, prefs.invert ? 'Up and down are the usual way' : 'Up and down are inverted');
   const mouse = () => set({ mouse: !prefs.mouse }, prefs.mouse ? 'Keys steer' : 'The mouse steers');
   const input = actions(ctx, {
@@ -72,7 +74,7 @@ export async function flight(ctx: Context<G.Settings, G.Input>, say: (words: str
     boost: button({ keys: ['ShiftLeft', 'ShiftRight'], pad: ['A', 'RT'], mouse: 2, touch: { label: 'Boost', text: 'Boost', in: 'hd-pads', cls: 'hd-pad hd-boost' } }),
     fire: button({ keys: ['Space'], pad: ['X'], mouse: 0, touch: { label: 'Fire a clothespin', text: 'Pin', in: 'hd-pads', cls: 'hd-pad hd-fire' } }),
     roll: button({ keys: ['KeyQ', 'KeyE'], pad: ['LB', 'RB', 'B'], touch: { label: 'Barrel roll', text: 'Roll', in: 'hd-pads', cls: 'hd-pad hd-roll' } }),
-    invert: button({ keys: ['KeyI'], pad: ['menu'], run: invert }),
+    invert: button({ keys: ['KeyI'], pad: ['menu'], run: () => (device() === 'keys' && !prefs.mouse ? pull() : invert()) }),
     mouse: button({ keys: ['KeyT'], run: mouse }),
   }, { surface: canvas });
 
@@ -86,12 +88,12 @@ export async function flight(ctx: Context<G.Settings, G.Input>, say: (words: str
     h('div', null, 'Pins', h('em', { role: 'img', 'aria-label': plural(m.pins, 'clothespin') }, Array.from({ length: G.PINS }, (_, i) => h('i', { key: i, style: { '--f': i < m.pins ? 1 : i === m.pins ? m.next : 0 } })))),
   ], { cls: 'hd-fuel' });
   const word = el('div', 'hd-word'), small = el('div', 'hd-toast'); hud.append(word, small);
-  type Opts = { invert: boolean; mouse: boolean; open: boolean };
+  type Opts = { invert: boolean; mouse: boolean; pull: boolean; open: boolean };
   let opened = false;
-  const opts = (): Opts => ({ invert: prefs.invert, mouse: prefs.mouse, open: opened });
+  const opts = (): Opts => ({ invert: prefs.invert, mouse: prefs.mouse, pull: prefs.pull, open: opened });
   const gear = mount<Opts>(ctx.stage, signal, o => [
     h(Button, { cls: 'hd-gear', label: 'Flying options', pressed: o.open, act: () => { opened = !opened; gear.show(opts()); }, children: '⚙︎' }),
-    o.open && h('div', { class: 'hd-opts' }, h(Button, { act: invert, pressed: o.invert, children: `Invert up and down: ${o.invert ? 'on' : 'off'}` }), device() !== 'touch' && h(Button, { act: mouse, pressed: o.mouse, children: `Mouse steers: ${o.mouse ? 'on' : 'off'}` })),
+    o.open && h('div', { class: 'hd-opts' }, device() === 'keys' && h(Button, { act: pull, pressed: o.pull, children: `S goes up, W goes down: ${o.pull ? 'on' : 'off'}` }), (device() !== 'keys' || o.mouse) && h(Button, { act: invert, pressed: o.invert, children: `Invert ${device() === 'keys' ? 'the mouse' : 'up and down'}: ${o.invert ? 'on' : 'off'}` }), device() !== 'touch' && h(Button, { act: mouse, pressed: o.mouse, children: `Mouse steers: ${o.mouse ? 'on' : 'off'}` })),
   ], { cls: 'hd-menu' });
   if (!spectating) gear.show(opts());
   const intro = mount<{ left: number; team: number }>(ctx.stage, signal, ({ left, team }) => [left > 1 ? Intro({ over: team >= 0 ? `You are on the ${G.TEAM_NAMES[team]} team` : undefined, name: 'Fill your line. Fly it through the hoop.', tip: spectating ? '' : forDevice({ keys: 'Cut other lines with your wing, or fire pins with Space.', pad: 'Cut other lines with your wing, or fire pins with X.', touch: 'Cut other lines with your wing, or tap Pin.' }) }) : null, Countdown({ left, from: 3 })], { cls: 'hd-intro' });
@@ -173,12 +175,13 @@ export async function flight(ctx: Context<G.Settings, G.Input>, say: (words: str
   /** The controls as they are this tick. */
   function controls(): P.Control {
     const { way, aim: at, boost, fire, roll } = input.read();
-    let x = way.x, y = -way.y;
+    // Every stick is a plane's, pulled down to climb, and so are the keys unless they are set not to be.
+    let x = way.x, y = way.from === 'keys' && !prefs.pull ? -way.y : way.y;
     if (prefs.mouse && device() === 'keys' && !way.x && !way.y && at.cursor) {
       const r = canvas.getBoundingClientRect(), p = pointIn(canvas, { clientX: at.cursor.x, clientY: at.cursor.y }), s = Math.min(canvas.width, canvas.height * 1.4) * 0.36, ease = (v: number) => Math.sign(v) * Math.max(0, Math.min(1, Math.abs(v)) - 0.06) / 0.94;
       if (r.width) { x = ease((p.x - canvas.width / 2) / s); y = ease(-(p.y - canvas.height / 2) / s); }
     }
-    if (prefs.invert) y = -y;
+    if (prefs.invert && way.from !== 'keys') y = -y;
     if (fire.hit && !own.pins && own.me) tell(S.empty);
     return { x: clamp(x, -1, 1), y: clamp(y, -1, 1), boost: boost.on, fire: fire.on, roll: roll.on };
   }
