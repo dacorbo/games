@@ -28,6 +28,7 @@
     <p id="error" role="alert"></p>
     <button class="go" id="enter">Join room</button>
     <button type="button" class="go" id="create">Create room</button>
+    <button type="button" id="joinsound">Sound</button>
   </form>
 </section>
 
@@ -47,5 +48,6 @@
   <aside><ol id="roster"></ol><p id="gamecrowd"></p><div id="feed" aria-live="polite"></div></aside>
   <p id="hint"></p>
 </main>
+<dialog id="volume" aria-labelledby="volumehead"></dialog>
 <dialog id="heirs" aria-labelledby="heirshead"><h2 id="heirshead">Who should be host?</h2><p>They’ll choose games and settings, and start and end matches.</p><ul id="heirlist"></ul><button id="keephost">Cancel</button></dialog>
 <script type="module" src="./main.tsx"></script></body></html>

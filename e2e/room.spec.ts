@@ -1,5 +1,5 @@
 import { GAMES } from './games.ts';
-import { card, create, drawn, endMatch, expect, hold, join, pad, pick, screen, start, test, told, until, watch } from './kit.ts';
+import { card, create, drawn, endMatch, expect, hold, join, pad, pick, screen, start, test, told, until, watch, type Guest } from './kit.ts';
 
 test('every game on the shelf has a row here', async ({ visit }) => {
   const g = await visit();
@@ -74,25 +74,86 @@ test('a choice on its way to the server stays put when the room is redrawn', asy
   await expect(lives).toHaveValue(other);
 });
 
-test('M and N turn music and effects on and off, but not while typing', async ({ visit }) => {
+const slider = (g: Guest, ch: string) => g.page.locator(`#volume [data-channel=${ch}]`);
+const levels = async (g: Guest, title: string, music: number, effects: number) => {
+  await g.page.locator('#sound').click();
+  await expect(g.page.locator('#volumehead')).toHaveText(title);
+  await expect(slider(g, 'music')).toHaveValue(String(music)); await expect(slider(g, 'effects')).toHaveValue(String(effects));
+  await g.page.locator('#closevolume').click();
+};
+const again = async (g: Guest) => {
+  await g.page.reload();
+  await g.page.locator('#enter').click();
+  await expect(g.page.locator('#sound')).toBeVisible();
+};
+const turn = async (g: Guest, music: number, effects: number) => {
+  await g.page.locator('#sound').click();
+  await slider(g, 'music').fill(String(music)); await slider(g, 'effects').fill(String(effects));
+  await g.page.keyboard.press('Escape');
+  await expect(g.page.locator('#volume')).toBeHidden();
+};
+test('the lobby and each game remember their own volumes', async ({ visit }) => {
+  const g = await visit('Vol');
+  await g.page.goto('/');
+  await g.page.locator('#joinsound').click();
+  await slider(g, 'music').fill('40'); await g.page.locator('#closevolume').click();
+  await create(g); await levels(g, 'Lobby volume', 40, 50);
+  await turn(g, 20, 80);
+  await pick(g, 'Boom Party'); await levels(g, 'Lobby volume', 20, 80);
+  await start(g); await levels(g, 'Boom Party volume', 50, 50);
+  await turn(g, 90, 10);
+  await expect(g.page.locator('#sound')).not.toBeFocused(); // keys are the game's again
+  await again(g); await levels(g, 'Boom Party volume', 90, 10);
+  await endMatch(g); await levels(g, 'Lobby volume', 20, 80);
+  await g.page.locator('#change').click(); await pick(g, 'Divot Derby'); await start(g);
+  await levels(g, 'Divot Derby volume', 50, 50);
+  await turn(g, 0, 100); await levels(g, 'Divot Derby volume', 0, 100);
+  await endMatch(g); await again(g); await levels(g, 'Lobby volume', 20, 80);
+});
+
+test('M and N turn music and effects off and back on, but not while typing', async ({ visit }) => {
   const g = await visit('Moaning');
   await g.page.goto('/');
-  for (const id of ['#music', '#effects']) await expect(g.page.locator(id)).toHaveAttribute('aria-pressed', 'false');
   await g.page.locator('#name').pressSequentially('nm');
   await create(g);
-  const both = async (m: boolean, n: boolean) => {
-    await expect(g.page.locator('#music')).toHaveAttribute('aria-pressed', String(m)); await expect(g.page.locator('#effects')).toHaveAttribute('aria-pressed', String(n));
-    await expect(g.page.locator('#music')).toHaveText(m ? 'Music off' : 'Music on'); await expect(g.page.locator('#effects')).toHaveText(n ? 'Effects off' : 'Effects on');
-  };
-  await both(false, false);
-  await g.page.keyboard.press('KeyM'); await both(true, false);
-  await g.page.keyboard.press('KeyN'); await both(true, true);
-  await g.page.keyboard.press('Control+KeyM'); await both(true, true);
-  await pick(g, 'Boom Party'); await start(g);
-  await g.page.keyboard.press('KeyM'); await both(false, true);
-  await g.page.locator('#effects').click(); await both(false, false);
-  await g.page.locator('#effects').click(); await both(false, true);
-  await g.page.reload(); await both(false, true); // a choice that lasts
+  const says = (t: string) => expect(g.page.locator('#sound')).toHaveText(t);
+  await says('Sound');
+  await turn(g, 70, 50);
+  await g.page.keyboard.press('KeyM'); await says('Music off');
+  await g.page.keyboard.press('KeyN'); await says('Sound off');
+  await g.page.keyboard.press('Control+KeyM'); await says('Sound off');
+  await again(g); await says('Sound off');
+  await g.page.keyboard.press('KeyM'); await says('Effects off');
+  await levels(g, 'Lobby volume', 70, 0);
+  await g.page.locator('#sound').click(); await g.page.keyboard.press('KeyN');
+  await expect(slider(g, 'effects')).toHaveValue('50');
+  await g.page.keyboard.press('Escape');
+  await pick(g, 'Boom Party'); await start(g); await says('Sound');
+  await g.page.keyboard.press('KeyM'); await says('Music off');
+  await endMatch(g); await says('Sound');
+});
+
+test('a controller works the volume sliders', async ({ visit }) => {
+  const g = await visit('Pad', { pad: true });
+  await create(g);
+  await g.page.locator('#sound').focus();
+  await pad(g, ['A'], 120);
+  await expect(g.page.locator('#volume')).toBeVisible();
+  await slider(g, 'music').focus();
+  await pad(g, ['RB'], 120); await expect(slider(g, 'music')).toHaveValue('55');
+  await pad(g, ['left'], 120); await expect(slider(g, 'music')).toHaveValue('50');
+  await pad(g, ['down'], 120); await expect(slider(g, 'effects')).toBeFocused();
+  await pad(g, ['B'], 120); await expect(g.page.locator('#volume')).toBeHidden();
+});
+
+test('Paintball has the sliders in its own menu', async ({ visit }) => {
+  const g = await visit('Painter');
+  await create(g); await pick(g, 'Paintball'); await start(g);
+  const music = g.page.locator('.pb-menu').getByLabel('Music');
+  await music.fill('30');
+  await levels(g, 'Paintball volume', 30, 50);
+  await g.page.keyboard.press('KeyM');
+  await expect(music).toHaveValue('0');
 });
 
 test('the host can make someone else the host, and it moves on when the host goes for good', async ({ visit }) => {

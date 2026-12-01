@@ -20,7 +20,9 @@ import { menu } from './menu.ts';
 import { $ } from './page.ts';
 import { Play } from './play.ts';
 import { Session } from './session.ts';
-import { MUTES, Title, Tools, pageName } from './toolbar.tsx';
+import { MUTES, closeSound } from './sound.tsx';
+import { Title, Tools, pageName } from './toolbar.tsx';
+import { LOBBY, onVolume, toggleMute, useVolume } from './volume.ts';
 import { Waiting } from './waiting.tsx';
 
 const now = () => performance.now() / 1000;
@@ -38,6 +40,7 @@ function entered() {
   history.replaceState(null, '', s.spectating ? watchLink(s.code) : inviteLink(s.code));
   document.body.toggleAttribute('data-watching', s.spectating);
   if (!s.waiting) return;
+  useVolume(LOBBY);
   A.stopMusic(); // the room may have just closed
   document.body.dataset.game = '';
   document.body.dataset.screen = 'waiting';
@@ -45,12 +48,15 @@ function entered() {
 }
 function update(room: RoomView, was: RoomView | null) {
   if (was && room.players.some(p => !was.players.some(q => q.id === p.id))) A.effect(A.joinSound, room.clock);
+  // Before the music, which isn't fetched where it is turned off.
+  useVolume(inGame(room) ? room.game : LOBBY);
   A.setCues(room.music);
   const g = gameOf(room.game), playing = !!g && inGame(room), { dataset } = document.body;
   dataset.screen = playing ? 'game' : 'lobby';
   dataset.phase = room.phase;
   dataset.game = playing ? g.info.id : '';
   if (moved(was, room)) {
+    closeSound();
     scrollTo(0, 0);
     $('lobby').scrollTop = 0;
     blur();
@@ -59,6 +65,7 @@ function update(room: RoomView, was: RoomView | null) {
   else if (!play.on || was?.matches !== room.matches) play.open(g);
 }
 function left() {
+  closeSound(); useVolume(LOBBY);
   A.stopMusic(); play.close();
   document.body.dataset.screen = 'join'; delete document.body.dataset.watching;
   if (document.fullscreenElement) void document.exitFullscreen();
@@ -78,7 +85,7 @@ function draw() {
   if (s.joined && !s.waiting && !room) return;
   document.title = pageName(s);
   put('title', <Title s={s} />);
-  put('tools', <Tools s={s} redraw={draw} handOver={handOver} leave={leave} />);
+  put('tools', <Tools s={s} handOver={handOver} leave={leave} />);
   if (s.waiting) put('waiting', <Waiting s={s} />);
   drawHeirs(s);
   put('update', <Update s={s} />);
@@ -127,10 +134,11 @@ requestAnimationFrame(frame);
 setInterval(() => s.sync(), 2000);
 
 // ---- everywhere ----
-onKey(new AbortController().signal, Object.fromEntries(MUTES.map(({ ch, code }) => [code, () => {
+onKey(new AbortController().signal, Object.fromEntries(Object.entries(MUTES).map(([code, ch]) => [code, () => {
   if (!s.joined) return false;
-  A.toggleMute(ch); draw();
+  toggleMute(ch);
 }])), { buttons: true });
+onVolume(draw);
 addEventListener('gamepadconnected', e => {
   if (e.gamepad.mapping !== 'standard') s.tell('This browser can’t read your controller. Try another browser.');
 });

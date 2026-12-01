@@ -2,6 +2,7 @@
 import * as M from '../music.ts';
 import { replaying } from './replay.ts';
 import { Stems, recordingOf } from './stems.ts';
+import { CHANNELS, gainOf, onVolume, volume, type Channel } from './volume.ts';
 
 const AHEAD = 0.3, HIDDEN_AHEAD = 2.5; // hidden tabs wake about once a second, so they queue further ahead
 let ctx: AudioContext | null = null, music: GainNode, fx: GainNode, room: DelayNode;
@@ -9,14 +10,8 @@ let noise: AudioBuffer, crunch: AudioBuffer, waves: Record<string, PeriodicWave>
 let cues: M.Cue[] = [];
 const buses = new Map<string, { cue: M.Cue; gain: GainNode; next: number; until: number; stems?: Stems }>();
 const key = (c: M.Cue) => `${c.mode},${c.seed},${c.start}`;
-export type Channel = 'music' | 'effects';
-const muted: Record<Channel, boolean> = { music: false, effects: false };
-try {
-  // A single 'muted' setting used to cover both.
-  for (const ch of ['music', 'effects'] as const) muted[ch] = (localStorage.getItem('muted:' + ch) ?? localStorage.getItem('muted')) === '1';
-} catch { /* private mode */ }
 // Separate from the music and fx gains, because ducking moves the music gain.
-let gates: Record<Channel, GainNode>;
+const gates = {} as Record<Channel, GainNode>, inputs = {} as Record<Channel, GainNode>;
 
 // ---- clock: server seconds = local seconds + offset ----
 const local = () => performance.now() / 1000;
@@ -54,14 +49,32 @@ export function startAudio() {
 for (const e of ['pointerdown', 'pointerup', 'keydown']) addEventListener(e, () => { if (ctx && ctx.state !== 'running') void ctx.resume(); });
 document.addEventListener('visibilitychange', () => pump());
 
+/** Holds down peaks, which volumes above normal can push past what speakers take. */
+function limiter(c: AudioContext) {
+  const hold = c.createDynamicsCompressor(), trim = c.createGain(), clip = c.createWaveShaper();
+  hold.threshold.value = -3; hold.knee.value = 0; hold.ratio.value = 20; hold.attack.value = 0.001; hold.release.value = 0.1;
+  // Browsers' compressors make up for what they might take away, by 0.6 of it. This takes that back, and scales for the curve.
+  const range = 4, makeup = 10 ** (3 * (1 - 1 / 20) * 0.6 / 20);
+  trim.gain.value = 1 / makeup / range;
+  // Whatever is still too loud is rounded off. It leaves everything below 0.85 alone.
+  const soft = (x: number) => (Math.abs(x) < 0.85 ? x : Math.sign(x) * (0.85 + 0.14 * Math.tanh((Math.abs(x) - 0.85) / 0.14)));
+  clip.curve = Float32Array.from({ length: 4097 }, (_, i) => soft((i / 2048 - 1) * range));
+  hold.connect(trim).connect(clip).connect(c.destination);
+  return hold;
+}
 function build(c: AudioContext) {
-  const squash = c.createDynamicsCompressor();
-  squash.threshold.value = -14; squash.ratio.value = 8; squash.attack.value = 0.003; squash.release.value = 0.12;
-  const master = c.createGain(); master.gain.value = 0.8; master.connect(squash).connect(c.destination);
-  const gate = (ch: Channel) => { const g = c.createGain(); g.gain.value = muted[ch] ? 0 : 1; g.connect(master); return g; };
-  gates = { music: gate('music'), effects: gate('effects') };
-  music = c.createGain(); music.gain.value = 0.5; music.connect(gates.music);
-  fx = c.createGain(); fx.gain.value = 0.8; fx.connect(gates.effects);
+  const safe = limiter(c);
+  // Each is squashed on its own, before its volume, so that neither changes how the other sounds.
+  const channel = (ch: Channel) => {
+    const into = c.createGain(), squash = c.createDynamicsCompressor(), gate = c.createGain();
+    into.gain.value = 0.8; gate.gain.value = gainOf(volume(ch));
+    squash.threshold.value = -14; squash.ratio.value = 8; squash.attack.value = 0.003; squash.release.value = 0.12;
+    into.connect(squash).connect(gate).connect(safe);
+    inputs[ch] = into; gates[ch] = gate;
+  };
+  CHANNELS.forEach(channel);
+  music = c.createGain(); music.gain.value = 0.5; music.connect(inputs.music);
+  fx = c.createGain(); fx.gain.value = 0.8; fx.connect(inputs.effects);
   // One short echo gives the thin chip voices some space.
   room = c.createDelay(1); room.delayTime.value = 0.19;
   const back = c.createGain(), wet = c.createGain(); back.gain.value = 0.3; wet.gain.value = 0.22;
@@ -80,19 +93,17 @@ function build(c: AudioContext) {
   waves = { p12: pulse(0.125), p25: pulse(0.25), p50: pulse(0.5) };
 }
 
-export const isMuted = (ch: Channel) => muted[ch];
-export function toggleMute(ch: Channel) {
-  muted[ch] = !muted[ch];
-  try { localStorage.setItem('muted:' + ch, muted[ch] ? '1' : '0'); } catch { /* private mode */ }
-  if (ctx) gates[ch].gain.setTargetAtTime(muted[ch] ? 0 : 1, ctx.currentTime, 0.02);
-}
+onVolume(() => {
+  if (!ctx) return;
+  for (const ch of CHANNELS) { const g = gates[ch].gain; g.cancelScheduledValues(ctx.currentTime); g.setTargetAtTime(gainOf(volume(ch)), ctx.currentTime, 0.04); }
+});
 
 /** Somewhere for a game to keep sounds that never stop, such as engines. Silent while the page is hidden, since nothing is steering them then. */
 export type Bed = { ctx: AudioContext; out: GainNode; noise: AudioBuffer };
 export function bed(signal: AbortSignal): Bed | null {
   if (!ctx || ctx.state !== 'running' || signal.aborted) return null;
   const c = ctx, out = c.createGain(), seen = () => out.gain.setTargetAtTime(document.hidden ? 0 : 1, c.currentTime, 0.05);
-  out.gain.value = 0; out.connect(gates.effects); seen();
+  out.gain.value = 0; out.connect(inputs.effects); seen();
   document.addEventListener('visibilitychange', seen, { signal });
   signal.addEventListener('abort', () => { out.gain.cancelScheduledValues(c.currentTime); out.gain.setTargetAtTime(0, c.currentTime, 0.03); setTimeout(() => out.disconnect(), 300); }, { once: true });
   return { ctx: c, out, noise };
@@ -221,7 +232,7 @@ function pump() {
     // A game's recordings are known once it has loaded, which may be after its music has begun.
     const rec = b.stems ? undefined : recordingOf(cue);
     if (rec) b.stems = new Stems(ctx!, rec, b.gain, intensity);
-    if (b.stems) { b.stems.keep(audioTime(cue.start)!, intensity, !muted.music); return; }
+    if (b.stems) { b.stems.keep(audioTime(cue.start)!, intensity, volume('music') > 0); return; }
     const step = M.stepLen(cue);
     // Long gaps (sleep, suspended audio) are skipped, never caught up.
     b.next = Math.max(b.next, Math.floor((now - cue.start) / step) - 1);
