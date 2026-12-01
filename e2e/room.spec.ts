@@ -169,3 +169,39 @@ test('someone who arrives mid-match is shown it', async ({ visit }) => {
   await watch(await visit('Fan'), host.code);
   await told(host, () => host.room!.players.length === 2 && host.room!.spectators === 1, 'both there');
 });
+
+test('anyone can leave partway through a match, on a second click, and it carries on', async ({ visit }) => {
+  const host = await visit('Host'), guest = await visit('Guest');
+  const code = await create(host);
+  await join(guest, code);
+  await pick(host, 'Boom Party'); await start(host, [host, guest]);
+  const leave = async (g: typeof host) => {
+    const b = g.page.locator('#leave');
+    // It only waits three seconds for the second click.
+    await expect(async () => {
+      if (await b.isVisible()) { await b.dispatchEvent('click'); await expect(b).toHaveText('Sure?', { timeout: 1000 }); await expect(screen(g)).toHaveAttribute('data-screen', 'game'); await b.dispatchEvent('click'); }
+      await expect(screen(g)).toHaveAttribute('data-screen', 'join', { timeout: 1000 });
+    }).toPass({ timeout: 40_000 });
+  };
+  await leave(host);
+  await told(guest, () => guest.room!.players.length === 1 && guest.room!.host === guest.id, 'the host has gone for good');
+  expect(guest.room!.phase).toBe('match');
+  await join(host, code);
+  await told(host, () => host.last && host.room!.players.length === 2, 'back in the match');
+  await leave(host);
+  await told(guest, () => guest.room!.players.length === 1, 'gone again');
+  await leave(guest);
+});
+
+test('on a phone, every button fits beside a match', async ({ visit }) => {
+  const g = await visit('Thumbs', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const other = await visit('Other');
+  await join(other, await create(g));
+  for (const r of GAMES.filter(r => (r.needs ?? 1) <= 2)) {
+    await pick(g, r.name); await start(g);
+    await expect(g.page.locator('#leave')).toBeInViewport({ ratio: 0.99 });
+    await expect(g.page.locator('#endmatch')).toBeInViewport({ ratio: 0.99 });
+    await endMatch(g);
+    await g.page.locator('#change').tap();
+  }
+});
