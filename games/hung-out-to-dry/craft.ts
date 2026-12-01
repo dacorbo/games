@@ -1,5 +1,6 @@
 // Planes and laundry as meshes.
 import { BoxGeometry, BufferAttribute, BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, Euler, ExtrudeGeometry, IcosahedronGeometry, LatheGeometry, Matrix4, PlaneGeometry, Quaternion, Shape, SplineCurve, TorusGeometry, TubeGeometry, Vector2, Vector3 } from 'three';
+import { OFFSET, SHEETS } from './cloth.ts';
 import { paintOf, WOOD } from './look.ts';
 
 export const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
@@ -50,9 +51,9 @@ function wing(p: Parts, span: number, y: number, z: number, chord: number, color
     for (let i = 1; i < 10; i++) p.box(0.025, 0.162, chord * 0.9, rib, { x: d * span * i / 10, y, z: z + chord * 0.48 }, tilt);
   }
 }
-/** Nose along -z, wingtips 9 apart. */
-export function plane(color: number) {
-  const [body, wings] = paintOf(color), p = new Parts(), trim = body;
+/** Nose along -z, wingtips 9 apart. On a team the body is the team's, and the bands and tail are still their own. */
+export function plane(color: number, team?: string) {
+  const [own, wings] = paintOf(color), body = team ?? own, p = new Parts(), trim = own;
   const prof = [[0, -2.35], [0.42, -2.3], [0.56, -1.8], [0.58, -1.1], [0.56, 0], [0.46, 1.1], [0.3, 2.4], [0.12, 3.6], [0, 3.75]].map(([x, y]) => new Vector2(x, y));
   p.add(new LatheGeometry(new SplineCurve(prof).getPoints(28).map(v => { v.x = Math.max(0, v.x); return v; }).reverse(), 20), body, { rx: Math.PI / 2 });
   p.cyl(0.42, 0.44, 0.3, '#4a3a38', { z: -2.12, rx: Math.PI / 2 }, 20);
@@ -63,7 +64,7 @@ export function plane(color: number) {
     p.cyl(0.36, 0.36, 0.16, '#2c2a29', { x: d * 0.75, y: -1.25, z: -1.05, rz: Math.PI / 2 }, 16);
     p.pole(V(d * 0.3, -0.4, -1.1), V(d * 0.72, -1.2, -1.05), 0.05, WOOD);
   }
-  wing(p, 1.6, 0.12, 2.75, 0.85, wings, 0.02);
+  wing(p, 1.6, 0.12, 2.75, 0.85, team ?? wings, 0.02);
   const fin = new Shape(); fin.moveTo(0, 0); fin.quadraticCurveTo(0.2, 1.25, 0.8, 1.2); fin.quadraticCurveTo(1.25, 1, 1.1, 0);
   p.add(new ExtrudeGeometry(fin, { depth: 0.06, bevelEnabled: false, curveSegments: 8 }), trim, { x: 0.03, y: 0.12, z: 2.7, ry: -Math.PI / 2 });
   p.ball(0.2, '#3a3836', { z: -2.42 });
@@ -75,30 +76,6 @@ export function plane(color: number) {
   return p.build();
 }
 
-/** A piece of cloth `n` across, whose edges at each depth `u` are given, colored by place. 0 is its top, and it hangs down. */
-type Sheet = { w: number; h: number; left: (u: number) => number; right: (u: number) => number; tint: (x: number, u: number) => number; cols?: number };
-const WHITE = 1, DARK = 0.52, PALE = 1.35;
-/** Shirts, trousers, socks, towels, each made of a few sheets. They hang from y 0, and are about 1.4 tall. */
-const SHEETS: Sheet[][] = [
-  [ // a shirt: body, with sleeves held out along the line, a collar and a placket
-    { w: 0.62, h: 1.3, left: u => -1 + 0.1 * u, right: u => 1 - 0.1 * u, tint: (x, u) => (u < 0.07 && Math.abs(x) < 0.45 || Math.abs(x) < 0.07 ? DARK : u > 0.93 ? PALE : WHITE), cols: 10 },
-    { w: 1, h: 0.62, left: u => -1.02 + 0.02 * u - 0.1 * (1 - u), right: u => -0.6 - 0.12 * u * u, tint: (_x, u) => (u > 0.86 ? DARK : WHITE), cols: 4 },
-    { w: 1, h: 0.62, left: u => 0.6 + 0.12 * u * u, right: u => 1.02 - 0.02 * u + 0.1 * (1 - u), tint: (_x, u) => (u > 0.86 ? DARK : WHITE), cols: 4 },
-  ],
-  [ // trousers: a seat, then two legs
-    { w: 0.46, h: 0.48, left: () => -1, right: () => 1, tint: (_x, u) => (u < 0.22 ? DARK : WHITE), cols: 8 },
-    { w: 0.5, h: 1.72, left: u => -0.94 - 0.16 * u, right: u => (u < 0.27 ? -0.02 : -0.12 - 0.1 * u), tint: (_x, u) => (u > 0.93 ? DARK : WHITE), cols: 5 },
-    { w: 0.5, h: 1.72, left: u => (u < 0.27 ? 0.02 : 0.12 + 0.1 * u), right: u => 0.94 + 0.16 * u, tint: (_x, u) => (u > 0.93 ? DARK : WHITE), cols: 5 },
-  ],
-  // a pair of socks, toes the same way
-  [-0.5, 0.38].flatMap((x): Sheet[] => [
-    { w: 1, h: 0.95, left: () => x - 0.13, right: u => x + 0.15 + 0.04 * u, tint: (_x, u) => (u < 0.12 || u > 0.22 && u < 0.32 ? DARK : WHITE), cols: 4 },
-    { w: 1, h: 0.34, left: u => x - 0.13 + 0.06 * u * u, right: u => x + 0.5 - 0.16 * (2 * u - 1) ** 2, tint: X => (X > x + 0.34 || X < x - 0.04 ? DARK : WHITE), cols: 6 },
-  ]),
-  // a towel, with stripes and a fringe
-  [{ w: 0.62, h: 1.5, left: () => -1, right: () => 1, tint: (_x, u) => (u > 0.1 && u < 0.17 || u > 0.74 && u < 0.79 || u > 0.83 && u < 0.88 ? DARK : u > 0.96 ? PALE : WHITE), cols: 8 }],
-];
-const OFFSET = [[0, 0, 0], [0, 0.06, 0.06], [0, 0.88, 0, 0.88], [0]];
 export function cloth(kind: number) {
   const pos: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = [];
   SHEETS[kind].forEach((s, k) => {

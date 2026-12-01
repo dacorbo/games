@@ -64,6 +64,13 @@ export function highest(x: number, z: number, dx: number, dz: number, far: numbe
   return h;
 }
 
+/** Whether the land is between a place and the sun. */
+export function shaded(x: number, y: number, z: number, [sx, sy, sz]: readonly [number, number, number]) {
+  const f = Math.hypot(sx, sz), rise = sy / f;
+  for (let t = 8; t < 500; t *= 1.3) { const up = y + 1 + t * rise; if (up > 345) return false; if (ground(x + sx / f * t, z + sz / f * t) > up) return true; }
+  return false;
+}
+
 // ---- what people built ----
 export type House = { x: number; y: number; z: number; yaw: number; kind: number };
 export const HOUSE_R = 4.6, HOUSE_H = 8.5;

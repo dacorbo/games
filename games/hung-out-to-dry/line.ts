@@ -3,9 +3,10 @@ import { FALL, type Loose } from './rules.ts';
 import { surface } from './land.ts';
 
 /** Where the first piece hangs behind the plane's middle, how far apart they are, and how often the way is noted down. */
-export const LEAD = 6, GAP = 2.2, STEP = 1.1;
-/** How far the line has sagged below the way it came. */
-export const sag = (s: number) => 3.4 * (1 - Math.exp(-s / 10));
+export const LEAD = 6, GAP = 2.7, STEP = 1.1;
+/** How far the line has sagged below the way it came, and blown out to the right of it, which is where its owner can see it without it being in the way. */
+export const SAG = 1.7, ASIDE = 8;
+export const sag = (s: number) => SAG * (1 - Math.exp(-s / 10)), aside = (s: number) => ASIDE * (1 - Math.exp(-s / 9));
 export const lengthOf = (n: number) => (n ? LEAD + (n - 1) * GAP : 0);
 
 export class Trail {
@@ -25,12 +26,13 @@ export class Trail {
     out.push(x, y, z);
     let i = 0, s = 0, ax = x, ay = y, az = z, l = 0;
     const next = () => { const p = this.pts[i]; l = p ? Math.hypot(p.x - ax, p.y - ay, p.z - az) : Infinity; return p; };
-    let b = next();
+    let b = next(), rx = 0, rz = 0;
     for (let k = 0; k < n; k++) {
       const want = LEAD + k * GAP;
       while (b && s + l < want) { s += l; ax = b.x; ay = b.y; az = b.z; i++; b = next(); }
-      const f = b && l > 0 ? (want - s) / l : 0;
-      out.push(b ? ax + (b.x - ax) * f : ax, (b ? ay + (b.y - ay) * f : ay) - sag(want), b ? az + (b.z - az) * f : az);
+      const f = b && l > 0 ? (want - s) / l : 0, d = b ? Math.hypot(b.x - ax, b.z - az) : 0, o = aside(want);
+      if (b && d > 1e-6) { rx = (b.z - az) / d; rz = (ax - b.x) / d; }
+      out.push((b ? ax + (b.x - ax) * f : ax) + rx * o, (b ? ay + (b.y - ay) * f : ay) - sag(want), (b ? az + (b.z - az) * f : az) + rz * o);
     }
     return out;
   }

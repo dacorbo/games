@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from './land.ts';
 import * as P from './physics.ts';
-import { Trail, falling, nearest } from './line.ts';
+import { GAP, Trail, falling, nearest } from './line.ts';
 import { Ahead } from './predict.ts';
 import { hungOutToDry } from './match.ts';
 import { lagged } from '../../kit/testing/lag.ts';
@@ -56,7 +56,7 @@ test('a trail goes where its plane went, and pieces hang from it in order', () =
   for (let i = 0; i <= 100; i++) t.push(0, 50, -i, 80);
   t.hang(0, 50, -100, 5, out);
   assert.equal(out.length, 18);
-  for (let i = 0; i < 5; i++) { assert.ok(Math.abs(out[5 + i * 3] + 100 - 6 - i * 2.2) < 0.01); assert.ok(out[4 + i * 3] < 50); }
+  for (let i = 0; i < 5; i++) { assert.ok(Math.abs(out[5 + i * 3] + 100 - 6 - i * GAP) < 0.01); assert.ok(out[4 + i * 3] < 50); }
   t.reset(); t.hang(1, 2, 3, 2, out); assert.equal(out.length, 9); assert.ok(out.every(Number.isFinite));
 });
 test('how near two lengths come', () => {

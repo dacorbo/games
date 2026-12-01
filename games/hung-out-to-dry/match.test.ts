@@ -16,6 +16,7 @@ function setup(n: number, settings: Partial<G.Settings> = {}) {
     /** Puts someone high over the sea, with this much on a line that is all there. */
     put(id: number, x: number, y: number, z: number, yaw: number, n = 0) {
       const s = at(id);
+      m.tally.hung -= s.kinds.length;
       s.b = P.newBody(x, y, z, yaw); s.kinds = Array.from({ length: n }, (_, i) => i % L.KINDS); s.b.n = n; s.trail.reset();
       m.tally.hung += n;
       for (let d = 90; d >= 0; d--) s.trail.push(x + Math.sin(yaw) * d, y, z + Math.cos(yaw) * d, 80);
@@ -145,4 +146,63 @@ test('views stay small', () => {
   t.leave(1); t.run(4); t.view();
   for (let i = 0; i < 1200; i++) { t.tick(2); const l = JSON.stringify(t.view()).length; most = Math.max(most, l); sum += l; n++; }
   assert.ok(sum / n < 1500, `${sum / n} on average`); assert.ok(most < 9000, `${most} at most`);
+});
+
+test('teams are even, come in apart, and can’t cut their own', () => {
+  for (const [n, robots] of [[1, 3], [2, 4], [3, 0], [4, 4], [5, 1], [8, 0]]) {
+    const t = testMatch(hungOutToDry, n, { mode: 1, robots }, { seed: n }), of = (k: number) => t.m.seats.list.filter(s => s.team === k);
+    assert.ok(Math.abs(of(0).length - of(1).length) <= 1, `${n} and ${robots}`);
+    assert.ok(Math.max(...of(0).map(s => s.b.x)) < Math.min(...of(1).map(s => s.b.x)), 'each at its own end of the row');
+  }
+  const { t, at, put, keys } = setup(2, { mode: 1 });
+  at(1).team = at(2).team = G.RED;
+  put(2, 0, HIGH, 480, 0, 10); put(1, -20, HIGH - 2, 480 + 18, -Math.PI / 2); t.run(0.8);
+  assert.equal(at(2).kinds.length, 10);
+  put(2, 0, HIGH, 440, 0, 12); put(1, 0, HIGH - 1, 515, 0); t.tick(); keys(1, { fire: true }); t.run(0.5);
+  assert.equal(at(2).kinds.length, 12);
+  at(1).team = G.BLUE;
+  put(2, 0, HIGH, 480, 0, 10); put(1, -20, HIGH - 2, 480 + 18, -Math.PI / 2); t.run(0.8);
+  assert.ok(at(2).kinds.length < 10);
+});
+test('a team keeps what it delivered when whoever did it leaves, and wins by it', () => {
+  const end = (r: number, b: number) => { const { t, m } = setup(2, { mode: 1 }); m.won = [r, b]; m.phase.left = 0.1; t.run(G.OVER + 1); return m.result; };
+  assert.deepEqual([end(4, 1), end(1, 4), end(3, 3), end(0, 0)], ['Red team wins!', 'Blue team wins!', 'Red and Blue tie!', 'Nobody delivered anything!']);
+  const { t, m, at, put } = setup(3, { mode: 1 }), s = L.spots()[m.hoop.at], { team } = at(1);
+  put(1, s.x, s.y, s.z + 20, 0, 7); t.run(1);
+  assert.equal(m.won[team], 7); t.remove(1); assert.equal(m.won[team], 7);
+  assert.deepEqual((t.view() as G.View).teams, m.won); assert.deepEqual((testMatch(hungOutToDry, 2).view() as G.View).teams, []);
+});
+test('newcomers even the teams up', () => {
+  const t = testMatch(hungOutToDry, 1, { mode: 1, robots: 3 }, { seed: 4 }); t.until(m => m.phase.is('play'));
+  const people = (k: number) => t.m.seats.people.filter(s => s.team === k).length;
+  t.join(); assert.deepEqual([people(0), people(1)], [1, 1]); t.join(); t.join(); assert.deepEqual([people(0), people(1)], [2, 2]);
+  assert.equal(t.m.seats.robots.length, 0); t.join(); assert.ok(Math.abs(t.m.seats.list.filter(s => s.team === 0).length - t.m.seats.list.filter(s => s.team === 1).length) <= 1);
+  const { team } = t.m.seats.find(1)!; t.remove(1); assert.equal(t.m.seats.robots[0].team, team, 'a robot takes the seat, on the same team');
+});
+test('robots play for their team', () => {
+  const t = testMatch(hungOutToDry, 1, { mode: 1, robots: 5, minutes: 2 }, { seed: 9 }); t.leave(1);
+  while (!t.over) { t.tick(); if (t.ticks % 2) continue; const v = t.view() as G.View; for (const e of v.events) if (e.e === 'cut') assert.notEqual(v.players.find(p => p.id === e.by)!.team, v.players.find(p => p.id === e.on)!.team); }
+  assert.ok(t.m.won[0] > 0 && t.m.won[1] > 0); assert.equal(t.m.won[0] + t.m.won[1], t.m.tally.delivered);
+});
+test('someone who drops out and is back has what they had, in the air or on the way in', () => {
+  const { t, m, at, put } = setup(2);
+  put(1, 0, HIGH, 480, 0, 9); at(1).score = 5; t.leave(1);
+  assert.ok((t.view() as G.View).players.some(p => p.id === 1)); t.tick(); t.join(1);
+  assert.deepEqual([at(1).kinds.length, at(1).score, t.own(1).me.n], [9, 5, 9]);
+  const v = t.view() as G.View; assert.ok(v.trails!.find(q => q.id === 1)!.pts.length > 20, 'and is told the way its line goes');
+  put(1, L.BRIDGE.x, L.BRIDGE.deck, L.BRIDGE.z + 12, 0, 4); t.run(0.5); assert.ok(at(1).out > 0);
+  t.leave(1); t.run(0.5); t.join(1); assert.equal(t.own(1).me, null); assert.ok(t.own(1).out > 0);
+  t.run(G.OUT); assert.ok(t.own(1).me); assert.equal(all(m), m.tally.hung);
+});
+test('a pin in the air outlives nobody who fired it', () => {
+  const { t, m, put, keys } = setup(2); put(1, 0, HIGH, 480, 0); keys(1, { fire: true }); t.tick(); assert.equal(m.pinsOut.length, 1);
+  t.remove(1); t.run(1); assert.equal(m.pinsOut.length, 0); t.view();
+});
+test('everyone can leave, and the match plays on and ends', () => {
+  const { t, m } = setup(3, { minutes: 2 }); for (const id of [1, 2, 3]) t.leave(id); t.run(5); for (const id of [1, 2, 3]) t.remove(id);
+  assert.equal(m.seats.list.length, 0); t.run(200); assert.equal(m.result, 'Nobody delivered anything!');
+});
+test('the hoop says when it is about to move, and the ground and sea say when they are touched', () => {
+  const { t, m, put } = setup(1); t.run(G.STAY - G.WARN + 0.1); assert.ok((t.view() as G.View).events.some(e => e.e === 'warn'));
+  put(1, 0, P.SKIM, 560, 0); m.seats.find(1)!.b.pitch = -0.2; t.run(0.1); assert.ok((t.view() as G.View).events.some(e => e.e === 'splash'));
 });

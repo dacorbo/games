@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import * as M from '../music.ts';
 import '../../games/off-beat/music.ts';
 import '../../games/repo-derby/music.ts';
+import '../../games/hung-out-to-dry/music.ts';
 
 // Paintball's are recordings, which have no notes.
 const GOLDEN: Record<Exclude<M.Mode, 'skirmish' | 'skirmishEnd'>, string> = {
@@ -23,6 +24,11 @@ const GOLDEN: Record<Exclude<M.Mode, 'skirmish' | 'skirmishEnd'>, string> = {
   showdown: '9d3a34364240adf4',
   trophy: '144c2439f3886373',
   deadlock: 'f700dc8a77cd657d',
+  taxi: '0327545c9a02c37b',
+  breeze: '629ac52dd5ace7a0',
+  gale: 'b6c95f7192216b9c',
+  homeward: '6dbafe491f2247ed',
+  becalmed: '8b2a7e00093f17e4',
 };
 const seeds = [...Array(24).keys(), 7919, 104_729, 123_456_789, 2 ** 31 - 2];
 for (const [mode, hash] of Object.entries(GOLDEN) as [M.Mode, string][]) test(`${mode} sounds as it always has`, () => {

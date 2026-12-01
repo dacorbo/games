@@ -1,7 +1,7 @@
 // Makes every material paint in the same light, and turns what they draw into a painting: brush strokes, soft bands of light, and ink.
 import { Color, DataTexture, DepthTexture, DoubleSide, GLSL3, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshLambertMaterial, NoBlending, OrthographicCamera, PlaneGeometry, RawShaderMaterial, RedFormat, RepeatWrapping, Scene, UnsignedByteType, UnsignedIntType, WebGLRenderTarget, type MeshLambertMaterialParameters, type Texture, type WebGLRenderer } from 'three';
 import { LIGHT, WATER } from './look.ts';
-import { rng } from './land.ts';
+import { SIZE, rng } from './land.ts';
 
 export const srgb = (s: string) => new Color(s);
 /** From light to what is seen. Everything does it as it is drawn, so what the brush works on is eight bits a color. */
@@ -13,17 +13,25 @@ type Opts = MeshLambertMaterialParameters & {
   craft?: boolean;
   /** Put after the vertex is placed and its normal known. They can use anything in `uniforms`. */
   head?: string; normal?: string; vertex?: string; uniforms?: Record<string, { value: unknown }>;
+  /** Where the land's own shadow falls, by place. */
+  shade?: { value: unknown };
+  /** Put before and after a pixel's color is known, which can use `vAt`, where it is. */
+  pixel?: string; tint?: string;
 };
-export function painted({ craft, head = '', normal = '', vertex = '', uniforms = {}, ...o }: Opts = {}) {
+export function painted({ craft, head = '', normal = '', vertex = '', uniforms = {}, shade, pixel = '', tint = '', ...o }: Opts = {}) {
   const m = new MeshLambertMaterial(o);
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, uniforms);
+    if (shade) s.uniforms.shade = shade;
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${head}`).replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${normal}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${vertex}`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${TONE}`)
+    if (shade) s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <project_vertex>', '#include <project_vertex>\nvec4 at4 = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\nat4 = instanceMatrix * at4;\n#endif\nvAt = (modelMatrix * at4).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${TONE}${shade ? 'varying vec3 vAt; uniform sampler2D shade;' : ''}${pixel}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${tint}`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${shade ? `reflectedLight.directDiffuse *= smoothstep(.12, .88, texture2D(shade, vAt.xz / ${SIZE.toFixed(1)} + .5).r);` : ''}`)
       .replace('#include <opaque_fragment>', `${craft ? 'outgoingLight += diffuseColor.rgb * vec3(.30, .20, .07);' : ''}\n#include <opaque_fragment>`)
       .replace('#include <dithering_fragment>', `gl_FragColor.rgb = toned(gl_FragColor.rgb);${o.transparent ? '' : craft ? 'gl_FragColor.a = 0.;' : 'gl_FragColor.a = 1.;'}`);
   };
-  m.customProgramCacheKey = () => [!!craft, !!o.transparent, head, normal, vertex].join('|');
+  m.customProgramCacheKey = () => [!!craft, !!o.transparent, head, normal, vertex, !!shade, pixel, tint].join('|');
   return m;
 }
 
@@ -46,16 +54,19 @@ export function grain(size = 256): DataTexture {
 }
 
 const quad = 'precision highp float; in vec3 position; out vec2 u; void main() { u = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }';
-const BRUSH = `precision highp float; in vec2 u; out vec4 o; uniform sampler2D t, noise; uniform vec2 px; uniform float rad;
+const BRUSH = `precision highp float; in vec2 u; out vec4 o; uniform sampler2D t, noise, depth; uniform vec2 px; uniform float rad;
 // Each of six ways from here, how even the paint is. The evenest wins, which leaves flat strokes with clean edges.
 void main() {
-  vec2 p = u + (vec2(texture(noise, u * vec2(10., 5.6)).r, texture(noise, u * vec2(10., 5.6) + .37).r) - .5) * vec2(.0018, .0032);
+  // Near things are painted with a finer brush, or their edges fray.
+  float far = texture(depth, u).r * 2. - 1.; far = smoothstep(25., 260., 2. * ${NEAR.toFixed(1)} * ${FAR.toFixed(1)} / (${(FAR + NEAR).toFixed(1)} - far * ${(FAR - NEAR).toFixed(1)}));
+  float wide = rad * mix(.42, 1., far);
+  vec2 p = u + far * (vec2(texture(noise, u * vec2(10., 5.6)).r, texture(noise, u * vec2(10., 5.6) + .37).r) - .5) * vec2(.0018, .0032);
   vec4 here = texture(t, p);
   vec3 best = here.rgb; float bv = 1e9, turn = texture(noise, u * vec2(20., 11.)).r * .75;
   for (int k = 0; k < 6; k++) {
     float a = turn + float(k) * 1.047; vec3 m = here.rgb * 2., q = here.rgb * here.rgb * 2.; float n = 2.;
     for (int i = 1; i < 4; i++) for (int j = -1; j < 2; j++) {
-      float b = a + float(j) * .35; vec3 c = texture(t, p + vec2(cos(b), sin(b)) * px * rad * float(i) / 3.).rgb;
+      float b = a + float(j) * .35; vec3 c = texture(t, p + vec2(cos(b), sin(b)) * px * wide * float(i) / 3.).rgb;
       m += c; q += c * c; n += 1.;
     }
     m /= n; q = q / n - m * m;
@@ -94,7 +105,7 @@ export class Painting {
     this.view = new WebGLRenderTarget(4, 4, { samples, depthTexture: new DepthTexture(4, 4, UnsignedIntType) });
     this.strokes = new WebGLRenderTarget(4, 4, { depthBuffer: false });
     const make = (fragmentShader: string, uniforms: Record<string, { value: unknown }>) => new RawShaderMaterial({ glslVersion: GLSL3, vertexShader: quad, fragmentShader, uniforms, depthTest: false, depthWrite: false, blending: NoBlending });
-    this.brush = make(BRUSH, { t: { value: this.view.texture }, noise: { value: noise }, px: { value: [1, 1] }, rad: { value: 7 } });
+    this.brush = make(BRUSH, { t: { value: this.view.texture }, noise: { value: noise }, depth: { value: this.view.depthTexture }, px: { value: [1, 1] }, rad: { value: 7 } });
     this.ink = make(INK, { t: { value: this.view.texture }, brush: { value: this.strokes.texture }, depth: { value: this.view.depthTexture }, noise: { value: noise }, px: { value: [1, 1] }, look: { value: [1600, 900] }, brushed: { value: 1 } });
     this.quad = new Mesh(new PlaneGeometry(2, 2), this.brush); this.quad.frustumCulled = false; this.scene.add(this.quad);
   }

@@ -1,6 +1,6 @@
 // The palette: painted ink at sunset. docs/hung-out-to-dry/style.png is what it should all look like.
 export const SUN = [-0.6, 0.36, -0.42] as const;
-export const LIGHT = { sun: '#ffb870', strength: 4.8, ambient: 3.1, sky: '#b4aee8', ground: '#93707a', haze: '#ffcf9c', top: '#4272b8', exposure: 0.8 };
+export const LIGHT = { sun: '#ffb870', strength: 4.8, ambient: 3.1, sky: '#b4aee8', ground: '#93707a', haze: '#ffc488', rose: '#e58f86', top: '#4b62ab', exposure: 0.8 };
 export const CLOUD = { lit: '#ffe2b4', shade: '#c795a8' };
 export const WATER = { deep: '#1b5a8c', shallow: '#4fb3ac', foam: '#fff0da' };
 /** Sand, two grasses, rock and snow. */
