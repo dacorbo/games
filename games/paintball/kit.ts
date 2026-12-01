@@ -4,7 +4,7 @@ import { CEILING } from './rules.ts';
 import { PLACES, type Surroundings } from './surroundings.ts';
 
 export const C = { red: '#f0503c', blue: '#2f7de0', yellow: '#ffcf3f', cream: '#f4ecd6', wood: '#c98d4d', dark: '#a96f38', stone: '#b9b4a8', stone2: '#a19c92', dirt: '#c9a468', ink: '#2d3142', leaf: '#3f9148', leaf2: '#4faa52', leaf3: '#66bd5c', trunk: '#8c5a35', steel: '#8d97a8', floor: '#b58955', green: '#3f9148', grass: '#78bd4e', grass2: '#83c957' };
-/** Grass up a hillside, and on its top. */
+/** Grass up a hillside, and on its top, where the ground is grass. */
 const MID = ['#8bbf55', '#95c95e'], HIGH = ['#a3c066', '#adc970'];
 export const SUNNY: Palette = { sky: '#7fd0f2', fog: '#a5def2', ground: C.grass, sun: '#fff0cf', hemiSky: '#e4f6ff', hemiGround: '#8aa05a' };
 export type Side = 'n' | 's' | 'e' | 'w';
@@ -98,7 +98,7 @@ export class Kit {
   private hill: Zone | null = null;
   private h: Float64Array;
   private dug: (string | undefined)[];
-  private roofed: ({ top: number; lining: string } | undefined)[];
+  private roofed: ({ top: number; lining: string; /** The ground it was dug from. */ from: number } | undefined)[];
   private timbers: { ax: Axis; u: number; v: number; w: number; floor: number; lamp: boolean; beam: boolean }[] = [];
   private seed: number;
   private readonly w: number;
@@ -202,7 +202,7 @@ export class Kit {
   private get ground0() { return this.frame?.y ?? 0; }
   private lower(x: number, z: number, h: number, c: string) { h += this.ground0; const i = this.cell(x, z); if (i >= 0 && this.h[i] > h) { this.h[i] = h; this.dug[i] = c; } }
   /** Covers columns with ground you can walk on, over something dug. The ground that was there, unless a height is given. */
-  roof(x0: number, z0: number, x1: number, z1: number, top?: number, lining = this.o.lining ?? '#9c7647') { for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) { const i = this.cell(x, z); if (i >= 0) this.roofed[i] = { top: top === undefined ? this.top[i] : top + this.ground0, lining }; } }
+  roof(x0: number, z0: number, x1: number, z1: number, top?: number, lining = this.o.lining ?? '#9c7647') { for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) { const i = this.cell(x, z); if (i >= 0) this.roofed[i] = { top: top === undefined ? this.top[i] : top + this.ground0, lining, from: this.ground0 }; } }
   /** Opens a roof back up. */
   unroof(x0: number, z0: number, x1: number, z1: number) { for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) { const i = this.cell(x, z); if (i >= 0) this.roofed[i] = undefined; } }
 
@@ -243,7 +243,7 @@ export class Kit {
   room(x0: number, z0: number, x1: number, z1: number, { depth = 3, c = C.dirt, top, lining, lamp = true }: DigOptions & { top?: number; lining?: string; lamp?: boolean } = {}) {
     for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) this.lower(x, z, -depth, c);
     this.roof(x0, z0, x1, z1, top, lining);
-    if (lamp) this.lamp((x0 + x1) / 2, (top ?? this.surface((x0 + x1) / 2, (z0 + z1) / 2)) - 0.6, (z0 + z1) / 2);
+    if (lamp) this.lamp((x0 + x1) / 2, (top ?? Math.min(0, this.surface((x0 + x1) / 2, (z0 + z1) / 2))) - 0.6, (z0 + z1) / 2);
   }
   water(x0: number, z0: number, x1: number, z1: number, y: number) { this.waters.push({ x0, z0, x1, z1, y }); }
 
@@ -504,7 +504,7 @@ export class Kit {
     if (this.hill && this.hill !== hill) { put(this.hill); if (q % 2) [this.hill.w, this.hill.d] = [this.hill.d, this.hill.w]; }
     for (const t of this.timbers.slice(timbers)) { const [a, b] = t.ax === 'x' ? spin(t.u, t.v, q) : spin(t.v, t.u, q); t.floor += y; if (q % 2) t.ax = t.ax === 'x' ? 'z' : 'x'; [t.u, t.v] = t.ax === 'x' ? [x + a, z + b] : [z + b, x + a]; }
   }
-  private colour(c: number) { const g = this.o.ground ?? [C.grass, C.grass2], { w, d } = this; const lift = this.lie?.[c] ?? 0, G = lift >= 9 ? HIGH : lift >= 4.5 ? MID : g;
+  private colour(c: number) { const g = this.o.ground ?? [C.grass, C.grass2], { w, d } = this; const lift = this.o.ground ? 0 : this.lie?.[c] ?? 0, G = lift >= 9 ? HIGH : lift >= 4.5 ? MID : g;
     return this.skin[c] ?? G[(Math.floor((c % w - w / 2) / 4) + Math.floor((Math.floor(c / w) - d / 2) / 4)) & 1]; }
   /** The finished map: fills in roofs, timbers, the fence and what is beyond it. */
   done(): World {
@@ -516,8 +516,8 @@ export class Kit {
     for (let c = 0; c < n; c++) { cap[c] = this.dug[c] ?? this.colour(c); soils[c] = soil; }
     const covered = (c: number) => { const r = this.roofed[c]; return r && this.h[c] < r.top - CAP ? r : undefined; };
     // How low a roof hangs: below any ground beside it that is lower, or its edge would show there, while there is headroom.
-    // And under a hill, no higher than a tunnel is.
-    const under = (c: number) => Math.min(hung(c), this.lie ? this.h[c] + 3.65 : Infinity);
+    // And under a hill, no higher than it would be without one.
+    const under = (c: number) => Math.min(hung(c), this.lie ? this.roofed[c]!.from - CAP : Infinity);
     const hung = (c: number) => { const { top } = this.roofed[c]!; return Math.min(top, ...[c - 1, c + 1, c - w, c + w].filter(i => i >= 0 && i < n && this.top[i] - CAP >= this.h[c] + 1.8).map(i => this.top[i])) - CAP; };
     // Roofs are one layer of ground over one of lining, merged into as few boxes as the colours allow.
     this.merge(c => covered(c) && `${covered(c)!.top}|${this.colour(c)}`, (x0, z0, x1, z1, k) => { const [top, col] = k.split('|'); this.span(x0, +top - 0.12, z0, x1, +top, z1, col); });

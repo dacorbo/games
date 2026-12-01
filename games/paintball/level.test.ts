@@ -90,3 +90,7 @@ test('a tunnel through a hill has a roof where there is room for one, and is ope
   for (let x = -29.5; x < 30; x++) for (const b of over(x)) assert.ok(b.y0 > 1 + G.TALL, `${x}: ${b.y0}`);
   assert.equal(w.terrain.h[40 * 80 + 40], 1); assert.equal(w.terrain.h[40 * 80 + 12], w.terrain.lie![40 * 80 + 12]);
 });
+test('a room under a hill is no taller for it', () => {
+  const ceiling = (...l: Level['pieces']) => { const w = hills(...l, { piece: 'room', x: 0, z: 0 }); return Math.min(...w.boxes.filter(b => !b.deco && b.x0 <= 0.5 && b.x1 >= 0.5 && b.z0 <= 0.5 && b.z1 >= 0.5).map(b => b.y0)); };
+  assert.equal(ceiling({ piece: 'hill', x: 0, z: 0, set: { h: 8 } }), ceiling());
+});
