@@ -8,7 +8,7 @@ test('the level editor: a marquee, a grab, the trackpad and the library, in the 
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.goto('/?edit');
   const card = page.locator('.pe-card', { hasText: 'Cottage' });
-  await expect(page.locator('.pe-card img')).toHaveCount(116, { timeout: 60_000 });
+  await expect(page.locator('.pe-card img')).toHaveCount(117, { timeout: 60_000 });
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/plan.png' });
   for (const view of ['Plan', '3D']) {
     await page.getByRole('button', { name: view, exact: true }).click();

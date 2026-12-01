@@ -2,6 +2,7 @@ import * as G from './rules.ts';
 import * as K from './protocol.ts';
 import * as P from './physics.ts';
 import * as Gear from './gear.ts';
+import { Flags } from './flags.ts';
 import { Inbox } from './inbox.ts';
 import { peering, shining } from './night.ts';
 import { Crew } from './robot.ts';
@@ -29,6 +30,8 @@ export type Player = {
   outfit: number;
   /** Ticks held on the hill modes. */
   held: number;
+  /** Flags brought home. */
+  caps: number;
   alive: boolean; away: boolean;
   life: number; shield: number; back: number; by: number;
   body: P.Body; marker: P.Marker; inbox: Inbox;
@@ -50,7 +53,7 @@ export type Player = {
 type Flying = P.Ball & { view: K.BallView; team: number; c: number };
 type Fresh<T> = T extends { id: number } ? Omit<T, 'id'> : never;
 
-const make = (id: number, color: number): Player => ({ id, color, bot: '', team: G.SOLO, outfit: 0, splats: 0, outs: 0, held: 0, alive: false, away: false, life: 0, shield: 0, back: 0, by: 0, body: P.newBody(0, 0, 0), marker: P.newMarker(), inbox: new Inbox(), yaw: 0, pitch: 0, trail: [], fired: false, lit: false, peers: false, streak: 0, grenades: 0, sentries: 0, busy: 0, fresh: false, kept: false });
+const make = (id: number, color: number): Player => ({ id, color, bot: '', team: G.SOLO, outfit: 0, splats: 0, outs: 0, held: 0, caps: 0, alive: false, away: false, life: 0, shield: 0, back: 0, by: 0, body: P.newBody(0, 0, 0), marker: P.newMarker(), inbox: new Inbox(), yaw: 0, pitch: 0, trail: [], fired: false, lit: false, peers: false, streak: 0, grenades: 0, sentries: 0, busy: 0, fresh: false, kept: false });
 
 export class PaintballMatch implements GameMatch<K.View, K.Own, Input> {
   readonly seats: Seats<Player>;
@@ -60,13 +63,15 @@ export class PaintballMatch implements GameMatch<K.View, K.Own, Input> {
   readonly teams: boolean;
   readonly onHill: boolean;
   readonly night: boolean;
+  /** In Capture the Flag. */
+  readonly flags: Flags | null;
   /** Its `left` is in ticks. */
   readonly phase = new Phases<K.Phase>('ready', G.ticks(G.COUNTDOWN));
   ticks = 0;
   balls: Flying[] = [];
   nades: Gear.Nade[] = [];
   sentries: Gear.Sentry[] = [];
-  /** Splats, or ticks held, by team. They outlast whoever earned them. */
+  /** Splats, or ticks held, or captures, by team. They outlast whoever earned them. */
   tally: [number, number] = [0, 0];
   hill: K.Hill = { by: null, state: 'empty', holders: [] };
   result: string | null = null;
@@ -92,6 +97,7 @@ export class PaintballMatch implements GameMatch<K.View, K.Own, Input> {
     this.teams = G.isTeams(this.settings.mode);
     this.onHill = G.isHill(this.settings.mode);
     this.night = G.isNight(this.settings);
+    this.flags = G.isFlag(this.settings.mode) ? new Flags(this.world, h => this.say({ e: 'flag', ...h })) : null;
     this.seats = new Seats(ctx, make);
     this.seats.addPeople();
     const who = this.seats.people, order = shuffle([...who.keys()], rnd);
@@ -140,6 +146,7 @@ export class PaintballMatch implements GameMatch<K.View, K.Own, Input> {
     return ranked(robots, ...(this.teams ? [(p: Player) => n(p.team), (p: Player) => -n(p.team, people)] : []), p => -p.splats)[0];
   }
   private drop(p: Player) {
+    this.flags?.drop(p);
     this.seats.drop(p);
     this.sentries = this.sentries.filter(s => s.by !== p.id);
     this.nades = this.nades.filter(n => n.by !== p.id);
@@ -154,6 +161,7 @@ export class PaintballMatch implements GameMatch<K.View, K.Own, Input> {
     const p = this.find(id);
     if (!p) return;
     p.away = true; p.inbox.reset();
+    this.flags?.drop(p);
     if (p.alive) { p.alive = false; p.kept = true; }
     if (!this.phase.is('over')) this.holders();
   }
@@ -260,6 +268,7 @@ export class PaintballMatch implements GameMatch<K.View, K.Own, Input> {
     this.balls.push(...shots);
     for (const p of this.players) if (p.shield && !p.away && !baseAt(this.world, p.body.x, p.body.y, p.body.z)) p.shield--;
     if (this.onHill) this.hold();
+    for (const p of this.flags?.tick(this.players) ?? []) { p.caps++; this.tally[p.team]++; }
     const goal = G.goalOf(this.settings);
     if (up || goal && this.tops().some(n => n >= goal)) this.finish();
   }
@@ -314,6 +323,7 @@ export class PaintballMatch implements GameMatch<K.View, K.Own, Input> {
     // Robots feel paint that a shield stops too, as people do.
     if (safe) { this.crew?.paint(at, this.find(by), b.from); return false; }
     p.alive = false; p.outs++; p.streak = 0; p.by = by; p.back = G.ticks(this.settings.respawn);
+    this.flags?.drop(p);
     this.outs.push({ x: p.body.x, y: p.body.y, z: p.body.z, ago: 0, tick: this.ticks });
     this.feed.push({ by, on: p.id }); this.newFeed++;
     if (this.feed.length > G.FEED_KEPT) this.feed.shift();
@@ -321,7 +331,7 @@ export class PaintballMatch implements GameMatch<K.View, K.Own, Input> {
     if (!mate) {
       const q = this.find(by);
       if (q) { q.splats++; if (!b.sentry) this.reward(q); }
-      if (this.teams && !this.onHill) this.tally[b.team]++;
+      if (this.teams && !this.onHill && !this.flags) this.tally[b.team]++;
     }
     return true;
   }
@@ -350,7 +360,7 @@ export class PaintballMatch implements GameMatch<K.View, K.Own, Input> {
     if (this.teams) this.tally[h.by]++;
   }
 
-  scoreOf(p: Player) { return this.onHill ? Math.floor(p.held * TICK + 1e-6) : p.splats; }
+  scoreOf(p: Player) { return this.onHill ? Math.floor(p.held * TICK + 1e-6) : this.flags ? p.caps : p.splats; }
   get teamScores(): [number, number] { return this.onHill ? this.tally.map(n => Math.floor(n * TICK + 1e-6)) as [number, number] : [...this.tally]; }
   private tops() { return this.teams ? this.teamScores : this.players.map(p => this.scoreOf(p)); }
   private finish() {
@@ -381,6 +391,7 @@ export class PaintballMatch implements GameMatch<K.View, K.Own, Input> {
     if (this.nades.length) view.nades = this.nades.map(n => ({ id: n.id, by: n.by, p: [K.mm(n.x), K.mm(n.y), K.mm(n.z)] }));
     if (this.sentries.length) view.sentries = this.sentries.map(s => ({ id: s.id, by: s.by, p: [K.mm(s.x), K.mm(s.y), K.mm(s.z)], yaw: K.mm(s.yaw), aim: K.mm(s.aim), pitch: K.mm(s.pitch), ...(s.left < G.SENTRY_ENDS ? { end: 1 as const } : {}) }));
     if (this.onHill) view.hill = { ...this.hill };
+    if (this.flags) view.flags = this.flags.list.map(f => ({ state: f.state, p: [K.mm(f.x), K.mm(f.y), K.mm(f.z)], ...(f.by ? { by: f.by } : {}), ...(f.state === 'dropped' ? { left: K.mm(f.left * TICK) } : {}) })) as K.View['flags'];
     // As it was before this view's events, which everyone gets anyway.
     if (this.full) view.full = {
       last: this.eventId - this.events.size,

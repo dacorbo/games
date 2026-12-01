@@ -66,7 +66,7 @@ test('alone with robots: splat one, be splatted, win, lose and go again', async 
 });
 
 test('alone with no robots there is nothing to forfeit, and it ends when time is up', () => {
-  for (const mode of [0, 1, 2, 3]) {
+  for (const mode of [0, 1, 2, 3, 4]) {
     const { m } = setup(1, { mode, robots: 0, minutes: 3 });
     for (let i = 0; i < 180 * 60 - 1; i++) m.tick();
     assert.equal(m.phase.name, 'play'); m.tick(); assert.equal(m.phase.name, 'over'); assert.equal(m.view().won!.length, 1);

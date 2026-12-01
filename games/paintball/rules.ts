@@ -6,7 +6,7 @@ import { TICK, defaultsOf, type GameInfo, type Setting } from '../../shared/prot
 /** In the order of MAPS in maps/index.ts. */
 export const MAP_NAMES = ['Old Town', 'Red Rock Quarry', 'Fort Paintball', 'Mill Creek'];
 export const SETTINGS = {
-  mode: { label: 'Mode', value: 0, options: [[0, 'Team Battle'], [1, 'Free-for-All'], [2, 'Capture the Hill'], [3, 'King of the Hill']] },
+  mode: { label: 'Mode', value: 0, options: [[0, 'Team Battle'], [1, 'Free-for-All'], [2, 'Capture the Hill'], [3, 'King of the Hill'], [4, 'Capture the Flag']] },
   map: { label: 'Map', value: -1, options: [[-1, 'Surprise me'], ...MAP_NAMES.map((n, i): [number, string] => [i, n])] },
   time: { label: 'Time of day', value: 0, options: [[0, 'Day'], [1, 'Night']] },
   minutes: { label: 'Match length', value: 5, options: [[3, '3 min'], [5, '5 min'], [8, '8 min'], [10, '10 min']] },
@@ -21,14 +21,15 @@ export const defaults = () => defaultsOf(SETTINGS) as Settings;
 export const INFO: GameInfo = {
   id: 'paintball', name: 'Paintball', players: [1, 8], settings: SETTINGS,
   tagline: 'Blocky paintball on a sunny day.',
-  about: 'First-person paintball over four blocky maps full of tunnels, rooftops and ladders. Splat the other side, or hold the hill. Teams or everyone for themselves, and alone you can practice against robots or just look around.',
+  about: 'First-person paintball over four blocky maps full of tunnels, rooftops and ladders. Splat the other side, hold the hill, or capture their flag. Teams or everyone for themselves, and alone you can practice against robots or just look around.',
 };
 
-export const TEAM_BATTLE = 0, FREE_FOR_ALL = 1, CAPTURE_HILL = 2, KING_HILL = 3;
-export const isTeams = (mode: number) => mode === TEAM_BATTLE || mode === CAPTURE_HILL;
+export const TEAM_BATTLE = 0, FREE_FOR_ALL = 1, CAPTURE_HILL = 2, KING_HILL = 3, CAPTURE_FLAG = 4;
+export const isTeams = (mode: number) => mode === TEAM_BATTLE || mode === CAPTURE_HILL || mode === CAPTURE_FLAG;
 export const isHill = (mode: number) => mode === CAPTURE_HILL || mode === KING_HILL;
-/** Points that end the match, or 0 for no limit. On the hill modes a point is a second held. */
-export const goalOf = (s: Settings) => s.goal * (isHill(s.mode) ? 4 : 1);
+export const isFlag = (mode: number) => mode === CAPTURE_FLAG;
+/** Points that end the match, or 0 for no limit. On the hill modes a point is a second held, and with flags it is a capture. */
+export const goalOf = (s: Settings) => isFlag(s.mode) ? s.goal / 5 : s.goal * (isHill(s.mode) ? 4 : 1);
 
 /** How many robots play when a match starts with this many people. */
 export const MOST = 8;
@@ -97,6 +98,9 @@ export const SENTRY_RANGE = 20, SENTRY_ARC = 20 * Math.PI / 180, SENTRY_TURN = 2
 export const SENTRY_LIFE = ticks(90), SENTRY_ENDS = ticks(10);
 /** Metres along the ground between sentries of one side, and from the walls of any base its owner may be kept out of. Without teams that is both. */
 export const SENTRY_GAP = 15, SENTRY_BASE = 10;
+
+/** How near a flag is touched, in metres, and how long a dropped one lies before it goes home by itself. */
+export const FLAG_REACH = 1.2, FLAG_HOME = ticks(20);
 
 // At night. Everyone has a flashlight and thermal binoculars, the standard gun lights up when they look down it, and the sniper's scope sees in the dark.
 export const isNight = (s: { time: number }) => s.time === 1;

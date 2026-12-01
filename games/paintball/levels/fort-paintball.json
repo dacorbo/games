@@ -101,6 +101,8 @@
     {"piece":"lantern-post","x":-18,"z":-6,"turn":3},
     {"piece":"lantern-post","x":-15,"z":10.6},
     {"piece":"lantern-post","x":15,"z":-10.6,"turn":2},
+    {"piece":"flag-stand","x":-32,"z":4},
+    {"piece":"flag-stand","x":32,"z":-4,"set":{"team":"blue"}},
     {"piece":"spawn-base","x":40,"z":-22,"turn":1,"set":{"team":"blue"}},
     {"piece":"spawn-base","x":-40,"z":22,"turn":3,"set":{"team":"red"}},
     {"piece":"tall-house","x":39,"z":27,"set":{"w":8,"roof":"flat","walls":"#f4ecd6","n":[[-1.2,1.7,0,2.3]],"west":[[1.5,1.7,0,2.3]],"e":[[1.8,1.5,1.1,2.2]],"s":[[2.6,1.5,1.1,2.2]],"upN":[[-1.8,1.5,1.1,2.2],[1.8,1.5,1.1,2.2]],"upWest":[[-1.8,1.5,1.1,2.2],[1.8,1.5,1.1,2.2]],"stair":"s"}},

@@ -469,12 +469,12 @@ test('the winner leaving over the final scores still won', () => {
 });
 
 test('every setting starts, on every map', () => {
-  for (const mode of [0, 1, 2, 3]) for (const map of [-1, 0, 1, 2, 3]) {
+  for (const mode of [0, 1, 2, 3, 4]) for (const map of [-1, 0, 1, 2, 3]) {
     // The third is in the room, but their connection is down.
     const t = testMatch({ ...paintball, start: ctx => { ctx.players()[2].connected = false; return paintball.start(ctx); } }, 3, { mode, map }), { m } = t;
     t.tick(240);
     const v = m.view();
-    assert.equal(v.players.length, 2); assert.equal(!!v.teams, G.isTeams(mode)); assert.equal(!!v.hill, G.isHill(mode));
+    assert.equal(v.players.length, 2); assert.equal(!!v.teams, G.isTeams(mode)); assert.equal(!!v.hill, G.isHill(mode)); assert.equal(!!v.flags, G.isFlag(mode));
     t.join(3); assert.equal(m.view().players.length, 3);
   }
 });

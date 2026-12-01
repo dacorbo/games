@@ -10,12 +10,12 @@ import type { Mood, Temper } from './temper.ts';
 
 type Spot = { x: number; y: number; z: number };
 
-/** Ways of playing. push: straight at where the other side should be. flank: there, the long way round. hold: a liked spot, watching. mate: with a teammate. roam: wherever. hill: on it. watch: somewhere that looks onto it. */
-export type Kind = 'push' | 'flank' | 'hold' | 'mate' | 'roam' | 'hill' | 'watch';
-export const KINDS: readonly Kind[] = ['push', 'flank', 'hold', 'mate', 'roam', 'hill', 'watch'];
+/** Ways of playing. push: straight at where the other side should be. flank: there, the long way round. hold: a liked spot, watching. mate: with a teammate. roam: wherever. hill: on it. watch: somewhere that looks onto it. raid: after the other side's flag. guard: near their own. */
+export type Kind = 'push' | 'flank' | 'hold' | 'mate' | 'roam' | 'hill' | 'watch' | 'raid' | 'guard';
+export const KINDS: readonly Kind[] = ['push', 'flank', 'hold', 'mate', 'roam', 'hill', 'watch', 'raid', 'guard'];
 
 export type Moment = {
-  teams: boolean; hill: boolean; sniper: boolean; sentry: boolean;
+  teams: boolean; hill: boolean; flags?: boolean; sniper: boolean; sentry: boolean;
   /** How ready they are to push, from daring(). */
   dare: number;
   /** A teammate is alive to go with. */
@@ -35,8 +35,11 @@ export function weigh(t: Temper, mood: Mood, n: Moment): Record<Kind, number> {
     roam: 0.25,
     hill: n.hill ? 1.6 + t.bold : 0,
     watch: n.hill ? 0.1 + 1.8 * t.patient * (t.range + t.high) / 2 + (n.sniper ? 0.8 : 0) : 0,
+    raid: n.flags ? 1.8 + 1.4 * t.bold : 0,
+    guard: n.flags ? 0.4 + 1.5 * t.patient + (n.sniper ? 0.6 : 0) + (n.sentry ? 1.5 : 0) : 0,
   };
   if (n.hill) { w.push *= 0.4; w.flank *= 0.4; w.hold = 0; w.mate *= 0.5; w.roam = 0; }
+  if (n.flags) { w.push *= 0.3; w.flank *= 0.5; w.hold *= 0.2; w.mate *= 0.8; w.roam = 0; }
   if (n.sniper) { w.push *= 0.3; w.flank *= 0.5; w.mate *= 0.5; }
   // On a streak the bold push harder and the careful sit tighter. Just splatted, the bold go back for more and the rest keep their heads down.
   const bold = t.bold > t.patient;

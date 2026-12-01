@@ -52,6 +52,7 @@ piece('Mine and sewer dressing', 'underground', 'Timber prop', { h: num(2.65, 1,
 piece('Mine and sewer dressing', 'underground', 'Barrel store', {}, k => { barrel(k, -0.5, 0, 0); barrel(k, 0.5, 0.1, 0); barrel(k, 0, -0.9, 0); barrel(k, 0, -0.1, 1.1); });
 
 piece('Gameplay markers', 'marker', 'Hill zone', { w: num(5, 3, 12), d: num(5, 3, 12) }, (k, v) => k.zone(0, 0, 0, v.w, v.d));
+piece('Gameplay markers', 'marker', 'Flag stand', { team: choice<'red' | 'blue'>('red', 'red', 'blue') }, (k, v) => k.stand(v.team === 'red' ? 0 : 1, 0, 0));
 piece('Gameplay markers', 'marker', 'Team spawn', { team: choice<'red' | 'blue'>('red', 'red', 'blue'), facing: num(0, -180, 180, 5) }, (k, v) => k.spawn(v.team === 'red' ? 0 : 1, 0, 0, v.facing * Math.PI / 180));
 piece('Gameplay markers', 'marker', 'Free for all spawn', {}, k => k.scatter([[0, 0, 's']]));
 piece('Gameplay markers', 'marker', 'Flag', { c: colour(C.blue) }, (k, v) => k.flag(0, 0, 0, v.c));

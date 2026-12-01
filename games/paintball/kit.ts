@@ -1,5 +1,5 @@
 // Pieces maps are built from. x, z is a piece's middle and y its bottom unless said otherwise, and w, d its size along x and z.
-import { CAP, indexWorld, type Base, type Box, type Flag, type Ladder, type Lamp, type Palette, type Place, type Spawn, type Water, type World, type Zone } from './world.ts';
+import { CAP, indexWorld, type Base, type Box, type Flag, type Ladder, type Lamp, type Palette, type Place, type Spawn, type Stand, type Water, type World, type Zone } from './world.ts';
 
 export const C = { red: '#f0503c', blue: '#2f7de0', yellow: '#ffcf3f', cream: '#f4ecd6', wood: '#c98d4d', dark: '#a96f38', stone: '#b9b4a8', stone2: '#a19c92', dirt: '#c9a468', ink: '#2d3142', leaf: '#3f9148', leaf2: '#4faa52', leaf3: '#66bd5c', trunk: '#8c5a35', steel: '#8d97a8', floor: '#b58955', green: '#3f9148', grass: '#78bd4e', grass2: '#83c957' };
 export const SUNNY: Palette = { sky: '#7fd0f2', fog: '#a5def2', ground: C.grass, sun: '#fff0cf', hemiSky: '#e4f6ff', hemiGround: '#8aa05a' };
@@ -87,6 +87,7 @@ export class Kit {
   readonly spawns: Spawn[] = [];
   readonly scattered: Place[] = [];
   readonly bases: Base[] = [];
+  readonly stands: Stand[] = [];
   private hill: Zone | null = null;
   private h: Float64Array;
   private dug: (string | undefined)[];
@@ -416,6 +417,11 @@ export class Kit {
   }
   /** Side 0 red, 1 blue. Faces the middle of the map unless told otherwise. */
   spawn(side: 0 | 1, x: number, z: number, yaw = yawTo(x, z, 0, 0), y = this.floor(x, z)) { this.spawns.push({ x, y, z, yaw, side }); }
+  /** Where a side's flag stands: a plate to walk over. */
+  stand(side: 0 | 1, x: number, z: number, y = this.floor(x, z)) {
+    this.stands.push({ x, y, z, side });
+    this.deco(1.8, 0.05, 1.8, side ? C.blue : C.red, x, y, z); this.deco(1.4, 0.07, 1.4, C.stone, x, y, z);
+  }
   /** Where everyone comes in without teams, and the way they look. Best out of sight of each other, and clear of the bases and the hill. */
   scatter(l: [x: number, z: number, front: Side][]) { for (const [x, z, front] of l) this.scattered.push({ x, y: this.floor(x, z), z, yaw: yawOf(front) }); }
 
@@ -437,7 +443,7 @@ export class Kit {
   /** Builds round 0, 0 and puts it down turned clockwise, as seen from above, by quarters. Ground is dug as deep as it says, whatever `y` is. Keep x and z to whole metres for anything that digs. */
   placed(x: number, y: number, z: number, turn: number, f: () => void) {
     if (this.frame) throw new Error('Already placing something');
-    const lists = [this.boxes, this.ladders, this.waters, this.bases] as Span[][], points = [this.lamps, this.flags, this.spawns, this.scattered] as Spot[][];
+    const lists = [this.boxes, this.ladders, this.waters, this.bases] as Span[][], points = [this.lamps, this.flags, this.spawns, this.scattered, this.stands] as Spot[][];
     const from = lists.map(l => l.length), at = points.map(l => l.length), timbers = this.timbers.length, hill = this.hill, q = ((turn % 4) + 4) % 4;
     this.frame = { x, y, z, turn: q };
     try { f(); } finally { this.frame = null; }
@@ -493,7 +499,7 @@ export class Kit {
     }
     const clouds = [], far = Math.max(85, w * 0.95);
     for (let i = 0; i < 10; i++) { const a = (i + this.rnd(0, 0.7)) * 0.628; clouds.push({ x: Math.cos(a) * far, y: 26 + this.rnd(0, 12), z: Math.sin(a) * far, k: this.rnd(1.1, 1.7) }); }
-    return indexWorld({ name, w, d, terrain: { w, d, h: this.h, cap, soil: soils }, boxes: this.boxes, ladders: this.ladders, water: this.waters, lamps: this.lamps, flags: this.flags, zone: this.hill, spawns: this.spawns, scattered: this.scattered, bases: this.bases, palette, backdrop: { trees, clouds } });
+    return indexWorld({ name, w, d, terrain: { w, d, h: this.h, cap, soil: soils }, boxes: this.boxes, ladders: this.ladders, water: this.waters, lamps: this.lamps, flags: this.flags, zone: this.hill, spawns: this.spawns, scattered: this.scattered, bases: this.bases, stands: this.stands, palette, backdrop: { trees, clouds } });
   }
   /** Rectangles of columns that share a key. */
   private merge(key: (c: number) => string | undefined, put: (x0: number, z0: number, x1: number, z1: number, k: string) => void) {

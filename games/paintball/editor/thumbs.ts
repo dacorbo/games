@@ -34,6 +34,7 @@ export function partsOf(q: Piece): Part[] {
   for (const f of k.flags) { box(f.x, f.y, f.z, 0.12, 3, 0.12, '#f4ecd6'); box(f.x + 0.6, f.y + 2.1, f.z, 1.1, 0.8, 0.06, f.c); }
   const come = (p: { x: number; y: number; z: number; yaw: number }, c: string) => { box(p.x, p.y, p.z, 0.8, 0.08, 0.8, c); box(p.x, p.y + 0.08, p.z, 0.45, 1.5, 0.3, c); box(p.x - Math.sin(p.yaw) * 0.6, p.y, p.z - Math.cos(p.yaw) * 0.6, 0.25, 0.1, 0.25, '#fff6e0'); };
   for (const p of k.spawns) come(p, p.side ? '#2f7de0' : '#f0503c');
+  for (const f of k.stands) { box(f.x, f.y, f.z, 0.1, 2.5, 0.1, '#f4ecd6'); box(f.x + 0.6, f.y + 1.6, f.z, 1.1, 0.8, 0.06, f.side ? '#2f7de0' : '#f0503c'); }
   for (const p of k.scattered) come(p, '#f7c531');
   if (g.hill) box(g.hill.x, g.hill.y, g.hill.z, g.hill.w, 0.12, g.hill.d, '#f7c531');
   // One that only opens things is shown as the hole it makes.

@@ -120,6 +120,8 @@ export class Robot {
   private nest: Spot | null = null;
   /** Whether their flashlight is on, and ticks until they think again about that. */
   private torch = false; private dwell = 0;
+  /** Business with a flag that won't wait, as somewhere to run, and what it is. */
+  private errand: { what: string; to: Spot } | null = null;
   /** When they may next think again about where to put a sentry. */
   private mull = 0;
   constructor(c: Crew, id: number) {
@@ -140,7 +142,7 @@ export class Robot {
     if (this.life >= 1) { this.mood.sore = 1; this.mood.by = p.by; }
     this.life = p.life; this.hand.reset(p.yaw); this.mood.shaken = 0;
     this.foe = this.seen = this.burst = this.rest = this.still = this.shake = this.loiter = this.startle = this.swap = this.many = this.shy.id = 0;
-    this.last(null); this.rumour = this.peer = this.duck = this.act = this.plan = this.nest = null; this.reloading = false; this.was = { ...p.body };
+    this.last(null); this.rumour = this.peer = this.duck = this.act = this.plan = this.nest = this.errand = null; this.reloading = false; this.was = { ...p.body };
     this.aware.clear(); this.feet?.stop();
     // While out they watched whoever splatted them, so they know where that one is.
     if (by?.alive && by !== p) this.note(by.body);
@@ -157,6 +159,7 @@ export class Robot {
   hear(p: Player, o: Spot) {
     if (this.foe || this.c.m.ticks <= this.heard) return;
     this.heard = this.c.m.ticks + G.ticks(3); this.note(o);
+    if (this.errand) return;
     const guess = this.watch = { x: o.x + this.r(-3, 3), y: o.y, z: o.z + this.r(-3, 3) }, pl = this.plan;
     // Holding a spot, the patient turn to watch for whoever it was rather than go and look, and with the Sniper nearly everyone does.
     if (pl && pl.face !== null && this.waiting && this.chance(p.marker.gun === G.SNIPER ? 0.9 : 0.3 + 0.6 * this.temper.patient)) { pl.face = toward(p.body, guess); this.scan = 0; return; }
@@ -296,6 +299,7 @@ export class Robot {
     if (!this.feet && c.guide) this.feet = new Feet(c.guide.nav);
     this.mood.tick(); this.mood.hot = Math.min(1, p.streak / 3);
     if ((m.ticks + this.id * 5) % LOOK === 0) this.look(p);
+    if (m.flags && (m.ticks + this.id * 5) % LOOK === 0) this.duty(p);
     const foe = this.foe ? m.find(this.foe) : undefined, was = h.yaw;
     // Someone close in a fight is no time to be holding anything but the gun.
     const a0 = this.act;
@@ -397,6 +401,13 @@ export class Robot {
   private footwork(p: Player, foe: Player, d: number, sn: boolean, aiming: boolean): K.Control {
     const { c } = this, t = this.temper, s = this.skill, b = p.body, h = this.hand, dare = this.daring(p);
     if (this.hesitate > 0) { this.hesitate--; return K.IDLE; }
+    // With a flag to see to, they shoot on the run.
+    const f = this.feet;
+    if (this.errand && f) {
+      this.duck = null;
+      if (f.idle && Math.hypot(this.errand.to.x - b.x, this.errand.to.z - b.z) > 1) f.goTo(b, c.node(this.errand.to));
+      if (f.ways.length) return f.control(b, h.yaw);
+    }
     // Reloading, the less daring get behind something.
     const reload = p.marker.reload > 0;
     if (reload && !this.reloading && !this.duck && this.chance(0.3 + 0.65 * (1 - dare))) this.hide(p, foe, p.marker.reload / 60);
@@ -431,6 +442,7 @@ export class Robot {
 
   /** No foe in sight: after someone lost, towards something heard, or about the field, looking about as they go. */
   private wander(p: Player): K.Control {
+    if (this.errand) { this.last(null); this.duck = null; }
     const { c } = this, t = this.temper, h = this.hand, b = p.body, f = this.feet, tr = this.trace;
     let buttons = 0, k: K.Control = K.IDLE;
     if (p.marker.ammo < Math.round((3 + 15 * t.tidy) * G.GUNS[p.marker.gun].hopper / G.HOPPER) && !p.marker.reload) buttons |= K.RELOAD;
@@ -539,6 +551,7 @@ export class Robot {
   /** Where to go when nothing more pressing calls: towards what was heard, or the next step of the plan, or a new plan. */
   private next(p: Player): number {
     const { c } = this, m = c.m;
+    if (this.errand) { this.loiter = this.errand.what === 'wait' ? G.ticks(1) : 0; return c.node(this.errand.to); }
     if (this.rumour) return c.node(this.rumour);
     let pl = this.plan;
     // A sentry just earned is worth a rethink, but not every moment when there is nowhere it is allowed.
@@ -547,6 +560,7 @@ export class Robot {
       if (pl?.legs.length) { const n = pl.legs.shift()!; if (!pl.legs.length) this.loiter = pl.stay; return n; }
       if (pl && m.ticks < pl.end) {
         if (pl.kind === 'hill') { this.loiter = G.ticks(this.r(1, 3)); return c.hill(); }
+        if (pl.kind === 'raid') return c.node(m.flags!.list[1 - p.team]);
         const n = pl.kind === 'mate' ? this.follow(p, pl) : -1;
         if (n >= 0) return n;
       }
@@ -563,7 +577,7 @@ export class Robot {
       if (q) { taken[q.kind] = (taken[q.kind] ?? 0) + 1; if (q.spot >= 0) held.push(c.at(q.spot)); }
     }
     const burnt = n >= 2 && Math.hypot(d[n - 1].x - d[n - 2].x, d[n - 1].z - d[n - 2].z) < 10 ? d[n - 1].kind : null;
-    let kind = choose(weigh(t, this.mood, { teams: m.teams, hill: m.onHill, sniper: sn, sentry: p.sentries > 0, dare: this.daring(p), mate: mates.length > 0, burnt, taken }), c.rnd);
+    let kind = choose(weigh(t, this.mood, { teams: m.teams, hill: m.onHill, flags: !!m.flags, sniper: sn, sentry: p.sentries > 0, dare: this.daring(p), mate: mates.length > 0, burnt, taken }), c.rnd);
     // A sentry on the hill modes is for covering the hill.
     if (p.sentries && m.onHill && m.ticks >= this.mull - G.ticks(10)) kind = 'watch';
     const to = this.front(p), pl: Plan = { kind, legs: [], spot: -1, stay: G.ticks(this.r(0.3, 1.5)), face: null, end: 0, mate: 0, to, placed: false };
@@ -572,7 +586,14 @@ export class Robot {
     else if (kind === 'flank') { const via = flank(c.guide!, b, to, this.chance(0.5) ? 1 : -1, c.rnd); pl.legs = via >= 0 ? [via, c.node(to)] : [c.node(to)]; }
     else if (kind === 'hold') { pl.spot = perch(c.guide!, b, to, t, sn, [...d, ...held], c.rnd); pl.legs = [pl.spot]; pl.stay = hold(); }
     else if (kind === 'watch') { pl.spot = overlook(c.guide!, p.sentries > 0 ? (x, z) => !c.crowded(p, x, z) : null, c.rnd); if (pl.spot >= 0) { pl.legs = [pl.spot]; pl.stay = hold(); } else { pl.kind = 'hill'; pl.end = m.ticks + G.ticks(this.r(20, 45)); } }
-    else if (kind === 'hill') pl.end = m.ticks + G.ticks(this.r(20, 45));
+    else if (kind === 'raid') {
+      // The long way round as often as straight there.
+      const at = m.flags!.list[1 - p.team], via = this.chance(0.5) ? flank(c.guide!, b, at, this.chance(0.5) ? 1 : -1, c.rnd) : -1;
+      pl.end = m.ticks + G.ticks(this.r(20, 45)); pl.legs = via >= 0 ? [via, c.node(at)] : [c.node(at)]; pl.stay = 0;
+    } else if (kind === 'guard') {
+      const s = m.flags!.stands[p.team], a = this.r(0, 6.283), d = this.r(3, 9);
+      pl.spot = c.node({ x: s.x + Math.cos(a) * d, y: s.y, z: s.z + Math.sin(a) * d }); pl.legs = [pl.spot]; pl.stay = hold(); pl.to = camp(m.world, 1 - p.team);
+    } else if (kind === 'hill') pl.end = m.ticks + G.ticks(this.r(20, 45));
     else if (kind === 'mate') {
       // The nearest, and a person rather than a robot.
       let near = Infinity;
@@ -581,11 +602,28 @@ export class Robot {
     } else { pl.legs = [c.somewhere(b)]; pl.stay = this.chance(0.3 + 0.3 * t.patient) ? G.ticks(this.r(0.3, 1.2)) : 0; }
     return pl;
   }
+  /** Looks to the flags: home with theirs, after one that has just been dropped, or after whoever has their own. Everyone is shown where the flags are. */
+  private duty(p: Player) {
+    const { c } = this, fl = c.m.flags!, b = p.body, was = this.errand, own = fl.list[p.team], theirs = fl.list[1 - p.team];
+    const far = (s: Spot) => Math.hypot(s.x - b.x, s.z - b.z), near = (s: Spot) => !c.mates(p).some(o => Math.hypot(o.body.x - s.x, o.body.z - s.z) < far(s));
+    const go = (what: string, { x, y, z }: Spot) => ({ what, to: { x, y, z } });
+    this.errand = null;
+    if (theirs.by === p.id) this.errand = own.state === 'dropped' ? go('fetch', own) : own.state === 'home' ? go('home', fl.stands[p.team]) : go('wait', fl.stands[p.team]);
+    else if (own.state === 'dropped' && (far(own) < 15 || near(own))) this.errand = go('fetch', own);
+    else if (own.state === 'carried' && (far(own) < 25 || near(own))) this.errand = go('chase', own);
+    else if (theirs.state === 'dropped' && (far(theirs) < 15 || near(theirs))) this.errand = go('grab', theirs);
+    else if (theirs.state === 'home' && this.plan?.kind === 'raid' && far(theirs) < 12) this.errand = go('grab', theirs);
+    const e = this.errand;
+    // Off at once on something new, and again when whoever they are after has got away from where they were headed.
+    if (e && (!was || was.what !== e.what || Math.hypot(was.to.x - e.to.x, was.to.z - e.to.z) > 6)) { this.feet?.stop(); this.loiter = 0; this.rumour = null; }
+    else if (e && was && !this.feet?.idle) e.to = was.to;
+  }
   /** Where the other side is likely to be: where they were seen or heard lately, else their side of the field, or the hill. */
   private front(p: Player): Spot {
     const { c } = this, m = c.m, fresh = this.intel.filter(s => m.ticks - s.at < G.ticks(25));
     if (fresh.length && this.chance(0.8)) return fresh[fresh.length - 1 - Math.floor(c.rnd() ** 2 * fresh.length)];
     if (m.onHill) return m.world.zone;
+    if (m.flags) return m.flags.list[1 - p.team];
     if (m.teams) { const s = camp(m.world, 1 - p.team), f = this.r(0.35, 0.75); return { x: s.x * f + this.r(-6, 6), y: 0, z: s.z * f + this.r(-6, 6) }; }
     return c.at(c.somewhere(p.body));
   }

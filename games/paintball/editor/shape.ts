@@ -69,7 +69,7 @@ function measure(q: Piece, set?: Record<string, unknown>): Shape {
     if ((b as { hide?: boolean }).hide && q.layer !== 'marker') continue;
     rects.push([b.x0, b.z0, b.x1, b.z1]); y0 = Math.min(y0, b.y0); y1 = Math.max(y1, b.y1);
   }
-  for (const p of [...k.lamps, ...k.flags, ...k.spawns, ...k.scattered]) { points.push([p.x, p.z]); rects.push([p.x - 0.5, p.z - 0.5, p.x + 0.5, p.z + 0.5]); y1 = Math.max(y1, p.y + 0.5); }
+  for (const p of [...k.lamps, ...k.flags, ...k.spawns, ...k.scattered, ...k.stands]) { points.push([p.x, p.z]); rects.push([p.x - 0.5, p.z - 0.5, p.x + 0.5, p.z + 0.5]); y1 = Math.max(y1, p.y + 0.5); }
   const zone = (k as unknown as { hill: { x: number; z: number; w: number; d: number } | null }).hill;
   if (zone) rects.push([zone.x - zone.w / 2, zone.z - zone.d / 2, zone.x + zone.w / 2, zone.z + zone.d / 2]);
   // Ground it dug, coloured or roofed, merged along each row.

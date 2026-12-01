@@ -62,7 +62,7 @@ export type PlayerView = {
   team: number;
   /** Which of OUTFIT_NAMES they wear. */
   outfit: number;
-  /** Their own points: splats, or on the hill modes seconds held. */
+  /** Their own points: splats, or on the hill modes seconds held, or with flags captures. */
   score: number; splats: number; outs: number;
   f: number;
   /** [x, y, z, yaw, pitch], rounded. Left out when not ALIVE. AWAY players are never ALIVE. */
@@ -95,6 +95,8 @@ export type GameEvent = { id: number } & (
   | ({ e: 'out' } & Splat)
   /** Someone came back or came in. */
   | { e: 'back'; on: number; at: Vec }
+  /** Something happened to team `of`'s flag. `by` is 0 if it went home by itself. */
+  | { e: 'flag'; of: 0 | 1; by: number; did: FlagDid }
   /** The hill changed hands (see Hill.by). */
   | { e: 'hill'; by: number }
   | { e: 'reload'; by: number });
@@ -107,6 +109,12 @@ export type Hill = {
   state: 'held' | 'contested' | 'empty';
   holders: number[];
 };
+
+export type FlagState = 'home' | 'carried' | 'dropped';
+/** take: carried off. drop: let go of. home: put back on its stand. score: brought to the other side's stand, which puts it back on its own. */
+export type FlagDid = 'take' | 'drop' | 'home' | 'score';
+/** One side's flag. */
+export type FlagView = { state: FlagState; p: Vec; /** Who carries it. */ by?: number; /** Seconds until it goes home by itself, when dropped. */ left?: number };
 
 /** Everything that otherwise only arrives as events. Sent to everyone in the next view after join() or watch(): replace what you have with it. */
 export type Full = {
@@ -134,6 +142,8 @@ export type View = {
   teams?: [number, number];
   /** On hill modes. */
   hill?: Hill;
+  /** Red's flag and blue's, in Capture the Flag. */
+  flags?: [FlagView, FlagView];
   /** Grenades in the air. Left out if there are none. */
   nades?: { id: number; by: number; p: Vec }[];
   /** `yaw` is the middle of its arc, `aim` and `pitch` are where it points, and `end` is there once it is about to go. Left out if there are none. */

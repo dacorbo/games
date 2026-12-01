@@ -1,6 +1,6 @@
 import * as G from './rules.ts';
 import { C } from './look.ts';
-import { POSE, cloth, fighter, grenade, hands, sentry, type Hold, type Pose } from './models.ts';
+import { POSE, cloth, fighter, grenade, hands, sentry, banner, type Hold, type Pose } from './models.ts';
 import { Sketch } from './sketch.ts';
 import { chance } from './chance.ts';
 import { ramp, type Kit, type Picture, type Step, type Tutorial } from '../../shared/client/tutorial.ts';
@@ -162,6 +162,20 @@ const hill = (team: boolean) => pic(7, 1.6, (k, t) => {
   k.tag(contested ? 'Contested: nobody scores' : `${team ? 'Red holds' : 'Held'}: +${secs}`, 500, 505, { size: 5, color: contested ? C.yellow : C.navy, ink: contested ? C.navy : '#fff' });
 });
 
+const flags = pic(6, 1.6, (k, t) => {
+  const got = t > 1.4, home = t > 4.4, x = t < 1.4 ? 1.2 + t * 1.4 : Math.max(-3.2, 3.2 - (t - 1.4) * 2.14), run = t < 4.4;
+  field(k, s => {
+    s.look(0, 4.4, 9, 0, 1.2, 0, 46); ground(s); fence(s, -13); tree(s, -8, -8, 1.4); tree(s, 8, -9, 1.2);
+    s.layer = 1; for (const [a, c] of [[-3.2, BLUE], [3.2, RED]] as const) s.rig.reset().up(1.8, 0.1, 1.8, c, a, 0, 0);
+    s.layer = 2; banner(s.rig.reset().move(-3.2, 0.1, -0.5), BLUE, 1, t);
+    if (!got || home) banner(s.rig.reset().move(3.2, 0.1, -0.5), RED, 0, t);
+    else banner(s.rig.reset().move(x + 0.4, 0.6, 0), RED, 0, t);
+    s.layer = 3; man(s, x, 0, 0.1, got ? Math.PI / 2 : -Math.PI / 2, { c: BLUE, team: 1, stride: t * 9, pace: run ? 0.8 : 0 });
+    s.paint();
+  });
+  k.tag(home ? 'Captured: +1' : got ? 'Bring it to your stand' : 'Take their flag', 500, 505, { size: 5, color: C.navy, ink: '#fff' });
+});
+
 /** In the dark: what a light shows, and who can see it. */
 const dark = (key: string) => pic(5, 1.6, (k, t) => {
   const on = t > 0.8 && t < 4, { g } = k;
@@ -183,7 +197,7 @@ const heat = pic(5, 2, (k, t) => {
 });
 
 export function tutorial(all: Settings): Tutorial {
-  const s = all as G.Settings, team = G.isTeams(s.mode), hills = G.isHill(s.mode), goal = G.goalOf(s), side = team ? 'your team' : 'you';
+  const s = all as G.Settings, team = G.isTeams(s.mode), hills = G.isHill(s.mode), flag = G.isFlag(s.mode), goal = G.goalOf(s), side = team ? 'your team' : 'you';
   const after: Step[] = [
     { title: 'Find your way', text: 'It’s dark. Lanterns and lamps glow faintly, and you can make out little else. Press [T] for your **flashlight**. Its beam is wide, but everyone can see it shining, and who is holding it.', picture: dark('T') },
     { title: 'Look for heat', text: 'Everyone carries **thermal binoculars**. Press [4], then hold the right mouse button or press [F] to look through them. People show up white, even in the dark, but you can’t tell whose side they’re on, your view is narrow, and you can’t shoot. Nobody sees a light from them.', picture: heat },
@@ -195,10 +209,14 @@ export function tutorial(all: Settings): Tutorial {
       : { title: 'Everyone for themselves', text: 'You wear your own colour, and so does your paint.', picture: everyone },
     ...(s.robots ? [{ title: 'Practice', text: `Alone, you play against **${G.robotsFor(s, 1)}** ${['slow and clumsy', 'decent', 'sharp'][s.skill]} robot${G.robotsFor(s, 1) === 1 ? '' : 's'}. They see and hear only what you would. ${s.robots < 0 ? 'With two or more people they stay out of it.' : 'They play when there are more people too, and give up their places when there is no room.'}`, picture: everyone }] : [{ title: 'Practice', text: 'Alone and with no robots, the field is yours to look around and shoot at until time is up.', picture: walk }]),
     ...(hills ? [{ title: 'Hold the hill', text: `Stand inside the yellow outline by the flag. Each second ${side} hold it alone is a point. While anyone else is in it too, nobody scores. The marker on your screen shows the way and who has it.`, picture: hill(team) }] : []),
+    ...(flag ? [
+      { title: 'Capture their flag', text: 'Walk into the other team’s flag to take it, and carry it to your own stand. It only counts while **your own flag is there**. Taking one ends your protection, and you can’t take it into your base: it drops at the door.', picture: flags },
+      { title: 'Win yours back', text: `Splat whoever has your flag and they drop it. Touch it to send it home, before one of them picks it up again. Left alone, it goes home after **${G.FLAG_HOME / 60} seconds**. Markers on your screen show everyone where both flags are.`, picture: flags },
+    ] : []),
     { title: 'Getting splatted', text: `**One hit** and you’re splatted. You’re back ${s.respawn} seconds later, after watching whoever got you, ${team ? 'in your base. Only your team can go in, and no paint gets in or out. Once you leave' : 'somewhere else on the map, away from everyone. At first'}, nothing can hurt you for ${team ? G.SHIELD : G.SOLO_SHIELD} seconds or until you shoot, throw a grenade or place a sentry.`, picture: out(s.respawn) },
   ];
   return {
-    goal: hills ? `Hold the hill for as many seconds as you can. ${team ? 'Every second one team has it alone scores a point' : 'Every second you have it alone is a point'}. ${goal ? `First to **${goal}**, or the most` : 'The most'} after ${s.minutes} minutes wins.` : `Splat ${team ? 'the other team' : 'everyone'} with paintballs. ${goal ? `First to **${goal}** splats, or the most` : 'The most splats'} after ${s.minutes} minutes wins.`,
+    goal: flag ? `Bring the other team’s flag to your own stand. ${goal ? `First to **${goal}** captures, or the most` : 'The most captures'} after ${s.minutes} minutes wins.` : hills ? `Hold the hill for as many seconds as you can. ${team ? 'Every second one team has it alone scores a point' : 'Every second you have it alone is a point'}. ${goal ? `First to **${goal}**, or the most` : 'The most'} after ${s.minutes} minutes wins.` : `Splat ${team ? 'the other team' : 'everyone'} with paintballs. ${goal ? `First to **${goal}** splats, or the most` : 'The most splats'} after ${s.minutes} minutes wins.`,
     controls: [['Move', '[W] [A] [S] [D] or arrows'], ['Look and fire', 'Mouse, click'], ['Jump, crouch', '[Space], and [C] or [Shift]'], ['Reload', '[R]. It also happens when you run out'], ['Zoom, throw or place', 'Right-click, or [F]'], ['Hotbar', `[1] to [${G.isNight(s) ? 4 : 3}], or [Q] for the next. [1] again switches guns while you can choose a gun`], ...(G.isNight(s) ? [['Flashlight', '[T], Up on a controller, or Light on a touch screen'] as [string, string]] : []), ['See yourself', '[V], Down on a controller, or View on a touch screen. Again to face yourself, and again for first person'], ['Scores, menu', 'Hold [Tab], and [Esc]'], ['Controller', 'Sticks move and look, RT fires, A jumps, B crouches, X reloads, LT zooms, throws or places, LB picks the next item, Y shows scores'], ['Touch', 'Drag on the left to move and on the right to look, with buttons for the rest']],
     chapters: [
       { title: 'Playing', steps: [
@@ -217,7 +235,7 @@ export function tutorial(all: Settings): Tutorial {
         { title: 'Go underground', text: 'Every field has tunnels. They’re a safe way across until someone is waiting at the other end.', picture: under },
       ] },
       ...(G.isNight(s) ? [{ title: 'At night', steps: after }] : []),
-      { title: hills ? 'Scoring' : 'Teams and scores', steps: modes },
+      { title: hills || flag ? 'Scoring' : 'Teams and scores', steps: modes },
     ].map(c => ({ ...c, title: c.title === 'Teams and scores' && !team ? 'Scores' : c.title })),
     tips: ['Choose what you wear in the menu, with [Esc]. Everyone sees it.', 'Paint stays where it lands, so you can see where people have been shooting.', 'Other players’ names only show when you can see them and aim near them.' + (team ? ' Your own team’s always show.' : ''), 'Steps up to about knee height need no jump.', ...(hills ? ['The flag takes the colour of whoever held the hill last.'] : []), ...(s.map < 0 ? ['The map is a surprise each match.'] : [])],
   };

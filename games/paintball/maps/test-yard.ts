@@ -35,6 +35,7 @@ export function testYard() {
   k.box(4, 0.4, 2, C.steel, -2, 1.3, -18); k.off(4, 1.3, 0.3, C.steel, -2, 0, -19.2); k.off(4, 1.3, 0.3, C.steel, -2, 0, -16.8); k.box(1.2, 1.1, 2, C.steel, -4.6, 0, -18); 
   k.barrier(0.2, 2, 2, 4, 0, -20);
   k.zone(-12.5, 6, 0, 4, 4, { fx: 1.5, fz: 1.5 });
+  k.stand(0, -20, -26); k.stand(1, 20, 26);
   for (let i = 0; i < 8; i++) { k.spawn(0, -29 + i * 2, -28); k.spawn(1, 14 + i * 2, 28); }
   return k.done();
 }

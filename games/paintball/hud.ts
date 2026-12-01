@@ -26,10 +26,10 @@ const Score = ({ cls, side: s }: { cls: string; side: Score | null }) =>
   s && h('span', { class: cls, style: { background: s.color, color: s.team < 0 ? (dark(s.color) ? '#fff' : '#20283a') : undefined }, 'aria-label': G.TEAM_NAMES[s.team] }, h(Badge, { team: s.team }), s.team < 0 ? s.score : h('em', null, s.score));
 type Slot = { key: number; name: string; n: number | null; on: boolean };
 type Bar = { slots: Slot[]; streak: number; light: boolean | null };
-type Board = { groups: { label: string; color?: string; rows: (Who & { id: number; me: boolean; away: boolean; nums: (string | number)[] })[] }[]; hill: boolean };
+type Board = { groups: { label: string; color?: string; rows: (Who & { id: number; me: boolean; away: boolean; nums: (string | number)[] })[] }[]; /** What heads the points, where they aren't splats. */ points: string | null };
 /** Both teams in one table, so that their columns line up. */
-const Table = ({ groups, hill }: Board) => h('table', null, groups.map((g, i) => h('tbody', { key: i },
-  h('tr', { class: 'head', style: { background: g.color } }, h('th', null, g.label), ['Hill', 'Splats', 'Out'].slice(hill ? 0 : 1).map(s => h('td', null, s))),
+const Table = ({ groups, points }: Board) => h('table', null, groups.map((g, i) => h('tbody', { key: i },
+  h('tr', { class: 'head', style: { background: g.color } }, h('th', null, g.label), [...(points ? [points] : []), 'Splats', 'Out'].map(s => h('td', null, s))),
   g.rows.map(p => h('tr', { key: p.id, class: `${p.me ? 'me ' : ''}${p.away ? 'away' : ''}` },
     h('th', null, p.team >= 0 ? h(Badge, { team: p.team }) : h('i', { class: 'dot', style: { background: p.color } }), p.name),
     p.nums.map(n => h('td', null, n)))))));
@@ -85,7 +85,8 @@ export class Hud {
   private ammo = el('div', 'pb-ammo', el('div', '', ...this.cells), this.count);
   private scope = el('div', 'pb-scope');
   private lenses = el('div', 'pb-lenses');
-  private mark = el('div', 'pb-mark', el('i', ''), el('span', ''));
+  /** The hill's marker, or one for each flag. */
+  private marks = [0, 1].map(() => el('div', 'pb-mark', el('i', ''), el('span', '')));
   private tags = new Map<number, HTMLElement>();
   private tagBox = el('div', 'pb-tags');
   private splash = document.createElement('canvas');
@@ -100,9 +101,9 @@ export class Hud {
   constructor(stage: HTMLElement, signal: AbortSignal, people: () => readonly Person[], myId: number, choose: (g: G.Gun) => void) {
     this.people = people; this.myId = myId; this.signal = signal;
     this.splash.className = 'pb-splash'; this.splash.hidden = true;
-    for (const e of [this.scope, this.lenses, this.splash, this.cross, this.tagBox, this.mark]) e.ariaHidden = 'true';
+    for (const e of [this.scope, this.lenses, this.splash, this.cross, this.tagBox, ...this.marks]) e.ariaHidden = 'true';
     stage.append(this.root);
-    this.root.append(this.scope, this.lenses, this.tagBox, this.mark, this.splash, this.cross);
+    this.root.append(this.scope, this.lenses, this.tagBox, ...this.marks, this.splash, this.cross);
     this.top = this.part<{ left: Score | null; right: Score | null; time: string; hurry: boolean }>('pb-top', m => [
       h(Score, { cls: 'l', side: m.left }), h('b', { class: m.hurry ? 'hurry' : '' }, m.time), h(Score, { cls: 'r', side: m.right }),
     ]);
@@ -213,22 +214,38 @@ export class Hud {
       if (h.by === null) return 'Nobody holds the hill';
       return h.state === 'held' ? `${who} ${who === 'You' ? 'hold' : 'holds'} the hill` : `${who} held the hill`;
     }
+    const said = this.flagLine(s, me);
+    if (said) return said;
     if (s.safe) return 'Safe: no paint gets in or out';
     if (s.own.shield && me && s.alive) return 'Protected until you shoot';
     return goal ? `First to ${goal}` : '';
   }
-  private rows({ v, myId }: State): Board {
-    const hill = G.isHill(v.mode), group = (label: string, list: K.PlayerView[], color?: string) => ({ label, color, rows: ranked(list, p => p.score, p => p.splats, p => -p.outs).map(p =>
-      ({ id: p.id, name: this.name(p.id), team: p.team, color: colorOf(p), me: p.id === myId, away: !!(p.f & K.AWAY), nums: [...(hill ? [`${p.score}s`] : []), p.splats, p.outs] })) });
-    return { hill, groups: G.isTeams(v.mode) ? [G.RED, G.BLUE].map(t => group(`${G.TEAM_NAMES[t]} ${v.teams?.[t] ?? 0}`, v.players.filter(p => p.team === t), G.TEAM_COLORS[t])) : [group(G.SETTINGS.mode.options[v.mode][1], v.players)] };
+  /** What there is to do about the flags, or nothing while both are home. */
+  private flagLine({ v, myId, spectating }: State, me: K.PlayerView | undefined): string {
+    if (!v.flags) return '';
+    const name = (t: number) => (spectating || !me ? `the ${G.TEAM_NAMES[t]} flag` : t === me.team ? 'your flag' : 'their flag');
+    const t = me?.team === G.BLUE ? 1 : 0, own = v.flags[t], theirs = v.flags[1 - t];
+    if (!spectating && theirs.by === myId) return own.state === 'home' ? 'Take their flag to your stand' : own.state === 'dropped' ? 'Return your flag so you can score' : 'You can’t score while they have your flag';
+    for (const i of [t, 1 - t]) {
+      const f = v.flags[i], n = name(i);
+      if (f.state === 'carried') return `${this.name(f.by!)} has ${n}`;
+      if (f.state === 'dropped') return `${n[0].toUpperCase()}${n.slice(1)} is on the ground`;
+    }
+    return '';
   }
-  /** The hill's marker, always in reach of the eye. */
-  hill(on: boolean, x: number, y: number, edge: boolean, c: string, label: string) {
-    show(this.mark, on);
+  private rows({ v, myId }: State): Board {
+    const hill = G.isHill(v.mode), flag = G.isFlag(v.mode), group = (label: string, list: K.PlayerView[], color?: string) => ({ label, color, rows: ranked(list, p => p.score, p => p.splats, p => -p.outs).map(p =>
+      ({ id: p.id, name: this.name(p.id), team: p.team, color: colorOf(p), me: p.id === myId, away: !!(p.f & K.AWAY), nums: [...(hill ? [`${p.score}s`] : flag ? [p.score] : []), p.splats, p.outs] })) });
+    return { points: hill ? 'Hill' : flag ? 'Flags' : null, groups: G.isTeams(v.mode) ? [G.RED, G.BLUE].map(t => group(`${G.TEAM_NAMES[t]} ${v.teams?.[t] ?? 0}`, v.players.filter(p => p.team === t), G.TEAM_COLORS[t])) : [group(G.SETTINGS.mode.options[v.mode][1], v.players)] };
+  }
+  /** The hill's marker or a flag's, always in reach of the eye. */
+  mark(i: number, on: boolean, x: number, y: number, edge: boolean, c: string, label: string) {
+    const m = this.marks[i];
+    show(m, on);
     if (!on) return;
-    this.mark.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
-    css(this.mark, '--c', c); this.mark.classList.toggle('edge', edge);
-    text(this.mark.lastElementChild as HTMLElement, label);
+    m.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
+    css(m, '--c', c); m.classList.toggle('edge', edge);
+    text(m.lastElementChild as HTMLElement, label);
   }
   private used = new Set<number>();
   startTags() { this.used.clear(); }

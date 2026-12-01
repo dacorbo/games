@@ -16,12 +16,12 @@ export type MakePort = (hear: (r: Reply) => void, broke: (why: string) => void) 
 /** A heading for each check, as a map maker would put it. */
 export const HEADINGS: Record<Check, string> = {
   written: 'How it is written', builds: 'Building it', spawns: 'Spawns', sight: 'Spawns in sight of each other', reach: 'Places nobody can get to',
-  trap: 'Places with no way out', ladder: 'Ladders', hill: 'The hill', storeys: 'Underground and upstairs', walker: 'Where a walker gets stuck',
+  trap: 'Places with no way out', ladder: 'Ladders', hill: 'The hill', flags: 'The flag stands', storeys: 'Underground and upstairs', walker: 'Where a walker gets stuck',
 };
 /** What it is doing while it does it. */
 export const DOING: Record<Check, string> = {
   written: 'Reading it', builds: 'Building it', spawns: 'Looking at the spawns', sight: 'Looking at what the spawns can see', reach: 'Working out where feet can go',
-  trap: 'Looking for places with no way out', ladder: 'Trying the ladders', hill: 'Measuring the way to the hill', storeys: 'Counting storeys', walker: 'Sending a walker all over it',
+  trap: 'Looking for places with no way out', ladder: 'Trying the ladders', hill: 'Measuring the way to the hill', flags: 'Measuring the way to the flags', storeys: 'Counting storeys', walker: 'Sending a walker all over it',
 };
 /** Left to the faults list (shell.tsx), which already says them, live. The judge says nothing else while there are any. */
 export const WRITTEN: Check[] = ['written', 'builds'];

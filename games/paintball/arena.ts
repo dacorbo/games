@@ -10,7 +10,7 @@ import { Guns, Hud, Outfits } from './hud.ts';
 import { BEHIND as THIRD, INSIDE, FACING, FIRST, VIEWS, aimedAt, place, roomFor } from './behind.ts';
 import { FOV, Input, SENS, type Prefs } from './input.ts';
 import { colorOf, paintColor } from './look.ts';
-import { LAMP, OUT_FOR, POSE, cloth, fighter, grenade, hands, sentry, torch, type Hold, type Pose } from './models.ts';
+import { LAMP, OUT_FOR, POSE, cloth, fighter, grenade, hands, sentry, banner, torch, type Hold, type Pose } from './models.ts';
 import { Tension } from './tension.ts';
 import { Predictor } from './predict.ts';
 import { EYES, Field, HOT, SCOPE, THERMAL, type Beam } from './scene.ts';
@@ -283,6 +283,14 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
       }
       case 'back': { const b = body(e.on); b.out = -1; if (e.on === myId) cameAt = e.at; else sound(() => S.back, e.at[0], e.at[1], e.at[2], 0.4); break; }
       case 'hill': { const m = me0(v); tell(S.hill(m ? (teams() ? m.team === e.by : e.by === myId) : true)); break; }
+      case 'flag': {
+        if (replaying()) break;
+        const m = me0(v), ours = m?.team === e.of, good = e.did === 'home' ? ours : e.did === 'drop' ? ours : !ours, name = `${G.TEAM_NAMES[e.of]} flag`, who = e.by === myId ? 'You' : hud.name(e.by);
+        hud.say(e.did === 'home' ? e.by ? `${who} returned the ${name}` : `The ${name} is back home` : e.did === 'take' ? `${who} took the ${name}` : e.did === 'drop' ? `${who} dropped the ${name}` : `${who} captured the ${name}!`, now);
+        tell(e.did === 'score' && good ? S.earn : S.hill(!m || good));
+        if (e.did === 'take') { watched = e.by; focusAt = now; }
+        break;
+      }
       case 'reload': { const b = body(e.by); b.load = 0; if (e.by !== myId) sound(vol => S.reload(vol, reloadOf(player(e.by)?.f ?? 0)), b.x, b.y, b.z, 0.5); break; }
     }
   }
@@ -600,6 +608,16 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
       const c = !f.hill ? f.c : by === null ? f.c : teams() ? G.TEAM_COLORS[by] : colorOf(player(by));
       cloth(r.reset().move(f.x, f.y, f.z), c, team, still() ? 0 : now + f.x);
     }
+    // A flag goes about on its carrier's back, and leans where it was dropped.
+    snap!.flags?.forEach((f, i) => {
+      const d = f.by ? bodies.get(f.by) : undefined, [x, y, z] = f.p;
+      if (f.by === myId && ahead.me && !outside()) return;
+      field.light(d?.shown ? d.x : x, (d?.shown ? d.y : y) + 1.5, d?.shown ? d.z : z, scratch); t.light = scratch;
+      if (d?.shown && d.out < 0) r.reset().move(d.x, d.y, d.z).ry(d.yaw).move(0, d.crouch > 0.5 ? 0.1 : 0.55, 0.36);
+      else { r.reset().move(x, y, z).ry(i * Math.PI); if (f.state === 'dropped') r.rz(0.3); }
+      banner(r, G.TEAM_COLORS[i], i, still() ? 0 : now + i);
+    });
+    t.light = AIR;
     const m = ahead.me, h = field.hands;
     h.begin();
     if (!m || spectating) return;
@@ -718,15 +736,26 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
       hud.tag(p, x, y - 4, !clear, mate);
     }
     hud.endTags();
-    const hl = snap!.hill;
-    if (hl && snap!.phase !== 'over' && !(spectating && !watching)) {
-      const z = world!.zone, on = project(z.x, z.y + 2.2, z.z, w, h, v3), pad = 46, top = 120;
+    const seen = snap!.phase !== 'over' && !(spectating && !watching);
+    /** A marker over a place, kept on the screen. */
+    const mark = (i: number, px: number, py: number, pz: number, c: string, label = '') => {
+      const on = project(px, py, pz, w, h, v3), pad = 46, top = 120;
       let { x, y } = v3;
-      if (!on) { const dx = z.x - cam.x, dz = z.z - cam.z; x = dx * Math.cos(cam.yaw) - dz * Math.sin(cam.yaw) >= 0 ? w : 0; y = h * 0.55; }
+      if (!on) { const dx = px - cam.x, dz = pz - cam.z; x = dx * Math.cos(cam.yaw) - dz * Math.sin(cam.yaw) >= 0 ? w : 0; y = h * 0.55; }
       const cx = clamp(x, pad, w - pad), cy = clamp(y, Math.min(top, h * 0.25), h - pad * 2.4);
-      const c = hl.state === 'contested' ? '#ffcf3f' : hl.by === null ? '#f4ecd6' : teams() ? G.TEAM_COLORS[hl.by] : colorOf(player(hl.by));
-      hud.hill(true, cx, cy, cx !== x || cy !== y, c, `${Math.round(Math.hypot(z.x - cam.x, z.y + 1 - cam.y, z.z - cam.z))} m`);
-    } else hud.hill(false, 0, 0, false, '', '');
+      hud.mark(i, true, cx, cy, cx !== x || cy !== y, c, `${label}${Math.round(Math.hypot(px - cam.x, py - 1.2 - cam.y, pz - cam.z))} m`);
+    };
+    const hl = snap!.hill, off = (i: number) => hud.mark(i, false, 0, 0, false, '', '');
+    if (hl && seen) {
+      const z = world!.zone;
+      mark(0, z.x, z.y + 2.2, z.z, hl.state === 'contested' ? '#ffcf3f' : hl.by === null ? '#f4ecd6' : teams() ? G.TEAM_COLORS[hl.by] : colorOf(player(hl.by)));
+    } else for (const i of [0, 1]) {
+      const f = snap!.flags?.[i];
+      // You know where the one on your own back is.
+      if (!f || !seen || f.by === myId || spectating && f.by && f.by === watching) { off(i); continue; }
+      const d = f.by ? bodies.get(f.by) : undefined, [x, y, z] = d?.shown ? [d.x, d.y, d.z] : f.p;
+      mark(i, x, y + (f.by ? 3.2 : 2.9), z, G.TEAM_COLORS[i], f.state === 'carried' ? 'Taken ' : f.state === 'dropped' ? `${Math.ceil(f.left ?? 0)}s ` : '');
+    }
     const gap = m && P.isGun(input.item) ? P.spreadOf(m) * h / 2 / Math.tan(field.cam.fov * Math.PI / 360) : 0;
     hud.update({ v: snap!, gap, aim, own, now, myId, spectating, gun: m?.gun ?? G.STANDARD, item: input.item, scoped: alive && scoped(), thermal: alive && peers(), light: night ? litUp() : null, ammo: m?.ammo ?? 0, reload: m?.reload ?? 0, alive, watching, auto, scores: input.scores || boardOn, cam: !!chased, safe: !!m && !!baseAt(world!, m.x, m.y, m.z), pick: pickable() && !input.menu ? input.gun : null, settings });
     if (spectating) ctx.hint(`${watching ? `Watching ${hud.name(watching)}` : 'The whole field'}. ${forDevice({

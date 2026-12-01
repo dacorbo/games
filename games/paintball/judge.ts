@@ -6,8 +6,8 @@ import { buildLevel, faults, pieceFaults, type Level } from './level.ts';
 import { groundAt, overlaps, sees, type Spawn, type World } from './world.ts';
 
 /** Which check found a problem, in the order they run. */
-export type Check = 'written' | 'builds' | 'spawns' | 'sight' | 'reach' | 'trap' | 'ladder' | 'hill' | 'storeys' | 'walker';
-export const CHECKS: Check[] = ['written', 'builds', 'spawns', 'sight', 'reach', 'trap', 'ladder', 'hill', 'storeys', 'walker'];
+export type Check = 'written' | 'builds' | 'spawns' | 'sight' | 'reach' | 'trap' | 'ladder' | 'hill' | 'flags' | 'storeys' | 'walker';
+export const CHECKS: Check[] = ['written', 'builds', 'spawns', 'sight', 'reach', 'trap', 'ladder', 'hill', 'flags', 'storeys', 'walker'];
 export type Spot = { x: number; y: number; z: number };
 /** One thing wrong, and where on the map when there is somewhere. */
 export type Problem = { check: Check; text: string; at?: Spot };
@@ -93,6 +93,25 @@ export function* judgeSteps(l: Level): Generator<Progress, Problem[]> {
           if (!(d < 110)) say('hill', `${cap(spawn(s))} is ${m(d)} m from the hill, and none may be 110 m or more.`, s);
           if (!(d > 25)) say('hill', `${cap(spawn(s))} is only ${m(d)} m from the hill, and none may be 25 m or less.`, s);
         }
+      }
+    }
+
+    doing = 'flags';
+    yield { doing, done: 0.43 };
+    const stands = [0, 1].map(side => w.stands.filter(s => s.side === side));
+    for (const [side, list] of stands.entries()) if (list.length !== 1) say('flags', `The ${SIDE[side]} side has ${list.length} flag stands and needs one.`, list[1]);
+    if (stands.every(l => l.length === 1) && sides.every(l => l.length)) {
+      for (const [side, [s]] of stands.entries()) {
+        const what = `the ${SIDE[side]} flag stand at ${xz(s)}`;
+        if (w.bases.some(b => Math.hypot(Math.max(b.x0 - s.x, 0, s.x - b.x1), Math.max(b.z0 - s.z, 0, s.z - b.z1)) < 6)) say('flags', `${cap(what)} is within 6 m of a base. Move it out where it can be fought over.`, s);
+        if (!P.fits(w, s.x, s.y, s.z)) say('flags', `${cap(what)} has no room to stand.`, s);
+      }
+      /** How far a side has to go to a stand, on average, or NaN if one of its spawns has no way there. */
+      const way = (side: number, to: Spot) => { let sum = 0; for (const s of sides[side]) { const it = N.pathSteps(nav, at(s), at(to), undefined, side); let r = it.next(); while (!r.done) r = it.next(); if (!r.value) return NaN; let q: Spot = s; for (const t of r.value) { sum += Math.hypot(t.x - q.x, t.y - q.y, t.z - q.z); q = t; } } return sum / sides[side].length; };
+      for (const [whose, most, to] of [['its own', 4, (s: number) => s], ['the other side’s', 5, (s: number) => 1 - s]] as const) {
+        const [a, b] = [0, 1].map(side => way(side, stands[to(side)][0]));
+        for (const [side, d] of [a, b].entries()) if (Number.isNaN(d)) say('flags', `There is no way for the ${SIDE[side]} side to ${whose} flag stand.`, stands[to(side)][0]);
+        if (Math.abs(a - b) >= most) say('flags', `The red side has ${m(a)} m to go to ${whose} flag stand and blue ${m(b)} m. They must be within ${most} m of each other.`);
       }
     }
 

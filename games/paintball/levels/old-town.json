@@ -256,6 +256,8 @@
     {"piece":"lantern-post","x":-39,"z":16,"turn":3},
     {"piece":"lantern-post","x":-12.6,"z":18,"turn":3},
     {"piece":"lantern-post","x":12.6,"z":-18,"turn":1},
+    {"piece":"flag-stand","x":-36,"z":-19},
+    {"piece":"flag-stand","x":36,"z":19,"set":{"team":"blue"}},
     {"piece":"spawn-base","x":-38,"z":-39},
     {"piece":"spawn-base","x":38,"z":39,"turn":2,"set":{"team":"blue"}},
     {"piece":"free-for-all-spawn","x":-43,"z":42,"turn":2},
