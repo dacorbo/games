@@ -56,7 +56,7 @@ export const GROUND_ACCEL = 60, AIR_ACCEL = 14;
 /** How close a player's middle may come to the edge of the world. */
 export const EDGE = 0.5;
 
-// The marker and its balls.
+// The standard gun and its balls.
 export const HOPPER = 20, FIRE_TICKS = 10, RELOAD_TICKS = ticks(2);
 export const BALL_SPEED = 45, BALL_GRAVITY = 6, BALL_TICKS = ticks(2), BALL_R = 0.07;
 /** How far to either side a ball may stray, in radians, by what whoever fires it is doing. Getting looser is instant, and steadying takes about 0.3 seconds, at STEADY of what is left each tick. */
@@ -65,22 +65,22 @@ export const LOOSE = { low: 0.006, stand: 0.014, creep: 0.0225, run: 0.03, air: 
 export const STILL = 0.5;
 /** What zooming in leaves of that, except in the air. */
 export const ZOOM_STEADY = 0.8;
-/** The marker's barrel heats by one a ball, up to HOT. Past WARM, each adds HEAT_LOOSE. It starts to cool COOL_AFTER ticks after a ball, and is cold again in a second at most. */
+/** The standard gun's barrel heats by one a ball, up to HOT. Past WARM, each adds HEAT_LOOSE. It starts to cool COOL_AFTER ticks after a ball, and is cold again in a second at most. */
 export const WARM = 4, HOT = 16, HEAT_LOOSE = 0.0025, COOL_AFTER = ticks(0.2), COOL = HOT / 60;
 /** Hot enough to steam. */
 export const STEAM = 8;
 /** One of these is chosen for each life. `zoom` is how many times nearer it brings things, and steadies the aim a little. */
 export const GUNS = [
-  { name: 'Marker', hopper: HOPPER, fire: FIRE_TICKS, reload: RELOAD_TICKS, speed: BALL_SPEED, gravity: BALL_GRAVITY, life: BALL_TICKS, zoom: 1.4 },
+  { name: 'Standard', hopper: HOPPER, fire: FIRE_TICKS, reload: RELOAD_TICKS, speed: BALL_SPEED, gravity: BALL_GRAVITY, life: BALL_TICKS, zoom: 1.4 },
   { name: 'Sniper', hopper: 5, fire: ticks(1.25), reload: ticks(4), speed: 110, gravity: 2, life: ticks(2.5), zoom: 4 },
 ] as const;
-export const MARKER = 0, SNIPER = 1;
-export type Gun = typeof MARKER | typeof SNIPER;
+export const STANDARD = 0, SNIPER = 1;
+export type Gun = typeof STANDARD | typeof SNIPER;
 
 // The hotbar, in order. The guns come first, so a Gun is an item too, and share the first slot.
 export const GRENADE = 2, SENTRY = 3, THERMAL = 4;
 export type Item = Gun | typeof GRENADE | typeof SENTRY | typeof THERMAL;
-export const ITEMS = ['Marker', 'Sniper', 'Grenade', 'Sentry', 'Thermal'] as const;
+export const ITEMS = ['Standard', 'Sniper', 'Grenade', 'Sentry', 'Thermal'] as const;
 /** The hotbar slot an item is in, which is its number key. */
 export const slotOf = (i: Item) => Math.max(1, i);
 /** Splats in a row, without being splatted, that earn one of each. Every time, so twice as many earn two. */
@@ -95,7 +95,7 @@ export const SENTRY_LIFE = ticks(90), SENTRY_ENDS = ticks(10);
 /** Metres along the ground between sentries of one side, and from the walls of any base its owner may be kept out of. Without teams that is both. */
 export const SENTRY_GAP = 15, SENTRY_BASE = 10;
 
-// At night. Everyone has a flashlight and thermal binoculars, the marker lights up when they look down it, and the sniper's scope sees in the dark.
+// At night. Everyone has a flashlight and thermal binoculars, the standard gun lights up when they look down it, and the sniper's scope sees in the dark.
 export const isNight = (s: { time: number }) => s.time === 1;
 /** Half of how wide a light shines, in radians, and how far. */
 export const BEAM = 0.8, BEAM_FAR = 32;

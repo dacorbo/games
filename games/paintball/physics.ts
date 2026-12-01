@@ -9,7 +9,7 @@ export type Body = { x: number; y: number; z: number; vx: number; vy: number; vz
 /** The gun they came in with: ticks until it can fire again, and until its hopper is full. `loose` is how far it may stray for how they stand, `heat` how hot its barrel is, and `warm` the ticks until that starts to cool. */
 export type Marker = { gun: G.Gun; ammo: number; cool: number; reload: number; loose: number; heat: number; warm: number };
 export const newBody = (x: number, y: number, z: number, side = G.SOLO): Body => ({ x, y, z, vx: 0, vy: 0, vz: 0, crouch: false, ground: false, climb: false, wade: false, side });
-export const newMarker = (gun: G.Gun = G.MARKER): Marker => ({ gun, ammo: G.GUNS[gun].hopper, cool: 0, reload: 0, loose: G.LOOSE.stand, heat: 0, warm: 0 });
+export const newMarker = (gun: G.Gun = G.STANDARD): Marker => ({ gun, ammo: G.GUNS[gun].hopper, cool: 0, reload: 0, loose: G.LOOSE.stand, heat: 0, warm: 0 });
 /** Whether something is a gun, rather than thrown or placed. */
 export const isGun = (i: G.Item): i is G.Gun => i <= G.SNIPER;
 export const heightOf = (b: { crouch: boolean }) => (b.crouch ? G.LOW : G.TALL);
@@ -140,7 +140,7 @@ export function trigger(m: Marker, k: K.Control, b: Body): boolean {
   if (!m.reload && m.ammo < g.hopper && (m.ammo === 0 || k.b & K.RELOAD)) m.reload = g.reload;
   if (!(k.b & K.FIRE) || !isGun(item) || m.cool || m.reload || !m.ammo) return false;
   m.cool = g.fire;
-  if (m.gun === G.MARKER) { m.heat = Math.min(G.HOT, m.heat + 1); m.warm = G.COOL_AFTER; }
+  if (m.gun === G.STANDARD) { m.heat = Math.min(G.HOT, m.heat + 1); m.warm = G.COOL_AFTER; }
   if (--m.ammo === 0) m.reload = g.reload;
   return true;
 }

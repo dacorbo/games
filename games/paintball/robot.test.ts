@@ -294,8 +294,8 @@ test('on every map some lives are played with the Sniper, fought from further of
     };
     while (m.phase.is('play')) { m.tick(); for (const e of m.view().events) if (e.e === 'out' && e.by < 0) splats[m.find(e.by)!.marker.gun]++; }
   }
-  assert.ok(lives[G.SNIPER].size >= 8 && lives[G.SNIPER].size < lives[G.MARKER].size, `lives ${lives.map(l => l.size)}`);
-  assert.ok(far[G.SNIPER] / ticks[G.SNIPER] > far[G.MARKER] / ticks[G.MARKER] * 1.1, `fought from ${far[0] / ticks[0]} with the Marker, ${far[1] / ticks[1]} with the Sniper`);
+  assert.ok(lives[G.SNIPER].size >= 8 && lives[G.SNIPER].size < lives[G.STANDARD].size, `lives ${lives.map(l => l.size)}`);
+  assert.ok(far[G.SNIPER] / ticks[G.SNIPER] > far[G.STANDARD] / ticks[G.STANDARD] * 1.1, `fought from ${far[0] / ticks[0]} with the Standard, ${far[1] / ticks[1]} with the Sniper`);
   assert.ok(splats[G.SNIPER] >= lives[G.SNIPER].size / 3, `${splats[G.SNIPER]} Sniper splats in ${lives[G.SNIPER].size} lives`);
 });
 

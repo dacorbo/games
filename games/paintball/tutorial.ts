@@ -22,7 +22,7 @@ const crate = (s: Sketch, x: number, z: number, w = 1.4) => { s.rig.reset().up(w
 const cover = (s: Sketch, x: number, z: number, w: number, d: number, c: string, h = 1.3) => { s.rig.reset().up(w, h, d, c, x, 0, z).up(w + 0.12, 0.14, d + 0.12, C.cream, x, h - 0.02, z); };
 const tree = (s: Sketch, x: number, z: number, k = 1) => { s.rig.reset().up(0.7 * k, 2.4 * k, 0.7 * k, '#8c5a35', x, 0, z).up(3 * k, 1.6 * k, 3 * k, '#3f9148', x, 2 * k, z).up(2.1 * k, 1.3 * k, 2.1 * k, '#4faa52', x, 3.5 * k, z).up(k, 0.8 * k, k, '#66bd5c', x, 4.8 * k, z); };
 const fence = (s: Sketch, z: number) => { for (let x = -14; x <= 14; x += 2.5) s.rig.reset().up(0.25, 1.5, 0.25, C.cream, x, 0, z); for (const y of [0.5, 1.1]) s.rig.reset().up(28, 0.2, 0.1, C.cream, 0, y, z); };
-const HOLD: Hold = { c: BLUE, ammo: 20, reload: -1, kick: 0, bobX: 0, bobY: 0, lagX: 0, lagY: 0, tall: false, draw: 0, item: G.MARKER, aim: 0 };
+const HOLD: Hold = { c: BLUE, ammo: 20, reload: -1, kick: 0, bobX: 0, bobY: 0, lagX: 0, lagY: 0, tall: false, draw: 0, item: G.STANDARD, aim: 0 };
 /** Your own hands, drawn over everything painted so far. */
 const mine = (s: Sketch, h: Partial<Hold>) => { s.paint(); s.eye(0, 0, 0, 0, 0, 62); s.stacked = true; hands(s.rig.reset(), { ...HOLD, ...h }); s.paint(); };
 const cross = (k: Kit, hit = false) => {
@@ -85,7 +85,7 @@ const throwing = pic(3.4, 2, (k, t) => {
     for (const x of [-0.9, 0.9]) man(s, x, 0, -3.4, 0.2, boom > 0 ? { c: RED, team: 0, out: Math.min(1.1, boom), paint: BLUE } : { c: RED, team: 0 });
     if (gone && boom < 0) grenade(s.rig.reset().move(0.3 * (1 - u), 1.5 + Math.sin(u * 2.6) * 1.2 - u, 5 - u * 8.2).rx(t * 9), BLUE);
     if (boom > 0 && boom < 0.4) for (let i = 0; i < 16; i++) s.rig.reset().box(0.2, 0.2, 0.2, BLUE, Math.cos(i * 2.4) * boom * 6, 0.6 + (i % 4) * boom * 1.6, -3 + Math.sin(i * 2.4) * boom * 3);
-    mine(s, { item: gone ? G.MARKER : G.GRENADE });
+    mine(s, { item: gone ? G.STANDARD : G.GRENADE });
   });
   cross(k); k.key('2', 120, 490, t < 0.5);
 });
@@ -187,7 +187,7 @@ export function tutorial(all: Settings): Tutorial {
   const after: Step[] = [
     { title: 'Find your way', text: 'It’s dark. Lanterns and lamps glow faintly, and you can make out little else. Press [T] for your **flashlight**. Its beam is wide, but everyone can see it shining, and who is holding it.', picture: dark('T') },
     { title: 'Look for heat', text: 'Everyone carries **thermal binoculars**. Press [4], then hold the right mouse button or press [F] to look through them. People show up white, even in the dark, but you can’t tell whose side they’re on, your view is narrow, and you can’t shoot. Nobody sees a light from them.', picture: heat },
-    { title: 'Aim in the dark', text: 'Looking down the **marker** turns on the light under its barrel, which gives you away like a flashlight. The **sniper’s** scope has night vision instead: the narrowest view of all, and no light to give you away.', picture: dark('F') },
+    { title: 'Aim in the dark', text: 'Looking down the **standard** turns on the light under its barrel, which gives you away like a flashlight. The **sniper’s** scope has night vision instead: the narrowest view of all, and no light to give you away.', picture: dark('F') },
     { title: 'Robots and sentries', text: 'Robots have flashlights too, and can’t see you unless you’re close, under a lamp, in someone’s beam, showing a light, firing, or in a sniper’s scope. Sentries find you by heat, so the dark won’t hide you from them.', picture: heat },
   ];
   const modes: Step[] = [
@@ -204,9 +204,9 @@ export function tutorial(all: Settings): Tutorial {
       { title: 'Playing', steps: [
         { title: 'Get about', text: 'Click the game and the mouse looks around. Walk with [W] [A] [S] [D]. Press [Esc] to get your mouse back and to change how fast you look.', picture: walk },
         { title: 'Splat someone', text: 'Hold the mouse button to fire. Paintballs take time to arrive and drop a little on the way, so aim ahead of someone running and a touch high far away.', picture: shoot },
-        { title: 'Choose a gun', text: `Before a match, and each time you’re out, choose the **marker** or the **sniper** with [1], which switches between them. You carry only that one. You can change your mind until you fire or ${team ? 'first leave your base' : 'your protection at the start runs out'}.`, picture: snipe },
-        { title: 'Watch your hopper', text: `The marker’s holds ${G.HOPPER}, and the sniper’s ${G.GUNS[G.SNIPER].hopper}. You can see the paint left in it. Press [R] behind cover, since filling it takes **${G.RELOAD_TICKS / 60} seconds**, or ${G.GUNS[G.SNIPER].reload / 60} for the sniper.`, picture: reload },
-        { title: 'Steady your aim', text: `Your crosshair shows how far a shot may stray. **Crouching still** is steadiest, then standing still. Creeping is looser, running looser again, and jumping is wild. It takes a moment to settle after you stop. Fire in short bursts too: past ${G.WARM} quick shots a marker shoots wider and wider, and it steams once it’s hot. Let go for a second, or reload, and it cools.`, picture: duck },
+        { title: 'Choose a gun', text: `Before a match, and each time you’re out, choose the **standard** or the **sniper** with [1], which switches between them. You carry only that one. You can change your mind until you fire or ${team ? 'first leave your base' : 'your protection at the start runs out'}.`, picture: snipe },
+        { title: 'Watch your hopper', text: `The standard’s holds ${G.HOPPER}, and the sniper’s ${G.GUNS[G.SNIPER].hopper}. You can see the paint left in it. Press [R] behind cover, since filling it takes **${G.RELOAD_TICKS / 60} seconds**, or ${G.GUNS[G.SNIPER].reload / 60} for the sniper.`, picture: reload },
+        { title: 'Steady your aim', text: `Your crosshair shows how far a shot may stray. **Crouching still** is steadiest, then standing still. Creeping is looser, running looser again, and jumping is wild. It takes a moment to settle after you stop. Fire in short bursts too: past ${G.WARM} quick shots the standard shoots wider and wider, and it steams once it’s hot. Let go for a second, or reload, and it cools.`, picture: duck },
         { title: 'Zoom in and snipe', text: `Hold the right mouse button or press [F] to zoom in. It steadies your aim a little. The **sniper** zooms in **${G.GUNS[G.SNIPER].zoom} times**. Its paint flies faster and farther, and dead straight while you’re still and zoomed in, but it fires only every ${G.GUNS[G.SNIPER].fire / 60} seconds.`, picture: snipe },
         { title: 'Earn grenades', text: `Every **${G.GRENADE_STREAK}** splats without being splatted earn a grenade, and you can save them up. Press [2], then right-click or fire to throw one. It goes off after a moment and splats ${team && s.friendly ? '**anyone else** near it, your own team too,' : 'any enemy near it'} who isn’t behind something. It can’t hurt you. You keep your grenades when you’re splatted, but your streak starts again.`, picture: throwing },
         { title: 'Earn a sentry', text: `**${G.SENTRY_STREAK}** in a row earn a sentry. Press [3], look where it should guard, and right-click or fire to put it down, anywhere but in a base. It shoots enemies up to ${G.SENTRY_RANGE} metres in front of it, but only turns 40 degrees. It stays for **${G.SENTRY_LIFE / 60} seconds**, or until you leave, and blinks for the last ${G.SENTRY_ENDS / 60}. Its splats score, but don’t add to your streak. Put it at least ${G.SENTRY_GAP} metres from ${team ? 'your team’s' : 'your'} other sentries and ${G.SENTRY_BASE} from ${team ? 'the other team’s base' : 'both bases'}.`, picture: guard },

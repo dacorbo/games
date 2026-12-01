@@ -3,8 +3,8 @@ import * as G from './rules.ts';
 import * as K from './protocol.ts';
 import { sees, type World } from './world.ts';
 
-/** Whether a control has a light on: the flashlight, or the marker's own while looking down it. */
-export const shining = (b: number, gun: G.Gun, reload: number) => !!(b & K.LIGHT) || !!(b & K.ZOOM) && K.itemOf({ b }) === G.MARKER && gun === G.MARKER && !reload;
+/** Whether a control has a light on: the flashlight, or the standard gun's own while looking down it. */
+export const shining = (b: number, gun: G.Gun, reload: number) => !!(b & K.LIGHT) || !!(b & K.ZOOM) && K.itemOf({ b }) === G.STANDARD && gun === G.STANDARD && !reload;
 /** Whether a control is looking through the thermal binoculars. */
 export const peering = (b: number) => !!(b & K.ZOOM) && K.itemOf({ b }) === G.THERMAL;
 export type Shining = { x: number; y: number; z: number; yaw: number; pitch: number };

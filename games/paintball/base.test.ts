@@ -78,14 +78,14 @@ test('a gun is chosen in the countdown, in the base until leaving it, and while 
   const s = setup(), [a, b] = s.m.players, pick = (g: G.Gun, n = 1) => s.go({ [a.id]: { b: K.holding(g) } }, n);
   pick(G.SNIPER); assert.deepEqual([a.marker.gun, s.m.viewFor(a.id).pick], [G.SNIPER, 1]);
   play(s);
-  pick(G.MARKER); assert.equal(a.marker.gun, G.MARKER);
+  pick(G.STANDARD); assert.equal(a.marker.gun, G.STANDARD);
   s.put(a, 0, 0); s.go(); assert.equal(s.m.viewFor(a.id).pick, undefined);
-  pick(G.SNIPER, 3); assert.equal(a.marker.gun, G.MARKER);
+  pick(G.SNIPER, 3); assert.equal(a.marker.gun, G.STANDARD);
   s.put(b, -3, 0); s.go({}, 2); s.put(b, -3, 0); s.go({ [b.id]: { b: K.FIRE, yaw: E } }); s.go({}, 12);
   assert.ok(!a.alive);
   pick(G.SNIPER); assert.equal(s.m.viewFor(a.id).gun, G.SNIPER);
   for (let i = 0; i < 400 && !a.alive; i++) pick(G.SNIPER);
   assert.ok(a.alive && (a.marker.gun as number) === G.SNIPER && a.marker.ammo === G.GUNS[G.SNIPER].hopper);
   // Once they fire there is no going back, even without leaving.
-  s.go({ [a.id]: { b: K.FIRE | K.holding(G.SNIPER) } }); pick(G.MARKER); assert.equal(a.marker.gun, G.SNIPER);
+  s.go({ [a.id]: { b: K.FIRE | K.holding(G.SNIPER) } }); pick(G.STANDARD); assert.equal(a.marker.gun, G.SNIPER);
 });

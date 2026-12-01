@@ -1,5 +1,5 @@
 // The fighters, the marker in your hands and the flags, out of boxes.
-import { BLUE, GRENADE, MARKER, RED, SENTRY, SNIPER, THERMAL, type Gun, type Item } from './rules.ts';
+import { BLUE, GRENADE, STANDARD, RED, SENTRY, SNIPER, THERMAL, type Gun, type Item } from './rules.ts';
 import { C } from './look.ts';
 import type { Rig } from './rig.ts';
 
@@ -30,7 +30,7 @@ export type Pose = {
   /** Holding up their binoculars. */
   peer?: boolean;
 };
-export const POSE: Pose = { c: '#f0503c', team: RED, stride: 0, pace: 0, crouch: 0, pitch: 0, climb: false, air: false, reload: -1, kick: 0, out: -1, paint: '#2f7de0', gun: MARKER };
+export const POSE: Pose = { c: '#f0503c', team: RED, stride: 0, pace: 0, crouch: 0, pitch: 0, climb: false, air: false, reload: -1, kick: 0, out: -1, paint: '#2f7de0', gun: STANDARD };
 /** How long a splatted fighter stays. */
 export const OUT_FOR = 1.5;
 

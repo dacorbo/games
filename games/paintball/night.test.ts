@@ -26,7 +26,7 @@ function setup(change: Partial<G.Settings> = {}, f: (k: Kit) => void = () => {})
   return { w, m, go, put, flags };
 }
 
-test('a flashlight shows, as does the light of a marker being looked down, and binoculars and a scope show no light', () => {
+test('a flashlight shows, as does the light of a standard gun being looked down, and binoculars and a scope show no light', () => {
   const { go, flags, m } = setup(), p = m.find(1)!, is = (b: number, f: number) => { go(b); assert.equal(flags(), f); };
   is(0, 0);
   is(K.LIGHT, K.SHINING);

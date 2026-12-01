@@ -81,7 +81,7 @@ export class Robot {
   /** What they are about between fights. */
   plan: Plan | null = null;
   /** The gun they took for this life. */
-  gun: G.Gun = G.MARKER;
+  gun: G.Gun = G.STANDARD;
   private c: Crew;
   private hand: Hand;
   private life = -1;
@@ -149,7 +149,7 @@ export class Robot {
   /** The Sniper for those who like it, more on open maps, and more after being picked off from afar. */
   private pick(by: Player | undefined): G.Gun {
     const t = this.temper, d = this.deaths.at(-1), far = !!by && !!d && (by.marker.gun === G.SNIPER || Math.hypot(by.body.x - d.x, by.body.z - d.z) > 30);
-    return this.chance(clamp(1.6 * (t.range - 0.6), 0, 0.5) * (0.4 + 0.6 * (this.c.guide ? open(this.c.guide) : 0.5)) + (far ? 0.15 * t.range : 0)) ? G.SNIPER : G.MARKER;
+    return this.chance(clamp(1.6 * (t.range - 0.6), 0, 0.5) * (0.4 + 0.6 * (this.c.guide ? open(this.c.guide) : 0.5)) + (far ? 0.15 * t.range : 0)) ? G.SNIPER : G.STANDARD;
   }
   private last(t: Trace | null) { this.trace = t; this.watch = t; }
   /** Somewhere the other side was just now. */

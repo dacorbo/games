@@ -89,7 +89,7 @@ test('controls survive packing, and nonsense is refused', () => {
 });
 
 const stood: P.Body = { ...P.newBody(0, 0, 0), ground: true }, steady = P.newMarker();
-test('the marker fires 6 a second, empties after 20 and reloads by itself', () => {
+test('the standard gun fires 6 a second, empties after 20 and reloads by itself', () => {
   const m = P.newMarker(), k = { ...K.IDLE, b: K.FIRE }, at: number[] = [];
   for (let i = 0; i < 340; i++) if (P.trigger(m, k, stood)) at.push(i);
   assert.equal(at[1] - at[0], 10);
@@ -118,7 +118,7 @@ test('balls drop, hit walls and players swept, and run out', () => {
 });
 
 test('how they stand decides how far paint strays, and it settles in about 0.3 seconds', () => {
-  const L = G.LOOSE, loose = (b: Partial<P.Body>, zoom = false, gun: G.Gun = G.MARKER) => P.looseOf({ ...stood, ...b }, gun, zoom), run = { vx: 6 }, creep = { vx: 2, crouch: true };
+  const L = G.LOOSE, loose = (b: Partial<P.Body>, zoom = false, gun: G.Gun = G.STANDARD) => P.looseOf({ ...stood, ...b }, gun, zoom), run = { vx: 6 }, creep = { vx: 2, crouch: true };
   assert.deepEqual([{ crouch: true }, {}, creep, run, { ground: false }, { climb: true }].map(b => loose(b)), [L.low, L.stand, L.creep, L.run, L.air, L.air]);
   assert.ok(loose({}, true) < loose({}) && loose({}, true) > loose({ crouch: true }));
   assert.equal(loose({ ground: false }, true), L.air);

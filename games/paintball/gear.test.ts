@@ -29,7 +29,7 @@ const use = (item: G.Item) => K.USE | K.holding(item);
 
 test('the sniper is faster, flatter and slower to fire, and a gun is for life', () => {
   const w = yard(), drop = (gun: G.Gun) => { const b = P.shot(0, 1.65, 0, E, 0, 1, 1, gun); let n = 0; while (b.x < 20) { P.stepBall(w, b); n++; } return { n, y: b.y }; };
-  const a = drop(G.MARKER), b = drop(G.SNIPER);
+  const a = drop(G.STANDARD), b = drop(G.SNIPER);
   assert.ok(b.n < a.n / 2 && 1.65 - b.y < (1.65 - a.y) / 4);
   const m = P.newMarker(G.SNIPER), at: number[] = [];
   for (let i = 0; i < 400 && at.length < 2; i++) if (P.trigger(m, { ...K.IDLE, b: K.FIRE }, { ...P.newBody(0, 0, 0), ground: true })) at.push(i);
@@ -66,7 +66,7 @@ test('nothing is thrown or placed by those who have none, or who hold something 
   const { m, go, put } = setup(), p = put(1, 4, 0);
   for (const i of [0, 1, 2, 3] as const) go({ 1: { b: use(i) } });
   p.grenades = p.sentries = 1;
-  go({ 1: { b: use(G.MARKER) } });
+  go({ 1: { b: use(G.STANDARD) } });
   assert.deepEqual([m.nades.length, m.sentries.length], [0, 0]);
   go({ 1: { b: K.FIRE | K.holding(G.GRENADE) } }); assert.equal(m.balls.length, 0);
 });

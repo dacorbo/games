@@ -275,7 +275,7 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
     }
   }
 
-  const reloadOf = (f: number) => G.GUNS[f & K.SNIPING ? G.SNIPER : G.MARKER].reload * TICK;
+  const reloadOf = (f: number) => G.GUNS[f & K.SNIPING ? G.SNIPER : G.STANDARD].reload * TICK;
 
   // ---- paint in the air ----
   function add(b: Ball) { balls.push(b); if (balls.length > 220) balls.shift(); return b; }
@@ -367,7 +367,7 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
   if (spectating) canvas.onclick = () => { if (snap) cycle(1); };
 
   // ---- drawing ----
-  const pose: Pose = { ...POSE }, hold: Hold = { c: '#fff', ammo: 20, reload: -1, kick: 0, bobX: 0, bobY: 0, lagX: 0, lagY: 0, tall: false, draw: 0, item: G.MARKER, aim: 0 };
+  const pose: Pose = { ...POSE }, hold: Hold = { c: '#fff', ammo: 20, reload: -1, kick: 0, bobX: 0, bobY: 0, lagX: 0, lagY: 0, tall: false, draw: 0, item: G.STANDARD, aim: 0 };
   let lastLabels = 0;
   const lookable = new Map<number, boolean>();
   function frame(now: number, dt: number) {
@@ -393,7 +393,7 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
     for (const p of snap!.players) {
       const d = body(p.id);
       d.kick = Math.max(0, d.kick - dt * 7);
-      if (d.load >= 0) { d.load += dt * 60 / G.GUNS[p.f & K.SNIPING ? G.SNIPER : G.MARKER].reload; if (d.load > 1) d.load = -1; }
+      if (d.load >= 0) { d.load += dt * 60 / G.GUNS[p.f & K.SNIPING ? G.SNIPER : G.STANDARD].reload; if (d.load > 1) d.load = -1; }
       if (d.out >= 0) { d.out += dt; if (d.out > OUT_FOR) { d.out = -1; d.shown = false; } }
       if (p.id === myId && ahead.me) { ahead.at(clamp(acc / TICK, 0, 1), me); d.x = me.x; d.y = me.y; d.z = me.z; d.yaw = input.yaw; d.pitch = input.pitch; d.shown = false; d.crouch = ahead.me.crouch ? 1 : 0; d.out = -1; continue; }
       const pa = a.v.players.find(q => q.id === p.id), pb = b.v.players.find(q => q.id === p.id);
@@ -418,14 +418,14 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
       if (!(q.f & K.RELOADING) && d.load > 0.3) d.load = -1;
     }
   }
-  let eyed: G.Item = G.MARKER;
+  let eyed: G.Item = G.STANDARD;
   const spot = { x: 0, y: 0, z: 0 };
   function camera(now: number, dt: number) {
     const m = ahead.me, w = world!, c = cam;
     const up = !!m && !spectating && input.zoom && (input.item === G.THERMAL || !m.reload && m.gun === input.item) && snap!.phase !== 'over';
     zoom = still() ? +up : clamp(zoom + (up ? dt : -dt) * 7, 0, 1);
     if (input.item !== eyed) { eyed = input.item; if (!up) zoom = 0; }
-    const near = 1 + ((input.item === G.THERMAL ? G.THERMAL_ZOOM : G.GUNS[m?.gun ?? G.MARKER].zoom) - 1) * zoom;
+    const near = 1 + ((input.item === G.THERMAL ? G.THERMAL_ZOOM : G.GUNS[m?.gun ?? G.STANDARD].zoom) - 1) * zoom;
     input.scale = 1 / near;
     field.cam.fov = Math.atan(Math.tan(input.prefs.fov * Math.PI / 360) / near) * 360 / Math.PI;
     climb.fade(dt); dip *= Math.exp(-dt * 13); kick = Math.max(0, kick - dt * 8); draw = Math.max(0, draw - dt * 3.2);
@@ -524,7 +524,7 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
       if (now > d.next && turnLight < 3) { d.next = now + 0.12; turnLight++; field.light(d.x, d.y + 1, d.z, scratch); for (let i = 0; i < 4; i++) d.light[i] += (scratch[i] - d.light[i]) * 0.6; }
       t.light = d.light;
       const f = d.out >= 0 ? 0 : d.f;
-      pose.c = colorOf(p); pose.team = p.team; pose.stride = d.stride; pose.pace = d.pace; pose.crouch = d.crouch; pose.pitch = d.pitch; pose.climb = !!(f & K.CLIMBING); pose.air = !!f && !(f & (K.GROUNDED | K.CLIMBING)); pose.reload = d.load; pose.kick = d.kick; pose.out = d.out; pose.paint = d.paint; pose.gun = d.f & K.SNIPING ? G.SNIPER : G.MARKER; pose.peer = !!(f & K.PEERING);
+      pose.c = colorOf(p); pose.team = p.team; pose.stride = d.stride; pose.pace = d.pace; pose.crouch = d.crouch; pose.pitch = d.pitch; pose.climb = !!(f & K.CLIMBING); pose.air = !!f && !(f & (K.GROUNDED | K.CLIMBING)); pose.reload = d.load; pose.kick = d.kick; pose.out = d.out; pose.paint = d.paint; pose.gun = d.f & K.SNIPING ? G.SNIPER : G.STANDARD; pose.peer = !!(f & K.PEERING);
       if (warm) t.light = HOT;
       // Someone just back blinks until they can be hit.
       if (d.f & K.SHIELDED && d.out < 0 && Math.sin(now * 22) > 0.45) t.light = warm ? HOT : SHIELD;
@@ -536,7 +536,7 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
     if (fallen?.body) {
       const d = fallen;
       field.light(d.x, d.y + 1, d.z, scratch); t.light = warm ? HOT : scratch;
-      pose.peer = false; pose.c = d.c; pose.team = d.team; pose.stride = 0; pose.pace = 0; pose.crouch = d.crouch; pose.pitch = d.pitch; pose.climb = pose.air = false; pose.reload = -1; pose.kick = 0; pose.out = d.at; pose.paint = d.paint; pose.gun = G.MARKER;
+      pose.peer = false; pose.c = d.c; pose.team = d.team; pose.stride = 0; pose.pace = 0; pose.crouch = d.crouch; pose.pitch = d.pitch; pose.climb = pose.air = false; pose.reload = -1; pose.kick = 0; pose.out = d.at; pose.paint = d.paint; pose.gun = G.STANDARD;
       fighter(r.reset().move(d.x, d.y, d.z).ry(d.yaw), pose);
     }
     const k = clamp(acc / TICK, 0, 1);
@@ -690,7 +690,7 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
       hud.hill(true, cx, cy, cx !== x || cy !== y, c, `${Math.round(Math.hypot(z.x - cam.x, z.y + 1 - cam.y, z.z - cam.z))} m`);
     } else hud.hill(false, 0, 0, false, '', '');
     const gap = m && P.isGun(input.item) ? P.spreadOf(m) * h / 2 / Math.tan(field.cam.fov * Math.PI / 360) : 0;
-    hud.update({ v: snap!, gap, own, now, myId, spectating, gun: m?.gun ?? G.MARKER, item: input.item, scoped: alive && scoped(), thermal: alive && peers(), light: night ? litUp() : null, ammo: m?.ammo ?? 0, reload: m?.reload ?? 0, alive, watching, auto, scores: input.scores || boardOn, cam: !!chased, safe: !!m && !!baseAt(world!, m.x, m.y, m.z), pick: pickable() && !input.menu ? input.gun : null, settings });
+    hud.update({ v: snap!, gap, own, now, myId, spectating, gun: m?.gun ?? G.STANDARD, item: input.item, scoped: alive && scoped(), thermal: alive && peers(), light: night ? litUp() : null, ammo: m?.ammo ?? 0, reload: m?.reload ?? 0, alive, watching, auto, scores: input.scores || boardOn, cam: !!chased, safe: !!m && !!baseAt(world!, m.x, m.y, m.z), pick: pickable() && !input.menu ? input.gun : null, settings });
     if (spectating) ctx.hint(`${watching ? `Watching ${hud.name(watching)}` : 'The whole field'}. ${forDevice({
       keys: `Left and right change who you watch${auto ? '' : ', Space lets it choose'}. B shows the scores.`,
       pad: `Left and right change who you watch${auto ? '' : ', A lets it choose'}. Y shows the scores.`,

@@ -268,7 +268,7 @@ export class PaintballMatch implements GameMatch<K.View, K.Own, Input> {
     for (const s of this.sentries) {
       const p = this.find(s.by)!;
       if (!Gear.stepSentry(this.world, s, this.players.filter(o => this.foes(p, o) && !o.shield && !this.safe(o)).map(o => o.body))) continue;
-      shots.push(this.fired(p, P.shot(s.x, s.y + Gear.SENTRY_EYE, s.z, s.aim, s.pitch, s.id, this.ticks, G.MARKER, G.SENTRY_SPREAD), 0, G.MARKER, true));
+      shots.push(this.fired(p, P.shot(s.x, s.y + Gear.SENTRY_EYE, s.z, s.aim, s.pitch, s.id, this.ticks, G.STANDARD, G.SENTRY_SPREAD), 0, G.STANDARD, true));
     }
   }
   private blow() {
