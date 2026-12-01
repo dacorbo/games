@@ -21,7 +21,7 @@ import { $ } from './page.ts';
 import { Play } from './play.ts';
 import { Session } from './session.ts';
 import { MUTE_KEY } from './call.tsx';
-import { MUTES, closeSound } from './sound.tsx';
+import { MUTES, closeSound, drawSound } from './sound.tsx';
 import { Title, Tools, pageName } from './toolbar.tsx';
 import { LOBBY, onVolume, toggleMute, useVolume } from './volume.ts';
 import { Voice } from './voice.ts';
@@ -90,6 +90,7 @@ function draw() {
   // Back from a reconnect, what was there stays until the first word of the room.
   if (s.joined && !s.waiting && !room) return;
   document.title = pageName(s);
+  drawSound(voice);
   put('title', <Title s={s} />);
   put('tools', <Tools s={s} v={voice} handOver={handOver} leave={leave} />);
   if (s.waiting) put('waiting', <Waiting s={s} />);

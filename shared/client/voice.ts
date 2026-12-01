@@ -1,5 +1,7 @@
 // The room's voice call. Browsers talk straight to each other (WebRTC); the server only introduces them, and no sound passes through it.
-import type { ClientMsg, RoomView } from '../protocol.ts';
+import type { ClientMsg, Person, RoomView } from '../protocol.ts';
+import { gainOf } from './volume.ts';
+import { setVoiceLevel, voiceLevel } from './voices.ts';
 
 /** Tells a browser its own address from outside, so others can reach it. Nothing is relayed, so some networks can't connect. */
 const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
@@ -23,13 +25,16 @@ class Peer {
   private queue = Promise.resolve();
   private out: RTCIceCandidateInit[] = [];
   private timer = 0;
+  private gain = 1;
+  private mixer: AudioContext | null = null;
+  private amp: { from: MediaStreamAudioSourceNode; gain: GainNode } | null = null;
   private post: (n: Note) => void;
   constructor(call: number, offers: boolean, mic: MediaStream | null, post: (n: Note) => void, changed: () => void) {
     this.call = call; this.offers = offers; this.post = post;
     const { pc, audio } = this, track = mic?.getAudioTracks()[0];
     audio.autoplay = true;
     if (track) pc.addTrack(track, mic!); else if (offers) pc.addTransceiver('audio', { direction: 'recvonly' });
-    pc.ontrack = e => { audio.srcObject = new MediaStream([e.track]); this.play(); };
+    pc.ontrack = e => { audio.srcObject = new MediaStream([e.track]); this.unplug(); this.loud(this.gain, this.mixer); this.play(); };
     // Sent in batches: each costs a message, and the server only takes so many.
     pc.onicecandidate = e => { if (e.candidate) { this.out.push(e.candidate.toJSON()); this.timer ||= window.setTimeout(() => this.flush(), 60); } };
     pc.onconnectionstatechange = () => { if (this.connected) this.lost = false; if (pc.connectionState === 'failed') this.lost = true; changed(); };
@@ -37,6 +42,22 @@ class Peer {
   }
   get connected() { return this.pc.connectionState === 'connected'; }
   play() { if (this.audio.srcObject) void this.audio.play().catch(() => {}); }
+  /** Sets how loud they are. An <audio> can't go above normal, and on iPhone can't be turned down either, so anything between off and normal, or above, is mixed. */
+  loud(gain: number, mixer: AudioContext | null) {
+    this.gain = gain; this.mixer = mixer;
+    const { audio } = this, stream = audio.srcObject as MediaStream | null, mixed = !!gain && gain !== 1 && mixer?.state === 'running';
+    if (mixed && stream && !this.amp) {
+      const from = mixer.createMediaStreamSource(stream), amp = mixer.createGain();
+      amp.gain.value = gain;
+      from.connect(amp).connect(mixer.destination);
+      this.amp = { from, gain: amp };
+    }
+    if (!mixed) this.unplug();
+    this.amp?.gain.gain.setTargetAtTime(gain, mixer!.currentTime, 0.02);
+    // It has to keep playing even so, or Chrome mixes silence. Until mixing can start, they are at their normal level.
+    audio.muted = !gain || !!this.amp;
+  }
+  private unplug() { this.amp?.from.disconnect(); this.amp?.gain.disconnect(); this.amp = null; }
   offer() {
     this.tried = performance.now() / 1000;
     this.then(async () => {
@@ -58,7 +79,7 @@ class Peer {
     });
   }
   level() { return Math.max(0, ...this.pc.getReceivers().flatMap(r => r.getSynchronizationSources().map(s => s.audioLevel ?? 0))); }
-  close() { clearTimeout(this.timer); this.pc.close(); this.audio.srcObject = null; }
+  close() { clearTimeout(this.timer); this.pc.close(); this.unplug(); this.audio.srcObject = null; }
   private flush(n: Note = {}) {
     clearTimeout(this.timer); this.timer = 0;
     const ice = this.out.splice(0);
@@ -79,6 +100,7 @@ export class Voice {
   static readonly works = typeof RTCPeerConnection === 'function';
   private mic: MediaStream | null = null;
   private meter: { ctx: AudioContext; node: AnalyserNode; data: Float32Array<ArrayBuffer> } | null = null;
+  private mixer: AudioContext | null = null;
   private peers = new Map<number, Peer>();
   /** Which call of ours this is, as the server counts them. 0 until it has let us in. */
   private call = 0;
@@ -91,7 +113,10 @@ export class Voice {
   constructor(ports: Ports) {
     this.ports = ports;
     // A browser may not let sound start by itself.
-    if (Voice.works) addEventListener('pointerup', () => { for (const p of this.peers.values()) if (p.audio.paused) p.play(); });
+    if (Voice.works) for (const e of ['pointerup', 'keydown']) addEventListener(e, () => {
+      if (this.mixer && this.mixer.state !== 'running') void this.mixer.resume().catch(() => {});
+      for (const p of this.peers.values()) if (p.audio.paused) p.play();
+    });
   }
 
   async join() {
@@ -121,7 +146,8 @@ export class Voice {
     this.drop();
     for (const t of this.mic?.getTracks() ?? []) { t.onended = null; t.stop(); }
     void this.meter?.ctx.close();
-    this.mic = this.meter = null;
+    void this.mixer?.close().catch(() => {});
+    this.mic = this.meter = this.mixer = null;
     this.say(); this.show(); this.ports.changed();
   }
   toggleMute() {
@@ -158,6 +184,24 @@ export class Voice {
     return p.muted ? 'muted' : 'on';
   }
 
+  /** Everyone else in our call. */
+  others(): Person[] { return this.on ? this.room?.players.filter(p => p.voice && p.id !== this.id) ?? [] : []; }
+  setLevel(name: string, level: number) { setVoiceLevel(name, level); this.levels(); this.ports.changed(); }
+
+  private levels() {
+    for (const { id, name } of this.others()) {
+      const gain = gainOf(voiceLevel(name)), p = this.peers.get(id);
+      if (gain && gain !== 1 && !this.mixer) this.startMixer();
+      p?.loud(gain, this.mixer);
+    }
+  }
+  private startMixer() {
+    try {
+      const m = this.mixer = new AudioContext({ latencyHint: 'interactive' });
+      m.onstatechange = () => { if (this.mixer === m) this.levels(); };
+      void m.resume().catch(() => {});
+    } catch { /* they stay at their normal level */ }
+  }
   private say() { this.ports.send({ t: 'call', on: this.on, muted: this.muted }); }
   private drop() { for (const p of this.peers.values()) p.close(); this.peers.clear(); this.call = 0; }
   /** Has a connection to everyone else in the call, and no one who isn't. */
@@ -166,12 +210,14 @@ export class Voice {
     const there = new Map(this.room.players.filter(p => p.voice && p.id !== this.id).map(p => [p.id, p.voice!]));
     for (const [id, p] of this.peers) if (!there.has(id)) { p.close(); this.peers.delete(id); }
     for (const [id, call] of there) if (this.peers.get(id)?.call !== call) this.add(id, call);
+    this.levels();
   }
   private add(id: number, call: number) {
     const mine = this.call;
     this.peers.get(id)?.close();
     const p = new Peer(call, mine > call, this.mic, n => this.ports.send({ t: 'signal', to: id, call, mine, data: JSON.stringify(n) }), () => this.ports.changed());
     this.peers.set(id, p);
+    this.levels();
     return p;
   }
   private measure(mic: MediaStream) {

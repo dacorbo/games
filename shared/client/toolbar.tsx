@@ -35,7 +35,7 @@ export function Tools({ s, v, handOver, leave }: { s: Session; v: Voice; handOve
     {here && isHost(here) && room.phase === 'match' && <Twice id="endmatch" sure="End for everyone?" act={() => s.send({ t: 'setup' })}>End match</Twice>}
     <button id="full" hidden={!s.spectating || !document.fullscreenEnabled} onClick={full}>{document.fullscreenElement ? 'Exit full screen' : 'Full screen'}</button>
     {Voice.works && here && !s.spectating && <Call v={v} />}
-    <button id="sound" title="Music and effects volume" onClick={e => { e.currentTarget.blur(); openSound(); }}>{soundLabel()}</button>
+    <button id="sound" title="Volume of music, effects and voices" onClick={e => { e.currentTarget.blur(); openSound(); }}>{soundLabel()}</button>
     <Copy id="share" title="Copy invite link" link={() => inviteLink(s.code)} blur>Code <b id="code">{s.code}</b></Copy>
     {!s.spectating && room?.phase === 'match'
       ? <Twice key="sure" id="leave" sure="Sure?" act={leave}>Leave</Twice>

@@ -56,6 +56,62 @@ test('a call in the room goes on through games, dropped connections and people c
   for (const g of [a, b]) await hears(g, 1);
 });
 
+const output = (g: Guest) => g.page.evaluate(async () => {
+  // The newest mixed voice, and whether each person's own <audio> is muted. Chrome's own count of sound received stops for one that is.
+  const w = window as any, rms = (n: AnalyserNode) => { const d = new Float32Array(n.fftSize); n.getFloatTimeDomainData(d); return Math.sqrt(d.reduce((a, v) => a + v * v, 0) / d.length); };
+  let loudest = 0;
+  for (let i = 0; i < 60; i++) { const n = (w.mixed as AnalyserNode[]).at(-1); if (n) loudest = Math.max(loudest, rms(n)); await new Promise(go => setTimeout(go, 30)); }
+  return { loudest, muted: (w.sounds as HTMLAudioElement[]).filter(a => a.srcObject).map(a => a.muted) };
+});
+test('each person has their own volume, kept when they come back and after a reload', async ({ visit }) => {
+  const a = await visit('Ann'), b = await visit('Bea'), c = await visit('Cal'), all = [a, b, c];
+  for (const g of all) await listenIn(g);
+  await a.page.addInitScript(() => {
+    const w = window as any, RealAudio = Audio, source = AudioContext.prototype.createMediaStreamSource, connect = AudioNode.prototype.connect as any, voices = new WeakSet<AudioNode>();
+    w.sounds = []; w.mixed = [];
+    w.Audio = function () { const e = new RealAudio(); w.sounds.push(e); return e; };
+    AudioContext.prototype.createMediaStreamSource = function (s) { const n = source.call(this, s); voices.add(n); return n; };
+    AudioNode.prototype.connect = function (this: AudioNode, to: any, ...rest: any[]) {
+      if (voices.has(this) && to instanceof GainNode) { const tap = this.context.createAnalyser(); connect.call(to, tap); w.mixed.push(tap); }
+      return connect.call(this, to, ...rest);
+    } as any;
+  });
+  const code = await create(a);
+  await join(b, code); await join(c, code);
+  const slider = (g: Guest) => a.page.locator(`#volume [data-voice="${g.id}"]`), sound = a.page.locator('#sound');
+  await sound.click(); await expect(a.page.locator('#volume [data-voice]')).toHaveCount(0); await a.page.locator('#closevolume').click();
+  for (const g of all) await g.page.locator('#call').click();
+  for (const g of all) await hears(g, 2);
+  expect(await output(a)).toEqual({ loudest: 0, muted: [false, false] });
+
+  await sound.click();
+  await expect(slider(b)).toHaveValue('50'); await expect(slider(a)).toHaveCount(0);
+  await slider(b).fill('0');
+  expect(await output(a)).toEqual({ loudest: 0, muted: expect.arrayContaining([true, false]) });
+  await expect(speaking(a, b)).toHaveCount(1);
+  await slider(b).fill('25');
+  await expect.poll(async () => (await output(a)).loudest).toBeGreaterThan(0.001);
+  const quiet = (await output(a)).loudest;
+  await slider(b).fill('100');
+  await expect.poll(async () => (await output(a)).loudest).toBeGreaterThan(quiet * 8);
+  await expect(slider(c)).toHaveValue('50');
+
+  // Someone leaving or coming back while it is open.
+  await b.page.locator('#hangup').click(); await expect(slider(b)).toHaveCount(0);
+  await a.page.evaluate(() => { (window as any).mixed.length = 0; });
+  await b.page.locator('#call').click(); await expect(slider(b)).toHaveValue('100');
+  await expect(speaking(a, b)).toHaveCount(1);
+  await expect.poll(async () => (await output(a)).loudest).toBeGreaterThan(quiet * 8);
+  await a.page.locator('#closevolume').click();
+  await a.page.reload(); await join(a, code);
+  await a.page.locator('#call').click();
+  await expect.poll(async () => (await output(a)).loudest).toBeGreaterThan(quiet * 8);
+  await expect.poll(async () => (await output(a)).muted.filter(m => m).length).toBe(1);
+  await sound.click(); await expect(slider(b)).toHaveValue('100'); await expect(slider(c)).toHaveValue('50');
+  await a.page.setViewportSize({ width: 360, height: 400 });
+  expect(await a.page.locator('#volume').evaluate(d => d.scrollWidth <= d.clientWidth)).toBe(true);
+});
+
 test('someone without a microphone can still listen', async ({ visit }) => {
   const a = await visit('Ann'), b = await visit('Bea');
   for (const g of [a, b]) await listenIn(g);
