@@ -4,10 +4,7 @@
 //                  keyboard                                      touch                                   pad
 //  boom-party      WASD/arrows, Space bomb, F fire (or mouse)    drive, aim and bomb thumbs              yes
 //  divot-derby     arrows aim, Space hits, 1-4 taunt, Esc        drag on the hole                        yes
-//  sealed-bid      page buttons and a slider                     the same                                yes
 //  off-beat        WASD steps, arrows strike, Space blocks, [ ]  step, strike and block pads             yes
-//  switchboard     page buttons, cord letters, Esc               page buttons                            yes
-//  stool-pigeon    WASD, Space, E, F, Q, Z X C V, 1-8, Enter     walk thumb or tap, Wipe, Work and Foul   yes
 //  pecking-order   WASD/arrows, Space flap, 1-7 brushes          sides steer, middle flaps, drag draws   yes
 //  night-shift     WASD/arrows, Space, E, Q (mouse aims)         walk and aim thumbs, three buttons      yes
 //  dead-weight     WASD/arrows, Space                            walk and rope thumbs                    yes
@@ -56,7 +53,6 @@ let turn = 0;
 /** Whichever way isn't blocked. */
 const wander = (g: Guest) => hold(g, [four[turn++ % 4]], 350);
 const press = async (g: Guest, name: RegExp) => { const b = g.page.locator('#stage').getByRole('button', { name }).first(); await b.focus(); await g.page.keyboard.press('Enter'); };
-const tap = (g: Guest, name: RegExp) => g.page.locator('#stage').getByRole('button', { name }).first().tap();
 /** A square of the board they are sitting at, for touch. The biggest square canvas is theirs. */
 async function square(g: Guest, file: number, rank: number) {
   const r = await g.page.locator('#stage').evaluate(s => {
@@ -81,36 +77,12 @@ export const GAMES: Row[] = [
     heard: (s, id) => by(s.view.players, id)?.strokes > 0,
   },
   {
-    id: 'sealed-bid', name: 'Sealed Bid', needs: 2, play: 'talk',
-    keys: g => press(g, /Cloth treasure/), touch: g => tap(g, /Cloth treasure/),
-    // The first press reaches the buttons, the second presses one.
-    pad: async g => { await pad(g, ['A'], 120); await pad(g, ['A'], 120); },
-    heard: s => s.own?.claim === 'cloth',
-  },
-  {
     id: 'off-beat', name: 'Off Beat', play: 'play', wait: 10,
     // Never in step with the music for long, so now and then it's on the beat.
     keys: async g => { await hold(g, [four[turn++ % 4]], 30); await g.page.waitForTimeout(230 + (turn * 97) % 260); },
     touch: async g => { const r = (await g.page.locator('#stage .ob-step').boundingBox())!, [x, y] = ([[0.5, 0.1], [0.9, 0.5], [0.5, 0.9], [0.1, 0.5]] as const)[turn++ % 4]; await g.page.touchscreen.tap(r.x + r.width * x, r.y + r.height * y); await g.page.waitForTimeout(230 + (turn * 97) % 260); },
     pad: async g => { await pad(g, [(['up', 'right', 'down', 'left'] as const)[turn++ % 4]], 60); await g.page.waitForTimeout(150 + (turn * 97) % 260); },
     heard: (s, id, was) => { was.ok ||= s.own?.ok; return moved(by(s.view.fighters, id), was) && was.ok; },
-  },
-  {
-    id: 'switchboard', name: 'Switchboard', needs: 2, play: 'play', wait: 30,
-    keys: async (g, s) => {
-      const b = houses(g).nth(s.own.houses.findIndex((h: any) => h.cord === null));
-      await b.focus(); await g.page.keyboard.press('Enter'); await g.page.keyboard.press('KeyA'); await g.page.waitForTimeout(150);
-    },
-    touch: async g => { await houses(g).first().tap(); await tap(g, /Anchor/); await g.page.waitForTimeout(150); },
-    // A house, then straight on to a cord.
-    pad: async g => { if (!await g.page.locator('#stage [aria-pressed=true]').count()) await houses(g).first().focus(); await pad(g, ['A'], 120); await g.page.waitForTimeout(150); },
-    heard: s => s.own?.houses.some((h: any) => h.cord !== null),
-  },
-  {
-    id: 'stool-pigeon', name: 'Stool Pigeon', needs: 4, play: 'play', wait: 15,
-    keys: wander, touch: g => finger(g, [0.2 + 0.2 * (turn++ % 4), 0.4], [0.2 + 0.2 * (turn % 4), 0.4], 500),
-    pad: g => pad(g, [], 350, ([[0, -1], [1, 0], [0, 1], [-1, 0]] as const)[turn++ % 4] as [number, number]),
-    heard: (s, id, was) => acked(s) && moved(by(s.view.players, id), was),
   },
   {
     id: 'pecking-order', name: 'Pecking Order', play: 'race', wait: 15,
@@ -192,5 +164,3 @@ export const TEMPLATE: Row[] = [
     heard: (s, id, was) => acked(s) && moved(by(s.view.players, id), was),
   },
 ];
-/** The list of houses a player has on their side of the exchange. */
-const houses = (g: Guest) => g.page.locator('#stage section').filter({ has: g.page.getByRole('heading', { name: 'Your houses' }) }).getByRole('button').filter({ hasNotText: /^Pull$/ });

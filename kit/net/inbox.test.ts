@@ -84,7 +84,7 @@ test('a metered queue does what the hand-rolled ones did, and never outruns real
   }
 });
 
-// As Stool Pigeon had it: longer, refusing what doesn't fit, and as many at once as are owed.
+// Another kind: longer, refusing what doesn't fit, and as many at once as are owed.
 class Saved {
   queue: { seq: number; n: number }[] = []; ack = 0; credit = 0;
   push(seq: unknown, n: number) {
@@ -96,7 +96,7 @@ class Saved {
     while (this.queue.length && this.credit >= 1) { const i = this.queue.shift()!; this.credit--; this.ack = i.seq; apply(i.n); }
   }
 }
-test('a metered queue can have limits of its own, and does what Stool Pigeon’s did after stalls of any length', () => {
+test('a metered queue can have limits of its own, and keeps to them after stalls of any length', () => {
   let most = 0;
   for (let seed = 1; seed <= 40; seed++) {
     const r = seeded(seed), was = new Saved(), now = new Metered<number>({ queue: 30, credit: 10, perTick: Infinity, cushion: 0, full: 'refuse' });

@@ -57,7 +57,7 @@ oneOf(words), text(most)
 ```ts
 class Inbox<C>(idle: C, merge?: (next: C, skipped: C) => C)      // the five racers
   push(seq: unknown, k: C): void   next(): C   reset(): void   ack: number
-class Metered<C>({ queue = 12, credit = 12, perTick = 2, cushion = 1, full = 'oldest' })   // boom-party, night-shift, stool-pigeon
+class Metered<C>({ queue = 12, credit = 12, perTick = 2, cushion = 1, full = 'oldest' })   // boom-party, night-shift
   push(seq: unknown, k: C): void   drain(apply: (k: C) => void): void   drop(): void   reset(): void   ack
 class Predictor<C>(limit = AHEAD /* 45 */)
   send(k: C, keep = true): C & { seq }    // numbers it and keeps it
@@ -79,7 +79,7 @@ class Ahead<B, K, H>({ step(bodies, mine, t): H[], smooth, shown? })   // Predic
 
 - Pecking-order, repo-derby, short-circuit and hand-me-downs: `predict.ts` is one function that makes an Ahead. The rest use the Predictor itself.
 - Spectators are never answered: `ahead.send(k, !ctx.spectating)`. `off.get(id)` is never undefined.
-- Order for racers: `sent = p.send(k)`, then `if (!p.full) step(sent)`. Paintball reads `full` before `send`. Last Cage Up doesn't send at all when full. Dead Weight (60), Boom Party, Night Shift and Stool Pigeon (120) never look, and call `clear()` when nothing moves.
+- Order for racers: `sent = p.send(k)`, then `if (!p.full) step(sent)`. Paintball reads `full` before `send`. Last Cage Up doesn't send at all when full. Dead Weight (60), Boom Party and Night Shift never look, and call `clear()` when nothing moves.
 - Where an original wrote `pending = []` it must still `clear()`. The racers never do.
 - Repo Derby: `new Inbox(P.IDLE, (next, skipped) => ({ ...next, f: next.f || skipped.f }))`.
 - Smooth by game: short-circuit wraps as it comes. repo-derby (`across: ['x', 'y', 'z']`) gives `angle: (o, w, c) => angle(o + w - c)`, hand-me-downs `angle: (o, w, c) => o + angle(w - c)`. paintball judges a jump by the correction alone, `far: (_, moved) => ...`. last-cage-up forgets its offset while riding. Things fading at different speeds, or with different axes, get a Smooth each. A repo-derby wreck is another body, with an id of its own.
@@ -159,7 +159,7 @@ round(n, per = 1000)  tidy(o, per = 1000)  shuffle(list, random?)  pick(list, ra
 mmss(seconds, whole = Math.ceil)  nth(n)  plural(n, one, many?)  list(names)
 ```
 
-`shuffle` gives back a copy, though hand-me-downs, chess-club and switchboard used to shuffle in place. `turn` and `angle` agree but for the last digit: physics keeps whichever it had. stool-pigeon's secrets stay on `node:crypto`.
+`shuffle` gives back a copy, though hand-me-downs and chess-club used to shuffle in place. `turn` and `angle` agree but for the last digit: physics keeps whichever it had.
 
 ### `kit/testing`
 

@@ -162,9 +162,6 @@ for (const game of games) test(`${game.info.name}: a spectator arriving mid-matc
   const { view, own } = got.find(m => m.t === 'view') as { view: any; own: any };
   if (game.info.id === 'boom-party') assert.ok(view.map);
   if (game.info.id === 'pecking-order') assert.ok(view.strokes);
-  if (game.info.id === 'sealed-bid') assert.equal(own, null);
   if (game.info.id === 'off-beat') assert.equal(own, null);
-  if (game.info.id === 'stool-pigeon') assert.deepEqual([own.role, own.dirty, own.found], ['watching', null, null]);
   if (game.info.id === 'night-shift') { assert.equal(own.role, 'spectator'); assert.deepEqual([own.posed, own.decoys, own.me], [undefined, undefined, undefined]); }
-  if (game.info.id === 'switchboard') assert.deepEqual(own, { calls: [], scraps: [], houses: [], notes: [] });
 });

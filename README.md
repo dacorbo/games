@@ -54,18 +54,6 @@ Competitive mini golf. Everyone putts at once, balls knock each other around, an
 - Levels are one data file each. See [adding a level](games/divot-derby/levels/README.md).
 - Rules and the host's options (`SETTINGS`) are in `games/divot-derby/rules.ts`; ball physics in `physics.ts`.
 
-## Sealed Bid
-
-<img src="games/sealed-bid/icon.svg" width="64" height="64" alt="">
-
-Bid on wrecked crates nobody can see into, knowing one true thing and hearing a lot of others.
-
-- Everyone peeks at one item, says what they saw (lying is allowed), then bids in secret. The highest bid wins and pays. Matching bids cancel out.
-- Controller: stick moves, A presses, LB and RB change the bid.
-- Treasures are worth money. Moths, brine and goats ruin the winner's cloth, metal and china. Money plus treasure decides the match.
-- Hidden items, claims and bids leave the server only once everyone may see them. Keep it that way in `view()` and `viewFor()`.
-- Items, odds and the host's options (`SETTINGS`) are in `games/sealed-bid/rules.ts`.
-
 ## Off Beat
 
 <img src="games/off-beat/icon.svg" width="64" height="64" alt="">
@@ -77,30 +65,6 @@ A brawl between percussion instruments on a drum machine. Moves only count on th
 - Everyone's moves for a beat happen together once all have arrived, or 0.2 seconds after its window shuts. Browsers report when a key went down, so ping doesn't change a verdict.
 - The soundcheck moves your beat if you are steadily early or late, such as on Bluetooth. `[` and `]` move it by hand.
 - Songs are in `games/off-beat/music.ts`. Rules, section set lists, and the host's options (`SETTINGS`) are in `games/off-beat/rules.ts`.
-
-## Switchboard
-
-<img src="games/switchboard/icon.svg" width="64" height="64" alt="">
-
-Co-op, for 2 to 8 people on a voice call. Run a valley's telephone exchange on the night the dam fails, and last until dawn.
-
-- A caller asks for someone in a roundabout way. The gossip that identifies them and their address is split between everyone's notebooks, so talk. Then one player plugs the caller into a cord and whoever has the house plugs it into the same one.
-- Pick a caller or house, then click a cord or press its letter. Slips about people who moved beat the old directory.
-- Controller: stick moves, A picks, B cancels, right stick scrolls the notebook.
-- The night worsens in five stages. Lost callers and wrong numbers raise the water; calls put through lower it a little.
-- Rules, words and the host's options (`SETTINGS`) are in `games/switchboard/rules.ts`.
-
-## Stool Pigeon
-
-<img src="games/stool-pigeon/icon.svg" width="64" height="64" alt="">
-
-Social deduction in a pigeon post loft, for 4 to 8 players. Get the letters out while one of you secretly fouls the tools for the cat.
-
-- Walk with WASD or arrows. Space picks up, puts down, and (held) works. Each letter needs three jobs, and nobody does two in a row. Hold E to wipe a tool clean; only you learn whether it was fouled.
-- The stool pigeon presses F, then does a job or a wipe. That tool ruins the next letter worked on it. Caught letters show whose feather was on each tool beforehand. Wiping leaves none.
-- Keys 1 to 8 stare at a suspect. More than half staring puts them on the stool, where everyone votes by standing on the left (cage) or the right (let go). Enter talks, Z X C V are quick calls, Q hides your role.
-- Controller: stick walks, A works, X wipes, Y fouls, LB and RB pick a suspect, RT stares, LT hides your role, D-pad calls. Touch: tap or thumb, and buttons.
-- Rules and the host's options (`SETTINGS`) are in `games/stool-pigeon/rules.ts`. Nothing in `View` may depend on the stool pigeon before `reveal`.
 
 ## Pecking Order
 

@@ -17,31 +17,10 @@ const PROFILES: Record<string, Omit<K.Profile, 'game'>> = {
     play: 'play', roster: players, colors: true,
     inputs: (v, _o, id, seq) => [{ a: 'shot', hole: v?.hole ?? 0, strokes: v?.players.find((p: any) => p.id === id)?.strokes ?? 0, angle: seq / 7, power: 0.3 }, { a: 'taunt', n: seq % 4 }],
   },
-  'sealed-bid': {
-    play: 'talk', roster: players, colors: true,
-    inputs: (v, own, id) => [{ a: 'claim', lot: v?.lot ?? 0, kind: own?.item?.kind ?? 'cloth' }, { a: 'bid', lot: v?.lot ?? 0, n: 5 * id }, { a: 'ready', lot: v?.lot ?? 0 }, { a: 'here' }],
-    watching: own => assert.equal(own, null),
-  },
   'off-beat': {
     play: 'play', roster: v => v.fighters, robots: { bots: 7 }, colors: true,
     inputs: (v, _o, id, seq) => [{ a: ['step', 'strike', 'block'][seq % 3], d: (seq + id) % 4, t: v?.clock ?? 0 }, { a: 'pass', b: v?.next ?? 0 }],
     watching: own => assert.equal(own, null),
-  },
-  'switchboard': {
-    play: 'play', roster: () => [],
-    inputs: (_v, own, _id, seq) => [
-      { a: 'plug', on: 'house', id: own?.houses?.[seq % 3]?.house ?? 0, cord: seq % 4 }, { a: 'plug', on: 'call', id: own?.calls?.[0]?.id ?? 1, cord: seq % 3 },
-      { a: 'pull', on: 'house', id: own?.houses?.[seq % 3]?.house ?? 0 }, { a: 'pull', on: 'call', id: own?.calls?.[0]?.id ?? 1 },
-    ],
-    watching: own => assert.deepEqual(own, { calls: [], scraps: [], houses: [], notes: [] }),
-  },
-  'stool-pigeon': {
-    play: 'play', roster: players, ack, colors: true,
-    inputs: (v, _o, id, seq) => [
-      { a: 'move', seq, dx: way(seq, id), dy: way(seq, id + 2), act: seq % 120 > 60, wipe: seq % 200 > 180 }, { a: 'eye', id: v?.players?.[(seq + id) % 4]?.id ?? 0 }, { a: 'sing', id: 1 },
-      { a: 'dirty' }, { a: 'call', n: seq % 4 }, { a: 'talk', text: 'It was the gray one' },
-    ],
-    watching: own => assert.deepEqual(own, { ack: 0, role: 'watching', found: null, dirty: null }),
   },
   'pecking-order': {
     play: 'race', roster: players, ack, colors: true,
