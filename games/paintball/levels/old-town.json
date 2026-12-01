@@ -4,6 +4,7 @@
   "d": 112,
   "soil": "#a19c92",
   "lining": "#a19c92",
+  "surroundings": "coast",
   "pieces": [
     {"piece":"road-or-plaza","x":0,"z":0,"set":{"w":8,"d":98,"c":"#d9bf85"}},
     {"piece":"road-or-plaza","x":0,"z":0,"set":{"w":108,"d":8,"c":"#d9bf85"}},

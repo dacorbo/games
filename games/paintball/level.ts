@@ -1,6 +1,7 @@
 // A level as a file: a list of pieces and where they stand. Anything that writes these must keep to `Level`.
-import { Kit, SUNNY } from './kit.ts';
+import { Kit, SUNNY, type KitOptions } from './kit.ts';
 import { pieceOf } from './pieces/index.ts';
+import { PLACES, type Surroundings } from './surroundings.ts';
 import type { World } from './world.ts';
 
 export type Placed = {
@@ -16,12 +17,15 @@ export type Level = {
   name: string; w: number; d: number;
   ground?: string[]; soil?: string; lining?: string;
   palette?: Record<string, string>;
+  /** What lies beyond the fence, for looks, and the light over it. A flat meadow if left out. */
+  surroundings?: Surroundings;
   pieces: Placed[];
 };
 
 /** What is wrong with a level as written, apart from how it plays (see judge.ts). */
 export function faults(l: Level): string[] {
   const out = l.pieces.flatMap(p => pieceFaults(l, p));
+  if (l.surroundings !== undefined && !Object.hasOwn(PLACES, l.surroundings)) out.push(`There are no surroundings called ${l.surroundings}`);
   const hills = l.pieces.filter(p => p.piece === 'hill-zone').length;
   if (hills !== 1) out.push(`It has ${hills} hills and needs one`);
   return out;
@@ -41,10 +45,14 @@ export function pieceFaults(l: Level, p: Placed): string[] {
   }
   return out;
 }
+/** A level's own settings, as its Kit takes them. */
+export function kitOptions({ name, w, d, ground, soil, lining, palette, surroundings }: Level): KitOptions {
+  const land = surroundings && Object.hasOwn(PLACES, surroundings) ? surroundings : undefined;
+  return { name, w, d, ground: ground as [string, string] | undefined, soil, lining, land, palette: { ...SUNNY, ...(land && PLACES[land].palette), ...palette } };
+}
 /** Builds a level. */
 export function buildLevel(l: Level): World {
-  const { name, w, d, ground, soil, lining, palette } = l;
-  const k = new Kit({ name, w, d, ground: ground as [string, string] | undefined, soil, lining, palette: { ...SUNNY, ...palette } });
+  const k = new Kit(kitOptions(l));
   const all = l.pieces.map(p => ({ p, q: pieceOf(p.piece) })).sort((a, b) => a.q.phase - b.q.phase);
   for (const { p, q } of all) k.placed(p.x, p.y ?? (q.digs ? 0 : k.surface(p.x, p.z) + q.y), p.z, p.turn ?? 0, () => q.build(k, p.set));
   return k.done();

@@ -5,7 +5,7 @@ import * as K from './protocol.ts';
 import * as P from './physics.ts';
 import * as S from './sounds.ts';
 import { crowded, placeFor } from './gear.ts';
-import { bake, type Baked } from './bake.ts';
+import { bake, type Scene } from './bake.ts';
 import { Guns, Hud, Outfits } from './hud.ts';
 import { BEHIND as THIRD, INSIDE, FACING, FIRST, VIEWS, aimedAt, place, roomFor } from './behind.ts';
 import { FOV, Input, SENS, type Prefs } from './input.ts';
@@ -35,7 +35,7 @@ import { effect, setIntensity, type Kit } from '../../shared/client/audio.ts';
 /** Others are drawn this far behind: the server tests paint against where they were then. */
 const BEHIND = 0.1;
 /** Baked maps, kept for rematches. Those after the last are the same ones by night. */
-const baked = new Map<number, Baked>();
+const baked = new Map<number, Scene>();
 /** How long you see yourself fall before you watch whoever did it. */
 const FALL_FOR = 0.6;
 /** How long after being splatted a body is as it stays lying. */

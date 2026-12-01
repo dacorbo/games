@@ -5,6 +5,7 @@ import { duplicate, moveTo, remove, reorder, setField, setY, settle, turn, value
 import { ColourBox, NumberBox } from './fields.tsx';
 import { folded, keepFolded } from './panels.ts';
 import { fieldEditors, type FieldContext } from './seams.ts';
+import { PLACES, type Surroundings } from '../surroundings.ts';
 import { PALETTE } from './text.ts';
 import { known, type Editor } from './store.ts';
 
@@ -65,11 +66,18 @@ function Row({ label, hint, reset, mixed, children }: { label: string; hint?: st
 const DEFAULTS = { soil: '#9c7647', lining: '#9c7647', ground: [C.grass, C.grass2] as [string, string] };
 function LevelSettings({ ed }: { ed: Editor }) {
   const l = ed.level, patch = (p: Partial<Level>, key?: string) => ed.do(d => settle(d, p), key), done = () => ed.seal();
+  const own = { ...SUNNY, ...(l.surroundings && PLACES[l.surroundings]?.palette) };
   const even = (v: number) => Math.max(10, Math.round(v / 2) * 2);
   return <section class="pe-inspector" aria-label="Level settings">
     <header class="pe-head"><h2>Level</h2><small>Nothing is selected. Click a piece, or pick one from the library.</small></header>
     <Fold id="level" title="Size and ground">
       <Row label="name"><input type="text" aria-label="name" value={l.name} onInput={e => patch({ name: e.currentTarget.value }, 'name')} onBlur={done} /></Row>
+      <Row label="surroundings" hint="the country beyond the fence: only to look at, in 3D">
+        <select aria-label="surroundings" value={l.surroundings ?? ''} onChange={e => patch({ surroundings: (e.currentTarget.value || undefined) as Surroundings | undefined })}>
+          <option value="">Flat meadow</option>
+          {Object.entries(PLACES).map(([id, p]) => <option key={id} value={id}>{p.name}</option>)}
+        </select>
+      </Row>
       <Row label="w" hint="width, east to west, in metres: an even number"><NumberBox label="w" value={l.w} min={10} max={400} step={2} onChange={v => patch({ w: even(v) }, 'w')} onDone={done} /></Row>
       <Row label="d" hint="depth, north to south, in metres: an even number"><NumberBox label="d" value={l.d} min={10} max={400} step={2} onChange={v => patch({ d: even(v) }, 'd')} onDone={done} /></Row>
       {(['soil', 'lining'] as const).map(k => <Row key={k} label={k} hint={k === 'soil' ? 'the earth seen in cuts' : 'tunnel walls and roofs'} reset={l[k] !== undefined ? () => patch({ [k]: undefined }) : undefined}>
@@ -81,7 +89,7 @@ function LevelSettings({ ed }: { ed: Editor }) {
     </Fold>
     <Fold id="colours" title="Palette">
       {PALETTE.map(k => <Row key={k} label={k} reset={l.palette?.[k] !== undefined ? () => { const p = { ...l.palette }; delete p[k]; patch({ palette: Object.keys(p).length ? p : undefined }); } : undefined}>
-        <ColourBox label={k} value={l.palette?.[k] ?? SUNNY[k]} onChange={v => patch({ palette: { ...l.palette, [k]: v } }, 'palette:' + k)} onDone={done} />
+        <ColourBox label={k} value={l.palette?.[k] ?? own[k]} onChange={v => patch({ palette: { ...l.palette, [k]: v } }, 'palette:' + k)} onDone={done} />
       </Row>)}
     </Fold>
   </section>;

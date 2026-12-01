@@ -2,6 +2,7 @@
   "name": "Fort Paintball",
   "w": 126,
   "d": 110,
+  "surroundings": "alpine",
   "pieces": [
     {"piece":"road-or-plaza","x":0,"z":0,"set":{"w":4,"d":106}},
     {"piece":"road-or-plaza","x":0,"z":0,"set":{"w":120,"d":4}},

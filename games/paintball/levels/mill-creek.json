@@ -2,6 +2,7 @@
   "name": "Mill Creek",
   "w": 128,
   "d": 110,
+  "surroundings": "valley",
   "pieces": [
     {"piece":"creek","x":0,"z":0,"set":{"course":[[-64,3],[-48,-2],[-33,0],[-19,3],[-5,1],[8,-2],[23,0],[35,4],[48,1],[64,-2]]}},
     {"piece":"mill-race","x":41,"z":-18,"set":{"l":38}},

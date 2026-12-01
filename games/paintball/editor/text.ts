@@ -1,7 +1,7 @@
 // A level as the words in its file, both ways. Written exactly as the shipped levels are: the settings, then one piece to a line.
 import type { Level, Placed } from '../level.ts';
 
-const HEAD = ['name', 'w', 'd', 'ground', 'soil', 'lining', 'palette'] as const;
+const HEAD = ['name', 'w', 'd', 'ground', 'soil', 'lining', 'palette', 'surroundings'] as const;
 export const PALETTE = ['sky', 'fog', 'ground', 'sun', 'hemiSky', 'hemiGround'] as const;
 const PIECE = ['piece', 'x', 'z', 'y', 'turn', 'set'] as const;
 
@@ -53,6 +53,7 @@ export function read(text: string): Read {
       else if (typeof c !== 'string') wrong.push(`The palette’s ${k} should be a colour in quotes.`);
     }
   }
+  if (v.surroundings !== undefined && typeof v.surroundings !== 'string') wrong.push('"surroundings" should be a name in quotes, like "valley".');
   if (!Array.isArray(v.pieces)) wrong.push('It needs "pieces": [ … ].');
   else v.pieces.forEach((p: unknown, i) => {
     const at = `Piece ${i + 1}`;

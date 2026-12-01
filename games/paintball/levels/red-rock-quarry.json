@@ -12,6 +12,7 @@
     "ground": "#dcb878",
     "hemiGround": "#a8834f"
   },
+  "surroundings": "canyon",
   "pieces": [
     {"piece":"road-or-plaza","x":0,"z":0,"set":{"w":116,"d":6,"c":"#cfa766"}},
     {"piece":"road-or-plaza","x":0,"z":0,"set":{"w":4,"d":80,"c":"#d3ae6d"}},

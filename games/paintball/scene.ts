@@ -1,6 +1,7 @@
 // Draws the field with three.js: one mesh for the map, one for everything that moves, one for paint.
-import { AdditiveBlending, BufferAttribute, BufferGeometry, BoxGeometry, Color, CylinderGeometry, DataTexture, DirectionalLight, DoubleSide, DynamicDrawUsage, Fog, HemisphereLight, InstancedBufferAttribute, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, PCFShadowMap, PerspectiveCamera, Plane, Points, PointsMaterial, Scene, SpotLight, Sprite, SpriteMaterial, Vector3, WebGLRenderer, type Material } from 'three';
-import { decoNear, rgb, lightAt, sunny, SUN, type Baked } from './bake.ts';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, BoxGeometry, BackSide, Color, CylinderGeometry, DataTexture, DirectionalLight, DoubleSide, DynamicDrawUsage, Fog, HemisphereLight, InstancedBufferAttribute, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, PCFShadowMap, PerspectiveCamera, Plane, Points, PointsMaterial, Scene, SphereGeometry, SpotLight, Sprite, SpriteMaterial, Vector3, WebGLRenderer, type Material } from 'three';
+import { decoNear, rgb, lightAt, sunny, SUN, type Baked, type Scene as Shot } from './bake.ts';
+import { countryOf, type Country } from './land.ts';
 import { BEAM, BEAM_FAR, TEAM_COLORS } from './rules.ts';
 import { squares } from './splat.ts';
 import { still } from '../../kit/canvas/motion.ts';
@@ -37,6 +38,13 @@ if (vision > 0.5) {
     s.uniforms.vision = seen.vision; s.uniforms.lamps = seen.lamps; s.uniforms.grain = seen.grain;
   };
   return m;
+}
+/** What was baked, for the graphics card. */
+function shape(b: Baked) {
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(b.pos, 3)); g.setAttribute('normal', new BufferAttribute(b.nor, 4, true)); g.setAttribute('color', new BufferAttribute(b.col, 4, true)); g.setAttribute('light', new BufferAttribute(b.light, 4, true));
+  g.setIndex(new BufferAttribute(b.idx, 1));
+  return g;
 }
 /** Lit like everything else, with square glints that drift. They go by place in the world, so one stretch runs on into the next. */
 function water(time: { value: number }) {
@@ -235,7 +243,7 @@ const MOON = [SUN[0] * 260, 120, SUN[2] * 260] as const;
 const LIT = { day: [1.9, 2.6], night: [0.036, 0.07], scope: [1.1, 0.7], watching: [0.3, 0.35] } as const;
 
 export class Field {
-  readonly cam = new PerspectiveCamera(74, 16 / 9, 0.06, 420);
+  readonly cam = new PerspectiveCamera(74, 16 / 9, 0.06, 1600);
   /** Everything that moves. */
   readonly things: Boxes;
   /** Your own hands and marker, drawn over the rest. */
@@ -287,17 +295,15 @@ export class Field {
     this.cam.rotation.order = this.nearCam.rotation.order = 'YXZ';
   }
   /** `watching` lets someone who isn't playing see a little more of a night. */
-  setWorld(w: World, b: Baked, night = false, watching = false) {
+  setWorld(w: World, b: Shot, night = false, watching = false) {
     this.clearWorld();
     this.world = w; this.deco = decoNear(w);
-    const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(b.pos, 3)); g.setAttribute('normal', new BufferAttribute(b.nor, 4, true)); g.setAttribute('color', new BufferAttribute(b.col, 4, true)); g.setAttribute('light', new BufferAttribute(b.light, 4, true));
-    g.setIndex(new BufferAttribute(b.idx, 1));
+    const g = shape(b);
     this.land = new Mesh(g, lit(new MeshLambertMaterial({ vertexColors: true, shadowSide: DoubleSide })));
     this.land.castShadow = this.land.receiveShadow = true; this.land.frustumCulled = false;
     this.scene.add(this.land);
     const p = w.palette;
-    this.scene.background = new Color(p.sky); this.scene.fog = night ? new Fog(NIGHT.sky, 25, 130) : new Fog(p.fog, 60, 190);
+    this.scene.background = new Color(p.sky); this.scene.fog = night ? new Fog(NIGHT.sky, 25, 130) : w.backdrop.land ? new Fog(p.fog, 110, 1050) : new Fog(p.fog, 60, 190);
     if (night) this.scene.background.set(NIGHT.sky);
     this.sun.color.set(p.sun); this.sky.color.set(p.hemiSky); this.sky.groundColor.set(p.hemiGround);
     this.nearSun.color.set(p.sun); this.nearSky.color.set(p.hemiSky); this.nearSky.groundColor.set(p.hemiGround);
@@ -314,15 +320,59 @@ export class Field {
     }
     if (w.water.length) { const m = new Mesh(pool(w), this.ripples); m.receiveShadow = true; this.extras.push(m); }
     const white = new MeshBasicMaterial({ color: night ? '#0d1220' : '#fff', fog: false });
-    for (const q of w.backdrop.clouds) for (const [cw, dx, dy] of [[13, 0, 0], [7, 1, 2.6]]) {
+    if (!w.backdrop.land || night) for (const q of w.backdrop.clouds) for (const [cw, dx, dy] of [[13, 0, 0], [7, 1, 2.6]]) {
       const m = new Mesh(new BoxGeometry(cw * q.k, 2.6 * q.k, 4), white), a = Math.atan2(q.x, q.z);
       m.rotation.y = a; m.position.set(q.x + dx * q.k * Math.cos(a), q.y + dy * q.k, q.z - dx * q.k * Math.sin(a)); this.extras.push(m); this.heavens.push(m);
     }
+    this.country = countryOf(w);
+    this.vista(b.vista);
+    if (w.backdrop.land && !night) this.heaven(p.sky, p.fog);
     if (night) this.heavens.push(...this.stars());
     for (const m of this.extras) { m.matrixAutoUpdate = false; m.updateMatrix(); this.scene.add(m); }
     this.sunlight();
     this.paint.clear();
   }
+  /** What lies beyond the fence. It takes the map's shadows and casts none. */
+  private vista(v: Shot['vista']) {
+    for (const b of v.parts) {
+      const m = new Mesh(shape(b), lit(new MeshLambertMaterial({ vertexColors: true })));
+      m.receiveShadow = true; this.far.push(m);
+    }
+    if (v.water) {
+      const n = v.water.pos.length / 3, g = new BufferGeometry(), nor = new Int8Array(n * 4), light = new Uint8Array(n * 4);
+      for (let i = 0; i < n; i++) nor[i * 4 + 1] = 127, light[i * 4 + 3] = 255;
+      g.setAttribute('position', new BufferAttribute(v.water.pos, 3)); g.setAttribute('normal', new BufferAttribute(nor, 4, true)); g.setAttribute('light', new BufferAttribute(light, 4, true)); g.setIndex(new BufferAttribute(v.water.idx, 1));
+      this.far.push(new Mesh(g, this.ripples));
+    }
+    this.extras.push(...this.far);
+  }
+  /** A sky that pales to the haze at the horizon, with clouds in blocks far off. */
+  private heaven(high: string, haze: string) {
+    const g = new SphereGeometry(1500, 24, 24), p = g.getAttribute('position'), c = new Float32Array(p.count * 3), a = new Color(haze), b = new Color(high), q = new Color();
+    for (let i = 0; i < p.count; i++) { q.copy(a).lerp(b, Math.min(1, Math.max(0, p.getY(i) / 1500 - 0.03) * 1.9) ** 0.7); q.toArray(c, i * 3); }
+    g.setAttribute('color', new BufferAttribute(c, 3));
+    const dome = new Mesh(g, new MeshBasicMaterial({ vertexColors: true, side: BackSide, fog: false, depthWrite: false }));
+    dome.renderOrder = -1; dome.frustumCulled = false; this.dome = dome; this.far.push(dome);
+    const rnd = (n: number) => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); }, pos: number[] = [], col: number[] = [], idx: number[] = [];
+    const face = (pts: number[][], s: number, t: number) => { const n = pos.length / 3; for (const v of pts) { pos.push(...v); q.copy(a).lerp(new Color('#ffffff'), s).multiplyScalar(t).toArray(col, col.length); } idx.push(n, n + 1, n + 2, n, n + 2, n + 3); };
+    for (let i = 0; i < 34; i++) {
+      const turn = i * 2.39996, r = 420 + rnd(i) * 700, x = Math.cos(turn) * r, z = Math.sin(turn) * r, y = 150 + rnd(i + 50) * 150, k = 1 + rnd(i + 99) * 1.4, s = 0.9 - (r - 420) / 700 * 0.55;
+      for (const [w, h, d, dx, dy, dz] of [[52, 9, 30, 0, 0, 0], [30, 9, 22, 8, 9, 2], [26, 7, 20, -22, 3, 8], [14, 6, 12, 4, 18, 0], [24, 6, 18, 28, 2, -6]]) {
+        const x0 = x + (dx - w / 2) * k, x1 = x0 + w * k, y0 = y + dy * k, y1 = y0 + h * k, z0 = z + (dz - d / 2) * k, z1 = z0 + d * k;
+        face([[x0, y1, z0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0]], s, 1); face([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], s, 0.88);
+        face([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], s, 0.98); face([[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], s, 0.92);
+        face([[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], s, 0.94); face([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], s, 1);
+      }
+    }
+    const cg = new BufferGeometry();
+    cg.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); cg.setAttribute('color', new BufferAttribute(new Float32Array(col), 3)); cg.setIndex(idx);
+    const clouds = new Mesh(cg, new MeshBasicMaterial({ vertexColors: true, fog: false }));
+    this.far.push(clouds); this.extras.push(dome, clouds);
+  }
+  private far: Mesh[] = [];
+  /** Goes with the camera, so the sky is never any nearer. */
+  private dome: Mesh | null = null;
+  private country: Country | null = null;
   /** The sun's shadows are drawn once. */
   private sunlight() { this.sun.shadow.needsUpdate = true; this.gl.shadowMap.needsUpdate = true; }
   private night = false; private watching = false; private vision: Vision = EYES;
@@ -353,7 +403,7 @@ export class Field {
   private clearWorld() {
     this.beams?.dispose(this.scene); this.beams = null; this.heavens = [];
     for (const m of [this.land, ...this.extras]) if (m) { this.scene.remove(m); m.geometry.dispose(); if (m.material !== this.ripples) (m.material as Material).dispose(); }
-    this.land = null; this.extras = [];
+    this.land = null; this.extras = []; this.far = []; this.dome = null; this.country = null;
   }
   clearPaint() { this.paint.clear(); }
   private tmp = new Float32Array(4);
@@ -361,6 +411,8 @@ export class Field {
   splat(seed: number, at: readonly number[], n: readonly number[], c: string) {
     const w = this.world;
     if (!w) return;
+    // Not out where the land isn't the flat that balls land on.
+    if (this.country && this.country.out(at[0], at[2]) > 0.2 && this.country.block(at[0], at[2], 1)) return;
     lightAt(w, at[0] + n[0] * 0.1, at[1] + n[1] * 0.1, at[2] + n[2] * 0.1, this.tmp);
     const base = rgb(c), list: number[] = [];
     // Darker round the edge and a touch lighter inside, so it shows even on its own colour.
@@ -382,6 +434,7 @@ export class Field {
     seen.grain.value = still() ? 0 : Math.floor(performance.now() / 50) % 97;
     this.gl.info.reset(); this.gl.clear();
     this.things.end(); this.shades.end();
+    if (this.dome) { this.dome.position.copy(this.cam.position); this.dome.updateMatrix(); }
     this.gl.render(this.scene, this.cam);
     this.paint.sent();
     if (!showHands) return;
@@ -402,7 +455,7 @@ export class Field {
   /** For the level editor's 3D view, which adds marks and pushes the fog back. The game never uses it. */
   get stage() { return this.scene; }
   /** For the level editor's 3D view: draws nothing higher than `y`, so what is under a roof or the ground shows from above. Null draws it all again. The game never uses it. */
-  cutAbove(y: number | null) { this.gl.clippingPlanes = y === null ? [] : [new Plane(new Vector3(0, -1, 0), y)]; this.sunlight(); }
+  cutAbove(y: number | null) { for (const m of this.far) m.visible = y === null; this.gl.clippingPlanes = y === null ? [] : [new Plane(new Vector3(0, -1, 0), y)]; this.sunlight(); }
   stats() { return { calls: this.gl.info.render.calls, triangles: this.gl.info.render.triangles, geometries: this.gl.info.memory.geometries, textures: this.gl.info.memory.textures, ratio: this.ratio }; }
   dispose() {
     this.clearWorld();

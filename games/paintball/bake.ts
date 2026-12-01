@@ -3,9 +3,12 @@ import { BEDROCK, CAP, cast, groundAt, type Box, type World } from './world.ts';
 import { POLE } from './models.ts';
 import { C } from './look.ts';
 import { cut, type Rect } from './kit.ts';
+import { countryOf, vistaOf, type Vista } from './land.ts';
 
 /** Ready for the graphics card. Light is red, green, blue from lamps (halved) and then daylight, 0 to 255. */
 export type Baked = { pos: Float32Array; nor: Int8Array; col: Uint16Array; light: Uint8Array; idx: Uint32Array };
+/** A map and the country round it. */
+export type Scene = Baked & { vista: Vista };
 const linear = (n: number) => (n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4);
 const rgbs = new Map<string, readonly [number, number, number]>();
 /** A colour as the graphics card wants it. */
@@ -88,7 +91,7 @@ export function decoNear(w: World) {
 }
 
 /** Yields how far along it is, 0 to 1, as often as it can. */
-export function* bake(w: World): Generator<number, Baked> {
+export function* bake(w: World): Generator<number, Scene> {
   let n = 0, cap = 1 << 16, pos = new Float32Array(cap * 3), nor = new Int8Array(cap * 4), col = new Uint16Array(cap * 4), light = new Uint8Array(cap * 4);
   const idx: number[] = [], cache = new Map<number, number>();
   const grow = () => {
@@ -207,40 +210,45 @@ export function* bake(w: World): Generator<number, Baked> {
     for (let i = from; i < n; i++) { spin(pos, i * 3, mx, my, mz); spin(nor, i * 4, 0, 0, 0); }
     return c;
   };
+  const country = countryOf(w), beyond = (x: number, z: number) => (country ? country.block(x, z, 1) : 0);
   const hw = w.w / 2, hd = w.d / 2, { h, cap: caps, soil } = w.terrain;
   // The ground, with the sides of whatever is dug.
   for (let k = 0; k < w.d; k++) {
     for (let i = 0; i < w.w; i++) {
       const c = k * w.w + i, y = h[c], x = i - hw, z = k - hd;
       face(2, y, x, z, x + 1, z + 1, rgb(caps[c]), null, -1, true, 1);
-      const wall = (f: number, at: number, u: number, o: number) => {
+      const wall = (f: number, at: number, u: number, o: number, bx: number, bz: number) => {
         // This column's side, where its neighbour `o` is lower.
-        const low = o < 0 ? 0 : h[o];
+        const low = o < 0 ? beyond(bx, bz) : h[o];
         if (low >= y) return;
         const strip = (a: number, b: number, col: string) => { if (b - a > 1e-4) f < 2 ? face(f, at, a, u, b, u + 1, rgb(col), null, -1, true, 1.1) : face(f, at, u, a, u + 1, b, rgb(col), null, -1, true, 1.1); };
         strip(Math.max(low, y - CAP), y, caps[c]); strip(Math.max(low, BEDROCK), Math.max(low, y - CAP), soil[c]);
       };
-      wall(0, x + 1, z, i < w.w - 1 ? c + 1 : -1); wall(1, x, z, i ? c - 1 : -1); wall(4, z + 1, x, k < w.d - 1 ? c + w.w : -1); wall(5, z, x, k ? c - w.w : -1);
-      // The meadow's side, where a hole runs to the edge of the map.
-      if (y < 0) {
-        if (!i) face(0, x, y, z, 0, z + 1, rgb(soil[c]), null, -1, false, 1.1);
-        if (i === w.w - 1) face(1, x + 1, y, z, 0, z + 1, rgb(soil[c]), null, -1, false, 1.1);
-        if (!k) face(4, z, x, y, x + 1, 0, rgb(soil[c]), null, -1, false, 1.1);
-        if (k === w.d - 1) face(5, z + 1, x, y, x + 1, 0, rgb(soil[c]), null, -1, false, 1.1);
+      wall(0, x + 1, z, i < w.w - 1 ? c + 1 : -1, x + 1.5, z + 0.5); wall(1, x, z, i ? c - 1 : -1, x - 0.5, z + 0.5); wall(4, z + 1, x, k < w.d - 1 ? c + w.w : -1, x + 0.5, z + 1.5); wall(5, z, x, k ? c - w.w : -1, x + 0.5, z - 0.5);
+      let top = 0;
+      // The side of the land beyond, where a hole runs to the edge of the map.
+      if (!i || !k || i === w.w - 1 || k === w.d - 1) {
+        if (!i && (top = beyond(x - 0.5, z + 0.5)) > y) face(0, x, y, z, top, z + 1, rgb(soil[c]), null, -1, false, 1.1);
+        if (i === w.w - 1 && (top = beyond(x + 1.5, z + 0.5)) > y) face(1, x + 1, y, z, top, z + 1, rgb(soil[c]), null, -1, false, 1.1);
+        if (!k && (top = beyond(x + 0.5, z - 0.5)) > y) face(4, z, x, y, x + 1, top, rgb(soil[c]), null, -1, false, 1.1);
+        if (k === w.d - 1 && (top = beyond(x + 0.5, z + 1.5)) > y) face(5, z + 1, x, y, x + 1, top, rgb(soil[c]), null, -1, false, 1.1);
       }
     }
-    yield k / w.d * 0.4;
+    yield k / w.d * 0.3;
   }
   const boxes = w.boxes;
   for (let i = 0; i < boxes.length; i++) {
     const b = boxes[i];
     if (!b.hide) { if (b.rx || b.ry || b.rz) turned(b); else solid(b, b.deco ? -1 : i, b.glow ? GLOW : null); }
-    if (i % 8 === 7) yield 0.4 + i / boxes.length * 0.6;
+    if (i % 8 === 7) yield 0.3 + i / boxes.length * 0.45;
   }
   const add = (bw: number, bh: number, bd: number, c: string, x: number, y: number, z: number) => solid({ x0: x - bw / 2, y0: y, z0: z - bd / 2, x1: x + bw / 2, y1: y + bh, z1: z + bd / 2, c }, -1, DAY, false);
   for (const f of w.flags) add(0.16, POLE, 0.16, C.cream, f.x, f.y, f.z);
+  const vista = vistaOf(w);
+  let far = vista.next();
+  while (!far.done) { yield 0.75 + far.value * 0.25; far = vista.next(); }
   const g = rgb(w.palette.ground), M = 420;
-  for (const [x0, z0, x1, z1] of [[-M, -M, M, -hd], [-M, hd, M, M], [-M, -hd, -hw, hd], [hw, -hd, M, hd]]) face(2, 0, x0, z0, x1, z1, g, DAY, -1, false, 400);
-  for (const t of w.backdrop.trees) { const k = t.k; add(0.7 * k, 2.4 * k, 0.7 * k, '#8c5a35', t.x, 0, t.z); add(3 * k, 1.6 * k, 3 * k, '#3f9148', t.x, 2 * k, t.z); add(2.1 * k, 1.3 * k, 2.1 * k, '#4faa52', t.x, 3.5 * k, t.z); add(k, 0.8 * k, k, '#66bd5c', t.x, 4.8 * k, t.z); }
-  return { pos: pos.slice(0, n * 3), nor: nor.slice(0, n * 4), col: col.slice(0, n * 4), light: light.slice(0, n * 4), idx: new Uint32Array(idx) };
+  if (!country) for (const [x0, z0, x1, z1] of [[-M, -M, M, -hd], [-M, hd, M, M], [-M, -hd, -hw, hd], [hw, -hd, M, hd]]) face(2, 0, x0, z0, x1, z1, g, DAY, -1, false, 400);
+  if (!country) for (const t of w.backdrop.trees) { const k = t.k; add(0.7 * k, 2.4 * k, 0.7 * k, '#8c5a35', t.x, 0, t.z); add(3 * k, 1.6 * k, 3 * k, '#3f9148', t.x, 2 * k, t.z); add(2.1 * k, 1.3 * k, 2.1 * k, '#4faa52', t.x, 3.5 * k, t.z); add(k, 0.8 * k, k, '#66bd5c', t.x, 4.8 * k, t.z); }
+  return { pos: pos.slice(0, n * 3), nor: nor.slice(0, n * 4), col: col.slice(0, n * 4), light: light.slice(0, n * 4), idx: new Uint32Array(idx), vista: far.value };
 }

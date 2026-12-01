@@ -2,7 +2,7 @@
 // It draws the shared build with the game's own Field, baked a slice at a time and only while shown. Look round it from anywhere, cut away
 // what is above a height to see inside and under, or walk it with the game's own controls and physics.
 import { BoxGeometry, Color, EdgesGeometry, Group, LineBasicMaterial, LineSegments, Vector3, type Fog } from 'three';
-import { bake, type Baked } from '../bake.ts';
+import { bake, type Scene } from '../bake.ts';
 import { Climb } from '../climb.ts';
 import { Input } from '../input.ts';
 import { byDay } from '../night.ts';
@@ -33,7 +33,7 @@ type Orbit = { x: number; y: number; z: number; dist: number; yaw: number; el: n
 /** Kept while the view is closed, as the plan keeps where it looked. */
 const kept: { eye: Orbit | null; night: boolean; cut: number | null; which: string } = { eye: null, night: false, cut: null, which: '' };
 /** The bakes of the build last shown, by day and by night, so opening the view again or going back and forth costs nothing. */
-let cache: { world: World; day?: Baked; night?: Baked } | null = null;
+let cache: { world: World; day?: Scene; night?: Scene } | null = null;
 /** How long a slice of baking may hold the page, in ms. */
 const SLICE = 8;
 /** Seen through the ground when it is cut away. */
@@ -206,7 +206,7 @@ export class Preview {
     this.dress(); this.poke();
   }
   /** A slice at a time, with how far along shown. Null if a newer bake took its place. */
-  private async bake(w: World, night: boolean, run: number): Promise<Baked | null> {
+  private async bake(w: World, night: boolean, run: number): Promise<Scene | null> {
     const c = cache?.world === w ? cache : (cache = { world: w }), had = night ? c.night : c.day;
     if (had) { this.stats.slices = 0; return had; }
     const it = bake(night ? w : byDay(w));
@@ -230,9 +230,9 @@ export class Preview {
   }
   /** Fog, the cut and the sky for looking round, or the game's own for walking. */
   private dress() {
-    const f = this.field, walking = this.state.walking, cut = walking ? null : this.state.cut, fog = f.stage.fog as Fog | null;
-    if (fog) [fog.near, fog.far] = walking ? this.fogAt : [600, 1800];
-    f.cam.far = walking ? 420 : 2400;
+    const f = this.field, w0 = this.world?.backdrop.land, walking = this.state.walking, cut = walking ? null : this.state.cut, fog = f.stage.fog as Fog | null;
+    if (fog) [fog.near, fog.far] = walking ? this.fogAt : w0 ? [700, 2300] : [600, 1800];
+    f.cam.far = walking ? 1600 : 2400;
     f.cutAbove(cut);
     if (f.stage.background instanceof Color) f.stage.background.copy(cut !== null && cut < 0 ? new Color(EARTH) : this.sky);
     this.marks.visible = !walking;

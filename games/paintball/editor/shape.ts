@@ -1,8 +1,8 @@
 // Building a level for the editor, and the shape of each piece on the plan. No page here, so it can be tested.
 // `build` is buildLevel (level.ts) step for step, but carries on past a piece that fails, says which, and notes what each piece stood on.
 // A piece's shape comes from building it alone in a scratch Kit, so it follows the piece's own code and moves at once while dragged.
-import { Kit, SUNNY, spin, type Rect } from '../kit.ts';
-import type { Level, Placed } from '../level.ts';
+import { Kit, spin, type Rect } from '../kit.ts';
+import { kitOptions, type Level, type Placed } from '../level.ts';
 import { pieceOf, type Piece } from '../pieces/index.ts';
 import type { World } from '../world.ts';
 
@@ -23,9 +23,8 @@ export type Built = {
 /** Builds a level as the game would, as far as it can. */
 export function build(l: Level): Built {
   const t = performance.now(), errors: string[] = [], ys = l.pieces.map(() => NaN);
-  const { name, w, d, ground, soil, lining, palette } = l;
   let k: Kit;
-  try { k = new Kit({ name, w, d, ground: ground as [string, string] | undefined, soil, lining, palette: { ...SUNNY, ...palette } }); }
+  try { k = new Kit(kitOptions(l)); }
   catch (e) { return { level: l, world: null, ys, errors: [(e as Error).message], ms: performance.now() - t }; }
   const all = l.pieces.map((p, i) => ({ p, i, q: known(p.piece) })).filter(a => a.q).sort((a, b) => a.q!.phase - b.q!.phase);
   for (const { p, i, q } of all) {

@@ -1,4 +1,5 @@
 // A map as plain data, and fast questions about it for both the server and the browser. x is east, y up, z south.
+import type { Surroundings } from './surroundings.ts';
 
 /** An axis-aligned box. Unless flagged it stops players, balls and sight. */
 export type Box = {
@@ -40,8 +41,8 @@ export type Stand = { x: number; y: number; z: number; side: 0 | 1 };
 /** A side's spawn building, as the middle of its walls. Only they may go in, and no paint gets in or out. Without teams it is open to all, and nobody starts there. */
 export type Base = { side: 0 | 1; x0: number; z0: number; x1: number; z1: number; y0: number; y1: number };
 export type Palette = { sky: string; fog: string; ground: string; sun: string; hemiSky: string; hemiGround: string };
-/** Beyond the fence, for looks: trees of scale k, and clouds. */
-export type Backdrop = { trees: { x: number; z: number; k: number }[]; clouds: { x: number; y: number; z: number; k: number }[] };
+/** Beyond the fence, for looks: one of the surroundings (land.ts), or if there is none, trees of scale k on a flat meadow, and clouds. */
+export type Backdrop = { trees: { x: number; z: number; k: number }[]; clouds: { x: number; y: number; z: number; k: number }[]; land?: Surroundings; ground: readonly [string, string] };
 export type WorldData = {
   name: string; w: number; d: number;
   terrain: Terrain; boxes: Box[]; ladders: Ladder[]; water: Water[]; lamps: Lamp[]; flags: Flag[];

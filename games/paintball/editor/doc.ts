@@ -79,7 +79,7 @@ export function settle(d: Doc, patch: Partial<Settings>): Doc {
   return { ...d, level };
 }
 /** A level with nothing on it but its hill. */
-export const blank = (name = 'New level', w = 80, d = 80): Level => ({ name, w, d, pieces: [{ piece: 'hill-zone', x: 0, z: 0 }] });
+export const blank = (name = 'New level', w = 80, d = 80): Level => ({ name, w, d, surroundings: 'valley', pieces: [{ piece: 'hill-zone', x: 0, z: 0 }] });
 
 /** Undo and redo over whole docs. Steps that share a key one after another are one step, until `seal`, so a drag or a slider is undone at once. */
 export class History {

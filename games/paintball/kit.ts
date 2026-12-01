@@ -1,5 +1,6 @@
 // Pieces maps are built from. x, z is a piece's middle and y its bottom unless said otherwise, and w, d its size along x and z.
 import { CAP, indexWorld, type Base, type Box, type Flag, type Ladder, type Lamp, type Palette, type Place, type Spawn, type Stand, type Water, type World, type Zone } from './world.ts';
+import { PLACES, type Surroundings } from './surroundings.ts';
 
 export const C = { red: '#f0503c', blue: '#2f7de0', yellow: '#ffcf3f', cream: '#f4ecd6', wood: '#c98d4d', dark: '#a96f38', stone: '#b9b4a8', stone2: '#a19c92', dirt: '#c9a468', ink: '#2d3142', leaf: '#3f9148', leaf2: '#4faa52', leaf3: '#66bd5c', trunk: '#8c5a35', steel: '#8d97a8', floor: '#b58955', green: '#3f9148', grass: '#78bd4e', grass2: '#83c957' };
 export const SUNNY: Palette = { sky: '#7fd0f2', fog: '#a5def2', ground: C.grass, sun: '#fff0cf', hemiSky: '#e4f6ff', hemiGround: '#8aa05a' };
@@ -72,6 +73,8 @@ export type KitOptions = {
   /** The two colours of the checkered ground. */
   ground?: [string, string];
   soil?: string; lining?: string; seed?: number;
+  /** What lies beyond the fence. A flat meadow if left out. */
+  land?: Surroundings;
 };
 export const FLOOR = 3, RISE = 0.5, RUN = 0.6, STAIR_W = 1.3, STAIR_L = 3;
 /** How long and how deep a base is. */
@@ -462,7 +465,7 @@ export class Kit {
   private colour(c: number) { const g = this.o.ground ?? [C.grass, C.grass2], { w, d } = this; return this.skin[c] ?? g[(Math.floor((c % w - w / 2) / 4) + Math.floor((Math.floor(c / w) - d / 2) / 4)) & 1]; }
   /** The finished map: fills in roofs, timbers, the fence and what is beyond it. */
   done(): World {
-    const { name, soil = '#9c7647', palette = SUNNY } = this.o;
+    const { name, soil = '#9c7647', palette = SUNNY, land } = this.o;
     if (!this.hill) throw new Error(`${name} has no hill`);
     const { w, d } = this, n = w * d;
     const cap: string[] = new Array(n), soils: string[] = new Array(n);
@@ -487,10 +490,11 @@ export class Kit {
       const lx = t.ax === 'x' ? t.u + 2 : t.v, lz = t.ax === 'x' ? t.v : t.u + 2, lc = this.cell(lx, lz);
       if (t.lamp && lc >= 0 && covered(lc) && !this.lamps.some(l => !l.night && Math.hypot(l.x - lx, l.z - lz) < 3.5 && Math.abs(l.y - top) < 2)) this.lamp(lx, Math.min(top, under(lc)) - 0.2, lz);
     }
+    const { post, thick, rails, c, wood } = land ? PLACES[land].fence : { post: 1.8, thick: 0.2, rails: [0.6, 1.3], c: C.cream, wood: C.cream };
     for (const s of [-1, 1]) {
-      for (let x = -w / 2; x <= w / 2; x += 3) this.deco(0.3, 1.8, 0.3, C.cream, x, 0, s * d / 2);
-      for (const y of [0.6, 1.3]) { this.deco(w, 0.2, 0.12, C.cream, 0, y, s * d / 2); this.deco(0.12, 0.2, d, C.cream, s * w / 2, y, 0); }
-      for (let z = -d / 2; z <= d / 2; z += 3) this.deco(0.3, 1.8, 0.3, C.cream, s * w / 2, 0, z);
+      for (let x = -w / 2; x <= w / 2; x += 3) this.deco(0.3, post, 0.3, wood, x, 0, s * d / 2);
+      for (const y of rails) { this.deco(w, thick, 0.12, c, 0, y, s * d / 2); this.deco(0.12, thick, d, c, s * w / 2, y, 0); }
+      for (let z = -d / 2; z <= d / 2; z += 3) this.deco(0.3, post, 0.3, wood, s * w / 2, 0, z);
     }
     const trees: { x: number; z: number; k: number }[] = [];
     for (let i = 0; i < 90; i++) {
@@ -499,7 +503,7 @@ export class Kit {
     }
     const clouds = [], far = Math.max(85, w * 0.95);
     for (let i = 0; i < 10; i++) { const a = (i + this.rnd(0, 0.7)) * 0.628; clouds.push({ x: Math.cos(a) * far, y: 26 + this.rnd(0, 12), z: Math.sin(a) * far, k: this.rnd(1.1, 1.7) }); }
-    return indexWorld({ name, w, d, terrain: { w, d, h: this.h, cap, soil: soils }, boxes: this.boxes, ladders: this.ladders, water: this.waters, lamps: this.lamps, flags: this.flags, zone: this.hill, spawns: this.spawns, scattered: this.scattered, bases: this.bases, stands: this.stands, palette, backdrop: { trees, clouds } });
+    return indexWorld({ name, w, d, terrain: { w, d, h: this.h, cap, soil: soils }, boxes: this.boxes, ladders: this.ladders, water: this.waters, lamps: this.lamps, flags: this.flags, zone: this.hill, spawns: this.spawns, scattered: this.scattered, bases: this.bases, stands: this.stands, palette, backdrop: { trees, clouds, land, ground: this.o.ground ?? [C.grass, C.grass2] } });
   }
   /** Rectangles of columns that share a key. */
   private merge(key: (c: number) => string | undefined, put: (x0: number, z0: number, x1: number, z1: number, k: string) => void) {

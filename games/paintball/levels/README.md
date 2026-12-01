@@ -1,11 +1,12 @@
 # Paintball levels
 
-One JSON file each, listed in `../maps/index.ts`. A level is its size in metres (even numbers), its colours, and a list of pieces, one to a line:
+One JSON file each, listed in `../maps/index.ts`. A level is its size in metres (even numbers), its colours, its `surroundings`, and a list of pieces, one to a line:
 
 ```json
 {"piece":"cottage","x":-9,"z":-32,"turn":2,"set":{"walls":"#a9d2e8"}}
 ```
 
+- `surroundings` is what lies beyond the fence: `valley`, `alpine`, `canyon` or `coast`, or a flat meadow if left out. Each brings its own sky, fence and scenery, only to look at, and fits any size of map. They are in `../surroundings.ts`, and `../land.ts` draws them. A creek that leaves the map runs on into the valley and the peaks.
 - `x` is east and `z` south, from the middle of the map. Pieces that dig stand on whole metres.
 - `turn` is quarter turns clockwise, as seen from above. A piece's front is to the south until it is turned.
 - `y` is what it stands on. Leave it out for things on the ground. Anything underground or upstairs needs one.
