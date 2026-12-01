@@ -1,0 +1,348 @@
+// The game on screen. Fetched with three.js the first time it is opened, so nothing else may import it.
+import * as G from './rules.ts';
+import * as L from './land.ts';
+import * as P from './physics.ts';
+import * as S from './sounds.ts';
+import { Ahead } from './predict.ts';
+import { Engine } from './engine.ts';
+import { GAP, LEAD, Trail, falling } from './line.ts';
+import { World, build, type Built } from './scene.ts';
+import { COLORS, TICK } from '../../shared/protocol.ts';
+import { effect, type Kit } from '../../shared/client/audio.ts';
+import { replaying } from '../../shared/client/replay.ts';
+import { Timeline } from '../../shared/client/timeline.ts';
+import { still } from '../../kit/canvas/motion.ts';
+import { mmss, nth, plural } from '../../kit/format.ts';
+import type { Context, Screen } from '../../kit/game.ts';
+import { actions, aim, button, stick } from '../../kit/input/actions.ts';
+import { device, forDevice } from '../../kit/input/device.ts';
+import { onKey } from '../../kit/input/guard.ts';
+import { pointIn } from '../../kit/input/pointer.ts';
+import { preference } from '../../kit/input/store.ts';
+import { placeOf, ranked } from '../../kit/match/standings.ts';
+import { angle, clamp, lerp } from '../../kit/math.ts';
+import { isRobot, robotName } from '../../kit/robots.ts';
+import { Vector3 } from 'three';
+import { el } from '../../kit/ui/dom.ts';
+import { mount } from '../../kit/ui/mount.ts';
+import { Button, Card, Countdown, Intro, Scores, h } from '../../kit/ui/parts.ts';
+
+/** Others are drawn this far behind. */
+const BEHIND = 0.1;
+/** Where the camera is from the plane, how quickly it follows, and how much of the lean it shares. */
+const BACK = 23, UP = 5.6, FOLLOW = 7, TILT = 0.16, FOV = 57, FOV_BOOST = 8;
+/** Your own laundry shrinks away from here to here as it nears the camera. */
+const HIDE = [7, 13] as const;
+type Prefs = { invert: boolean; mouse: boolean };
+const kept = preference<Prefs>('hung-out-to-dry:prefs', { invert: false, mouse: false }, v => { const p = (v ?? {}) as Partial<Prefs>; return { invert: p.invert === true, mouse: p.mouse === true }; });
+const HINT = { keys: 'WASD or arrows steer, Shift boosts, Space fires, Q or E rolls. I inverts up and down, T steers with the mouse.', pad: 'Left stick steers, A or RT boosts, X fires, LB or RB rolls. Menu inverts up and down.', touch: '' };
+type Drawn = { x: number; y: number; z: number; yaw: number; pitch: number; w: number; roll: number; side: number; v: number; f: number; on: boolean; life: number; trail: Trail; hang: number[]; /** Where each wingtip has been lately, while boosting. */ tips: number[][] };
+type Scrap = { x: number; y: number; z: number; vx: number; vy: number; vz: number; r: number; spin: number; t: number; life: number; c: string };
+type Shot = { x: number; y: number; z: number; v: G.Vec; t: number };
+type Flying = { n: number; p: G.Vec; kind: number; t: number; to: number };
+
+export async function flight(ctx: Context<G.Settings, G.Input>, say: (words: string | null) => void): Promise<Screen<G.View, G.Own> | null> {
+  const { myId, signal, spectating } = ctx;
+  // ---- the world, a slice at a time, so the page stays alive ----
+  const canvas = document.createElement('canvas');
+  canvas.tabIndex = -1; canvas.setAttribute('aria-label', 'Planes over an island');
+  const world = new World(canvas, on => say(on ? 'The graphics stopped. Waiting for them to come back…' : null));
+  signal.addEventListener('abort', () => world.dispose());
+  say('Hanging out the washing…');
+  const it = build();
+  let land: Built | null = null;
+  for (let t = performance.now(); !land;) {
+    const r = it.next();
+    if (r.done) { land = r.value; break; }
+    if (performance.now() - t > 24) { say(`Hanging out the washing… ${Math.round(r.value * 100)}%`); await new Promise(f => setTimeout(f)); t = performance.now(); if (signal.aborted) return null; }
+  }
+  if (signal.aborted) return null;
+  world.setLand(land);
+  const box = el('div', 'hd-box', canvas), hud = el('div', 'hd-hud');
+  ctx.stage.append(box);
+  let prefs = { ...kept.get() };
+  const set = (p: Partial<Prefs>, words: string) => { prefs = { ...prefs, ...p }; kept.set(prefs); toast(words); gear.show(opts()); };
+  const invert = () => set({ invert: !prefs.invert }, prefs.invert ? 'Up and down are the usual way' : 'Up and down are inverted');
+  const mouse = () => set({ mouse: !prefs.mouse }, prefs.mouse ? 'Keys steer' : 'The mouse steers');
+  const input = actions(ctx, {
+    way: stick({ touch: { label: 'Steer' } }),
+    aim: aim({ pad: 'none' }),
+    boost: button({ keys: ['ShiftLeft', 'ShiftRight'], pad: ['A', 'RT'], mouse: 2, touch: { label: 'Boost', text: 'Boost', in: 'hd-pads', cls: 'hd-pad hd-boost' } }),
+    fire: button({ keys: ['Space'], pad: ['X'], mouse: 0, touch: { label: 'Fire a clothespin', text: 'Pin', in: 'hd-pads', cls: 'hd-pad hd-fire' } }),
+    roll: button({ keys: ['KeyQ', 'KeyE'], pad: ['LB', 'RB', 'B'], touch: { label: 'Barrel roll', text: 'Roll', in: 'hd-pads', cls: 'hd-pad hd-roll' } }),
+    invert: button({ keys: ['KeyI'], pad: ['menu'], run: invert }),
+    mouse: button({ keys: ['KeyT'], run: mouse }),
+  }, { surface: canvas });
+
+  // ---- the panels ----
+  ctx.stage.append(hud);
+  const tags = el('div', 'hd-tags'); hud.append(tags);
+  const lineBox = mount<{ n: number }>(hud, signal, m => [h('b', null, m.n), ' on your line'], { cls: 'hd-line' });
+  const board = mount<{ clock: string; hurry: boolean; rows: { id: number; name: string; score: number; color: number }[] }>(hud, signal, m => [h('b', { class: m.hurry ? 'hurry' : '' }, m.clock), m.rows.map(r => h('p', { key: r.id, class: r.id === myId ? 'me' : '' }, h('i', { style: { background: COLORS[r.color] } }), `${r.name} ${r.score}`))], { cls: 'hd-board' });
+  const fuel = mount<{ fuel: number; dry: boolean; pins: number; next: number }>(hud, signal, m => [
+    h('div', { class: m.dry ? 'dry' : '' }, 'Boost', h('s', null, h('u', { style: { width: `${m.fuel}%` } }))),
+    h('div', null, 'Pins', h('em', { role: 'img', 'aria-label': plural(m.pins, 'clothespin') }, Array.from({ length: G.PINS }, (_, i) => h('i', { key: i, style: { '--f': i < m.pins ? 1 : i === m.pins ? m.next : 0 } })))),
+  ], { cls: 'hd-fuel' });
+  const word = el('div', 'hd-word'), small = el('div', 'hd-toast'); hud.append(word, small);
+  type Opts = { invert: boolean; mouse: boolean; open: boolean };
+  let opened = false;
+  const opts = (): Opts => ({ invert: prefs.invert, mouse: prefs.mouse, open: opened });
+  const gear = mount<Opts>(ctx.stage, signal, o => [
+    h(Button, { cls: 'hd-gear', label: 'Flying options', pressed: o.open, act: () => { opened = !opened; gear.show(opts()); }, children: '⚙︎' }),
+    o.open && h('div', { class: 'hd-opts' }, h(Button, { act: invert, pressed: o.invert, children: `Invert up and down: ${o.invert ? 'on' : 'off'}` }), device() !== 'touch' && h(Button, { act: mouse, pressed: o.mouse, children: `Mouse steers: ${o.mouse ? 'on' : 'off'}` })),
+  ], { cls: 'hd-menu' });
+  if (!spectating) gear.show(opts());
+  const intro = mount<number>(ctx.stage, signal, left => [left > 1 ? Intro({ name: 'Fill your line. Fly it through the hoop.', tip: spectating ? '' : forDevice({ keys: 'Cut other lines with your wing, or fire pins with Space.', pad: 'Cut other lines with your wing, or fire pins with X.', touch: 'Cut other lines with your wing, or tap Pin.' }) }) : null, Countdown({ left, from: 3 })], { cls: 'hd-intro' });
+  type Row = { id: number; place: number; name: string; color: number; score: number };
+  const card = mount<Row[]>(ctx.stage, signal, rows => Card({ title: 'Delivered', children: Scores({ rows, id: r => r.id, me: r => r.id === myId, color: r => r.color, columns: [{ cell: r => nth(r.place) }, { name: true, cell: r => r.name }, { cell: r => r.score }] }) }));
+  let wordTill = 0, toastTill = 0;
+  const shout = (s: string, bad = false) => { if (replaying()) return; word.textContent = s; word.classList.toggle('bad', bad); word.classList.remove('on'); void word.offsetWidth; word.classList.add('on'); wordTill = performance.now() + 1700; };
+  const toast = (s: string) => { if (replaying()) return; small.textContent = s; small.classList.add('on'); toastTill = performance.now() + 2600; };
+
+  // ---- state ----
+  const ahead = new Ahead(), past = new Timeline<{ time: number; v: G.View }>(), all = new Map<number, Drawn>(), engine = new Engine(signal), pegs = L.pegs();
+  let snap: G.View | null = null, own: G.Own = { ack: 0, me: null, pins: 0, pinIn: 0, out: 0, life: 0 }, loose: G.Loose[] = [], scraps: Scrap[] = [], shots: Shot[] = [], flying: Flying[] = [];
+  let lastTick = 0, wasBoost = false, wasRoll = 0, watched = 0, shake = 0, orbit = 0, ready = false;
+  const cam = { x: 0, y: 90, z: 620, yaw: 0, pitch: -0.1, lean: 0, fov: FOV, seen: 0 }, spot3 = new Vector3();
+  const who = (id: number) => (isRobot(id) ? robotName(G.NAMES, id) : ctx.players().find(p => p.id === id)?.name ?? 'Someone');
+  const you = (id: number) => (id === myId ? 'You' : who(id)), plane = (id: number) => snap?.players.find(p => p.id === id);
+  const drawn = (id: number) => { let d = all.get(id); if (!d) all.set(id, d = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, w: 0, roll: 0, side: 1, v: P.CRUISE, f: 0, on: false, life: -1, trail: new Trail(), hang: [], tips: [] }); return d; };
+  /** Heard at once, quieter the further off. */
+  function sound(make: (vol: number) => (k: Kit) => void, p: readonly number[], reach = 260) {
+    const dx = p[0] - cam.x, dy = p[1] - cam.y, dz = p[2] - cam.z, d = Math.hypot(dx, dy, dz), vol = (1 - d / reach) ** 1.5;
+    if (d < reach && vol > 0.04) effect(make(vol), snap!.clock - 0.2, (dx * Math.cos(cam.yaw) - dz * Math.sin(cam.yaw)) / Math.max(1, d));
+  }
+  const tell = (s: (k: Kit) => void) => effect(s, snap!.clock - 0.2);
+
+  function view(v: G.View, o: G.Own) {
+    const was = snap, now = performance.now() / 1000, going = v.phase === 'play';
+    snap = v; own = o;
+    if (v.loose) loose = v.loose;
+    past.push({ time: v.time, v }, now);
+    if (v.trails && !replaying()) for (const t of v.trails) { const d = drawn(t.id); d.trail.pts = []; for (let i = 0; i + 2 < t.pts.length; i += 3) d.trail.pts.push({ x: t.pts[i], y: t.pts[i + 1], z: t.pts[i + 2] }); d.life = plane(t.id)?.life ?? -1; }
+    const life = ahead.life;
+    ahead.snap(o, going && !spectating);
+    if (o.life !== life && o.me) { cam.seen = 0; if (life) tell(S.back); }
+    for (const e of v.events) happen(e);
+    for (const id of all.keys()) if (!v.players.some(p => p.id === id)) all.delete(id);
+    const left = Math.ceil(v.left);
+    if ((going && left <= 10 || v.phase === 'ready') && left !== lastTick) tell(S.tick);
+    lastTick = left;
+    if (was?.phase === 'ready' && going) ctx.banner('Go!'); else if (!going || v.left < ctx.settings.minutes * 60 - 1) ctx.banner('');
+    const table = ranked(v.players, p => p.score);
+    board.show({ clock: mmss(going ? v.left : v.phase === 'ready' ? ctx.settings.minutes * 60 : 0), hurry: going && v.left <= G.HURRY, rows: table.slice(0, 8).map(p => ({ id: p.id, name: p.id === myId ? 'You' : who(p.id), score: p.score, color: p.color })) });
+    const mine = plane(myId);
+    lineBox.show(mine ? { n: mine.kinds.length } : null);
+    ctx.hint(spectating ? forDevice({ keys: 'Left and right change who you watch.', pad: 'Left and right change who you watch.', touch: '' }) : going ? forDevice(HINT) : '');
+    ctx.marks(new Map(v.players.map(p => [p.id, { note: String(p.score) }])));
+    intro.show(v.phase === 'ready' ? left : null);
+    card.show(v.phase === 'over' ? table.map(p => ({ id: p.id, color: p.color, score: p.score, name: who(p.id), place: placeOf(v.players, p, q => q.score) })) : null);
+    input.show(going);
+  }
+  function burst(p: G.Vec, n: number, c: string, speed: number, r: number) {
+    if (replaying()) return;
+    for (let i = 0; i < (still() ? Math.min(n, 4) : n) && scraps.length < 250; i++) scraps.push({ x: p[0], y: p[1], z: p[2], vx: (Math.random() - 0.5) * speed * 2, vy: (Math.random() - 0.2) * speed, vz: (Math.random() - 0.5) * speed * 2, r: r * (0.5 + Math.random()), spin: 4 + Math.random() * 9, t: 0, life: 0.5 + Math.random() * 0.7, c });
+  }
+  function happen(e: G.Event) {
+    if (e.e === 'take' || e.e === 'catch') { const n = plane(e.id)?.kinds.length ?? 1; if (e.id === myId) tell(S.take(n)); else sound(v => S.take(n, v * 0.5), e.p, 120); burst(e.p, 4, '#fff6e0', 5, 0.3); }
+    else if (e.e === 'cut') {
+      if (e.on === myId || e.by === myId) tell(S.cut(e.on === myId)); else sound(v => S.cut(false, v), e.p);
+      burst(e.p, 14, '#ffe27a', 13, 0.5); burst(e.p, 12, '#ffffff', 8, 0.55);
+      if (e.by === myId) shout(`Cut! ${e.n} off ${who(e.on)}`); else if (e.on === myId) { shout(`${who(e.by)} cut ${e.n} off you`, true); shake = 0.6; }
+      if (!replaying()) ctx.feed(`${you(e.by)} cut ${e.n} off ${e.on === myId ? 'you' : who(e.on)}`);
+    } else if (e.e === 'crash') {
+      if (e.id === myId) { tell(S.crash()); shake = 1; shout(e.n ? `Crashed! ${e.n} lost` : 'Crashed!', true); } else sound(S.crash, e.p, 340);
+      burst(e.p, 26, '#6b4a30', 14, 1); burst(e.p, 20, '#fff0d2', 11, 0.9);
+    } else if (e.e === 'bank') {
+      if (e.id === myId) { tell(S.bank(e.n)); shout(`+${e.n} delivered`); } else sound(v => S.bank(e.n, v), e.p, 400);
+      burst(e.p, 24, COLORS[plane(e.id)?.color ?? 0], 14, 0.6);
+      if (!replaying()) { ctx.feed(`${you(e.id)} delivered ${e.n}`); const d = all.get(e.id); if (d) for (let i = 0; i < e.n; i++) flying.push({ n: i, p: [d.hang[3 + i * 3] ?? d.x, d.hang[4 + i * 3] ?? d.y, d.hang[5 + i * 3] ?? d.z], kind: i, t: 0, to: snap!.hoop.at }); }
+    } else if (e.e === 'pin') { if (e.id === myId) tell(S.pin()); else sound(S.pin, e.p); if (!replaying()) shots.push({ x: e.p[0], y: e.p[1], z: e.p[2], v: e.v, t: 0 }); }
+    else if (e.e === 'move') { tell(S.move); shout('The hoop has moved'); }
+  }
+
+  /** The controls as they are this tick. */
+  function controls(): P.Control {
+    const { way, aim: at, boost, fire, roll } = input.read();
+    let x = way.x, y = -way.y;
+    if (prefs.mouse && device() === 'keys' && !way.x && !way.y && at.cursor) {
+      const r = canvas.getBoundingClientRect(), p = pointIn(canvas, { clientX: at.cursor.x, clientY: at.cursor.y }), s = Math.min(canvas.width, canvas.height * 1.4) * 0.36, ease = (v: number) => Math.sign(v) * Math.max(0, Math.min(1, Math.abs(v)) - 0.06) / 0.94;
+      if (r.width) { x = ease((p.x - canvas.width / 2) / s); y = ease(-(p.y - canvas.height / 2) / s); }
+    }
+    if (prefs.invert) y = -y;
+    if (fire.hit && !own.pins && own.me) tell(S.empty);
+    return { x: clamp(x, -1, 1), y: clamp(y, -1, 1), boost: boost.on, fire: fire.on, roll: roll.on };
+  }
+  const round = (v: number) => Math.round(v * 64) / 64;
+  function tick() {
+    const k = controls();
+    if (spectating || !snap) return;
+    const c = { ...k, x: round(k.x), y: round(k.y) };
+    const going = snap.phase === 'play';
+    if (!going) return;
+    ctx.send(ahead.tick(c, true));
+    const me = ahead.me;
+    if (!me) { wasBoost = false; wasRoll = 0; return; }
+    const on = P.boosting(me, k);
+    if (on && !wasBoost) tell(S.boost);
+    if (me.roll > wasRoll + 0.5) tell(S.roll);
+    wasBoost = on; wasRoll = me.roll;
+  }
+
+  // ---- every frame ----
+  function place(now: number, dt: number, part: number) {
+    const { a, b, f } = past.at(performance.now() / 1000, BEHIND);
+    for (const p of snap!.players) {
+      const d = drawn(p.id), mine = p.id === myId && !spectating ? ahead.at(part) : null;
+      if (mine) {
+        if (d.life !== ahead.life) { d.trail.reset(); d.life = ahead.life; }
+        Object.assign(d, { x: mine.x, y: mine.y, z: mine.z, yaw: mine.yaw, pitch: mine.pitch, w: mine.w, roll: mine.roll, side: mine.side, v: mine.v, f: p.f, on: true });
+      } else if (p.id === myId && !spectating) d.on = false;
+      else {
+        const pa = a.v.players.find(q => q.id === p.id), pb = b.v.players.find(q => q.id === p.id), to = pb ?? pa ?? p, from = pa && pa.life === to.life ? pa : to;
+        d.on = !((from.f | (f > 0.5 ? to.f : 0)) & G.IS_OUT) && !!(pa ?? pb);
+        if (d.life !== to.life) { d.trail.reset(); d.life = to.life; }
+        const x = lerp(from.p[0], to.p[0], f), y = lerp(from.p[1], to.p[1], f), z = lerp(from.p[2], to.p[2], f);
+        if (dt) d.v += (clamp(Math.hypot(x - d.x, y - d.y, z - d.z) / dt, 0, 120) - d.v) * Math.min(1, dt * 4);
+        const r0 = from.p[6], r1 = to.p[6];
+        Object.assign(d, { x, y, z, yaw: from.p[3] + angle(to.p[3] - from.p[3]) * f, pitch: lerp(from.p[4], to.p[4], f), w: lerp(from.p[5], to.p[5], f), roll: r1 > r0 ? r1 : lerp(r0, r1, f), side: to.f & G.LEFT ? -1 : 1, f: to.f });
+      }
+      if (!d.on) continue;
+      d.trail.push(d.x, d.y, d.z, LEAD + GAP * G.FULL);
+      d.trail.hang(d.x, d.y, d.z, p.kinds.length, d.hang);
+    }
+    void now;
+  }
+  function paint(now: number, dt: number) {
+    world.begin();
+    for (const p of snap!.players) {
+      const d = drawn(p.id);
+      if (!d.on) continue;
+      const lean = P.lean(d), safe = !!(d.f & G.SAFE);
+      world.craft(p.id, p.color, d.x, d.y, d.z, d.yaw, d.pitch, lean, safe);
+      const own = p.id === watched, fast = !!(d.f & G.BOOSTING) || own && !spectating && wasBoost, s = Math.sin(d.yaw), c = Math.cos(d.yaw);
+      for (const q of [-1, 1]) if (fast && !still()) { const l = 4.4 * Math.cos(lean); d.tips.unshift([d.x + c * q * l, d.y + 0.9 + Math.sin(lean) * q * 4.4, d.z - s * q * l]); }
+      if (!fast) d.tips.splice(-2);
+      if (d.tips.length > 36) d.tips.length = 36;
+      for (let i = 0; i + 2 < d.tips.length; i++) { const [a, b] = [d.tips[i], d.tips[i + 2]]; world.rope(a[0], a[1], a[2], b[0], b[1], b[2], 0.055 * (1 - i / 36)); }
+      // From the tail, down to the line and along it.
+      const tail = 3.5, cp = Math.cos(d.pitch);
+      let x = d.x + s * cp * tail, y = d.y - Math.sin(d.pitch) * tail + 0.05, z = d.z + c * cp * tail;
+      const n = p.kinds.length;
+      for (let i = 0; i < n; i++) {
+        const o = 3 + i * 3, hx = d.hang[o], hy = d.hang[o + 1] + Math.sin(now * 5 - i * 0.9) * 0.12, hz = d.hang[o + 2], far = own ? Math.hypot(hx - cam.x, hy - cam.y, hz - cam.z) : 99, k = clamp((far - HIDE[0]) / (HIDE[1] - HIDE[0]), 0, 1);
+        if (k > 0.02) {
+          world.rope(x, y, z, hx, hy, hz, 0.03 + 0.03 * k);
+          // Each twists in the wind, so some always shows its face to whoever is behind.
+          const yaw = (Math.hypot(hx - x, hz - z) > 0.05 ? Math.atan2(z - hz, hx - x) : d.yaw) + (i % 2 ? -1 : 1) * (0.85 + Math.sin(now * 2.3 + i * 1.7) * 0.3);
+          world.laundry({ kind: +p.kinds[i], x: hx, y: hy, z: hz, yaw, size: 1.5 * k, seed: i * 7 + +p.kinds[i] + p.color, blow: 0.4 });
+        }
+        x = hx; y = hy; z = hz;
+      }
+    }
+    const { hoop, pegs: bits, time } = snap!, t = past.time(performance.now() / 1000);
+    for (let i = 0; i < pegs.length; i++) if (parseInt(bits[Math.floor(i / L.PEGS)] ?? '0', 32) >> i % L.PEGS & 1) {
+      const g = pegs[i], s = L.strung()[Math.floor(i / L.PEGS)];
+      world.laundry({ kind: g.kind, x: g.x, y: g.y, z: g.z, yaw: s.yaw, size: 2.7, seed: i, blow: 0.15 });
+    }
+    for (const l of loose) {
+      const a = falling(l, Math.max(t, time - 0.2));
+      world.laundry({ kind: l.kind, x: a.x, y: a.y + 1.2, z: a.z, yaw: l.id + now * 0.9, roll: Math.sin(now * 2 + l.id) * 0.5, size: 2.1, seed: l.id, blow: 0.5 });
+    }
+    flying = flying.filter(f => (f.t += dt) < 0.7 + f.n * 0.03);
+    for (const f of flying) { const u = clamp((f.t - f.n * 0.03) / 0.7, 0, 1), to = L.spots()[f.to]; world.laundry({ kind: f.kind, x: lerp(f.p[0], to.x, u), y: lerp(f.p[1], to.y, u) + Math.sin(u * Math.PI) * 5, z: lerp(f.p[2], to.z, u), yaw: now * 5 + f.n, size: 1.6 * (1 - u * 0.7), seed: f.n * 7 + f.kind, blow: 0 }); }
+    shots = shots.filter(s => (s.t += dt) < G.PIN_LIFE);
+    for (const s of shots) { const k = s.t; world.clothespin(s.x + s.v[0] * k, s.y + s.v[1] * k, s.z + s.v[2] * k, Math.atan2(-s.v[0], -s.v[2]), Math.atan2(s.v[1], Math.hypot(s.v[0], s.v[2])), now * 14); }
+    scraps = scraps.filter(p => (p.t += dt) < p.life);
+    for (const p of scraps) {
+      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vx *= 1 - 1.6 * dt; p.vz *= 1 - 1.6 * dt; p.vy -= 6 * dt;
+      // None across the view.
+      if (Math.hypot(p.x - cam.x, p.y - cam.y, p.z - cam.z) > 12) world.scrap(p.x, p.y, p.z, p.r * Math.min(1, (p.life - p.t) * 4), p.spin * p.t, p.c);
+    }
+    world.ring(0, L.spots()[hoop.at], now);
+    world.ring(1, hoop.left < G.WARN ? L.spots()[hoop.next] : null, now);
+  }
+  /** Behind and above, along the way the plane points, so its line stays under the view. */
+  function camera(dt: number) {
+    const over = snap!.phase === 'over', best = ranked(snap!.players, p => p.score)[0], list = snap!.players;
+    if (!spectating) watched = over && best ? best.id : myId; else if (!list.some(p => p.id === watched)) watched = best?.id ?? 0;
+    const d = all.get(watched), c = cam;
+    if (d?.on) {
+      const cut = c.seen !== watched + 0.5 || !dt, k = cut ? 1 : 1 - Math.exp(-dt * FOLLOW);
+      c.seen = watched + 0.5;
+      if (over && !still()) orbit += dt * 0.25; else orbit = 0;
+      c.yaw += angle(d.yaw + orbit - c.yaw) * (cut ? 1 : 1 - Math.exp(-dt * (FOLLOW * 0.75)));
+      c.pitch += (d.pitch * 0.82 - c.pitch) * k; c.lean += ((still() ? 0 : d.w / P.TURN * TILT) - c.lean) * k;
+      // Tall screens see less to the sides, so they stand further off.
+      const wide = clamp(world.cam.aspect / 1.5, 0.55, 1), back = BACK / Math.sqrt(wide), s = Math.sin(c.yaw), q = Math.cos(c.yaw), cp = Math.cos(c.pitch), sp = Math.sin(c.pitch);
+      c.x = d.x + s * (cp * back + sp * UP); c.z = d.z + q * (cp * back + sp * UP); c.y = d.y - sp * back + cp * UP;
+      c.y = Math.max(c.y, L.surface(c.x, c.z) + 2.5);
+      const fast = watched === myId && !spectating ? wasBoost : !!(d.f & G.BOOSTING);
+      c.fov += (FOV + (fast && !still() ? FOV_BOOST : 0) - c.fov) * (1 - Math.exp(-dt * 5));
+      const look = world.cam;
+      look.fov = c.fov; look.position.set(c.x, c.y, c.z); look.rotation.order = 'YXZ';
+      look.rotation.set(c.pitch - 0.13, c.yaw, c.lean);
+    }
+    if (shake > 0 && !still()) { shake = Math.max(0, shake - dt * 2); world.cam.position.x += Math.sin(shake * 60) * shake * 0.5; world.cam.position.y += Math.cos(shake * 47) * shake * 0.5; }
+    world.cam.updateMatrixWorld();
+  }
+  // ---- over it all ----
+  const labels = new Map<string, HTMLElement>(), used = new Set<string>();
+  function tag(key: string, words: string, x: number, y: number, z: number, cls: string, w: number, ht: number, edge = false) {
+    spot3.set(x, y, z).applyMatrix4(world.cam.matrixWorldInverse);
+    const behind = spot3.z > -0.5;
+    spot3.applyMatrix4(world.cam.projectionMatrix);
+    let sx = (spot3.x * (behind ? -1 : 1) + 1) * w / 2, sy = (1 - spot3.y * (behind ? -1 : 1)) * ht / 2;
+    const off = behind || sx < 80 || sx > w - 80 || sy < 60 || sy > ht - 60;
+    if (off && !edge) return;
+    let way = '';
+    if (off) {
+      const cx = w / 2, cy = ht / 2, dx = sx - cx, dy = behind ? Math.abs(sy - cy) + 1 : sy - cy, k = Math.min((cx - 90) / Math.max(1, Math.abs(dx)), (cy - 74) / Math.max(1, Math.abs(dy)));
+      sx = cx + dx * k; sy = cy + dy * k;
+      // Clear of the panels in the corners.
+      if (Math.abs(sx - cx) > cx - 250) sy = clamp(sy, Math.min(ht * 0.4, 230), ht * 0.72);
+      way = Math.abs(dx) / cx > Math.abs(dy) / cy ? (dx < 0 ? '◀ ' : '▶ ') : dy < 0 ? '▲ ' : '▼ ';
+    }
+    let e = labels.get(key);
+    if (!e) { e = el('span', cls); labels.set(key, e); tags.append(e); }
+    used.add(key);
+    if (e.className !== cls) e.className = cls;
+    const text = way + words; if (e.textContent !== text) e.textContent = text;
+    e.hidden = false; e.style.transform = `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px) translate(-50%,-100%)`;
+  }
+  function overlay(w: number, ht: number) {
+    used.clear();
+    const { hoop } = snap!, at = L.spots()[hoop.at], to = L.spots()[hoop.next], far = (s: { x: number; y: number; z: number }) => Math.round(Math.hypot(s.x - cam.x, s.y - cam.y, s.z - cam.z) / 10) * 10, going = snap!.phase !== 'over';
+    for (const p of snap!.players) {
+      const d = all.get(p.id);
+      if (!d?.on || p.id === watched || Math.hypot(d.x - cam.x, d.z - cam.z) > 620) continue;
+      tag('p' + p.id, p.kinds.length ? `${who(p.id)} · ${p.kinds.length}` : who(p.id), d.x, d.y + 3.2, d.z, 'hd-name', w, ht);
+    }
+    if (going) {
+      tag('hoop', `${hoop.left < G.WARN ? `Moves in ${Math.ceil(hoop.left)} · ` : 'Deliver · '}${far(at)} m`, at.x, at.y + L.HOOP + 3, at.z, 'hd-hoop', w, ht, true);
+      if (hoop.left < G.WARN) tag('next', `Next · ${far(to)} m`, to.x, to.y + L.HOOP + 3, to.z, 'hd-hoop next', w, ht, true);
+    }
+    for (const [k, e] of labels) if (!used.has(k)) { e.hidden = true; if (k[0] === 'p' && !plane(+k.slice(1))) { e.remove(); labels.delete(k); } }
+    const me = ahead.me, show = !spectating && going && !!me;
+    fuel.show(show ? { fuel: Math.round(me!.fuel * 50) * 2, dry: me!.dry, pins: own.pins, next: Math.round(own.pinIn * 10) / 10 } : null);
+    const t = performance.now();
+    if (t > wordTill) word.classList.remove('on');
+    if (t > toastTill) small.classList.remove('on');
+  }
+  function frame(now: number, dt: number, part: number) {
+    if (!snap || signal.aborted) return;
+    const w = box.clientWidth, ht = box.clientHeight;
+    ahead.fade(dt);
+    place(now, dt, part); camera(dt); paint(now, dt);
+    world.render(dt, w, ht);
+    overlay(w, ht);
+    const d = all.get(watched);
+    engine.set(d?.on && snap.phase === 'play' ? d.v / P.CRUISE : 0, wasBoost || !!((d?.f ?? 0) & G.BOOSTING));
+    if (!ready) { ready = true; say(null); }
+  }
+  const cycle = (by: number) => () => { const ids = snap?.players.map(p => p.id) ?? []; if (ids.length) watched = ids[(ids.indexOf(watched) + by + ids.length) % ids.length]; };
+  if (spectating) { onKey(signal, { ArrowRight: cycle(1), KeyD: cycle(1), ArrowLeft: cycle(-1), KeyA: cycle(-1) }); canvas.addEventListener('click', cycle(1), { signal }); }
+  // For measuring from outside.
+  (globalThis as { hungOutToDry?: unknown }).hungOutToDry = { stats: () => world.stats() };
+  return { view, tick, frame };
+}

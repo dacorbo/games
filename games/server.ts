@@ -14,4 +14,5 @@ export const games: ServerGame[] = [
   (await import('./chess-club/match.ts')).chessClub,
   (await import('./paintball/match.ts')).paintball,
   (await import('./last-cage-up/match.ts')).lastCageUp,
+  (await import('./hung-out-to-dry/match.ts')).hungOutToDry,
 ];

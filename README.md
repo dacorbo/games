@@ -179,7 +179,7 @@ Paintball, in first or third person, over four blocky maps full of tunnels, roof
 - How far a ball may stray depends on stance, speed, zoom and barrel heat (`looseOf` and `spreadOf` in `physics.ts`, numbers in `rules.ts`), and the crosshair shows it. Zoom is part of each control, so both sides agree on it.
 - Balls are real and take time to arrive. The server tests them against where everyone was 0.1 seconds earlier, because that is where browsers draw them: keep `REWIND` in `match.ts` and `BEHIND` in `arena.ts` the same.
 - Each browser runs its own player ahead of the server (`predict.ts`), so anything that moves a player or a ball belongs in `physics.ts`. What the two say to each other is in `protocol.ts`.
-- It draws with three.js, the only game that does. `client.ts` loads `arena.ts` and all it imports the first time the game is opened. Nothing else may import `arena.ts`, `scene.ts` or three.js, or everyone would download them.
+- It draws with three.js. `client.ts` loads `arena.ts` and all it imports the first time the game is opened. Nothing else may import `arena.ts`, `scene.ts` or three.js, or everyone would download them.
 - Robots (`robot.ts`) play by the same physics and rules, and see, hear and turn like people. By default three join someone who is alone. They find their way with `nav.ts`, which is slow to work out, so a match does it a few milliseconds at a time and keeps it for every room. `bot.ts` is only for tests.
 - Each map has a song of recorded layers (`songs/`, made by `music/paintball`). The server's clock keeps everyone at the same moment of it, and `tension.ts` decides how many layers each player hears, from the state of the match, their streak, and the enemies near them. Its weights are at the top. Other games can do the same with `record` (`shared/client/stems.ts`) and `setIntensity` (`shared/client/audio.ts`).
 - Light is baked into each map's corners when it loads (`bake.ts`), and its shadow map is drawn once. Maps are data: see [levels](games/paintball/levels/README.md). Their pieces are in `pieces/`, made with `kit.ts`. The host's options (`SETTINGS`) are in `rules.ts`.
@@ -196,3 +196,17 @@ Greedy prospectors mine one shared mountain. Only ore aboard the cage when it le
 - Bots fill empty seats, play by the same sight, and drive for anyone who drops out or whose browser goes quiet for two seconds. Someone gone for good leaves their seat and bank to a bot. `node games/last-cage-up/sim.ts` plays whole matches of them to tune the numbers in `rules.ts`.
 - Each browser digs and moves ahead of the server to hide lag (`predict.ts`), so anything that moves a miner belongs in `physics.ts`.
 - The mountain is generated in `mine.ts` and drawn, cut like paper, in `scene.ts`. People, carts and ore are in `folk.ts`. The host's options (`SETTINGS`) are in `rules.ts`.
+
+## Hung Out to Dry
+
+<img src="games/hung-out-to-dry/icon.svg" width="64" height="64" alt="">
+
+Biplanes over a fjord island trail clotheslines. Take laundry from the lines strung around it, cut other people's, catch what falls, and fly it all through the hoop. Most delivered wins.
+
+- WASD or arrows steer, Shift boosts, Space fires a clothespin, Q or E rolls. I inverts up and down, T steers with the mouse (click fires, right-click boosts). Both are kept on that device.
+- Controller: left stick steers, A or RT boosts, X fires, LB, RB or B rolls, Menu inverts up and down. Touch: drag on the left to steer, with Boost, Pin and Roll on the right, and a button for options.
+- A wing or a pin through a line drops everything behind it. Pins pass by someone who is rolling. Crashing drops the whole line. The hoop moves every `STAY` seconds and says where to `WARN` seconds before.
+- A line goes exactly the way its plane went (`line.ts`), so browsers work it out for themselves and are only told what hangs on it. Falling laundry is sent once, as how it started (`falling`).
+- Each browser runs its own plane ahead of the server (`predict.ts`), so anything that moves a plane belongs in `physics.ts`, which has the flight feel at its top. The ground, village, bridge and lines are in `land.ts`, the same on both sides.
+- It draws with three.js. Only `flight.ts`, `scene.ts`, `craft.ts` and `paint.ts` may import it, and only `client.ts` may load `flight.ts`. The palette is in `look.ts`, and the paint and ink in `paint.ts`. What it should look like is in [docs/hung-out-to-dry](docs/hung-out-to-dry/README.md). A slow machine loses resolution first, then the brush, and never the ink.
+- Robots (`robot.ts`) use the same controls and see what everyone is sent. `node games/hung-out-to-dry/sim.ts` plays whole matches of them to tune the numbers in `rules.ts`. The host's options (`SETTINGS`) are there too.

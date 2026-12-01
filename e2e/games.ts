@@ -13,6 +13,7 @@
 //  hand-me-downs   WASD/arrows, Space drift, H, Enter picks      steer, drift, brake and honk thumbs     yes
 //  chess-club      arrows, Enter/Space, 1-5, Shift 1-5, ZXCVB    tap or drag                             yes
 //  paintball       WASD, Space, C/Shift, R, F, Q, E, 1-4, night 5 and T, V, Tab, [ ], Esc  move and look drags, six buttons, Fly by the helicopter  yes
+//  hung-out-to-dry WASD/arrows, Shift, Space, Q/E, I, T (or mouse)  steer drag, boost, pin and roll       yes
 //  last-cage-up    WASD/arrows, Space ram, E dump, Q dynamite    move drag, ram, dump and dynamite       yes
 import { expect, finger, hold, pad, type Guest } from './kit.ts';
 
@@ -153,6 +154,13 @@ export const GAMES: Row[] = [
     keys: g => hold(g, [turn++ % 2 ? 'KeyA' : 'KeyD'], 400), touch: g => finger(g, [0.15, 0.6], [0.15 + (turn++ % 2 ? 0.12 : -0.12), 0.6], 400),
     pad: g => pad(g, [], 400, [turn++ % 2 ? -1 : 1, 0]),
     heard: (s, _id, was) => acked(s) && moved(s.own.body, was),
+  },
+  {
+    id: 'hung-out-to-dry', name: 'Hung Out to Dry', play: 'play', wait: 12, small: { width: 640, height: 420 },
+    keys: g => hold(g, [turn++ % 2 ? 'KeyA' : 'KeyD'], 400), touch: g => finger(g, [0.15, 0.75], [0.15 + (turn++ % 2 ? 0.12 : -0.12), 0.75], 400),
+    pad: g => pad(g, [], 400, [turn++ % 2 ? -1 : 1, 0]),
+    // A plane flies on by itself, so this looks for the turn.
+    heard: (s, id, was) => { const p = by(s.view.players, id)?.p; return acked(s) && s.view.phase === 'play' && Math.abs(p?.[5] ?? 0) > 0.2 && moved(p && { x: p[0], y: p[2] }, was); },
   },
 ];
 /** What npm run new gives a new game, which isn't on the shelf itself. */
