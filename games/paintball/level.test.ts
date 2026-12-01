@@ -1,51 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as G from './rules.ts';
-import * as N from './nav.ts';
-import * as P from './physics.ts';
 import { Kit } from './kit.ts';
 import { buildLevel, faults, type Level } from './level.ts';
-import { MAPS, worldOf } from './maps/index.ts';
-import { groundAt, overlaps, sees } from './world.ts';
+import { judge, type Check } from './judge.ts';
+import { MAPS } from './maps/index.ts';
 
 const bare = (...pieces: Level['pieces']): Level => ({ name: 't', w: 40, d: 40, pieces: [{ piece: 'hill-zone', x: 15, z: 15 }, ...pieces] });
 
-MAPS.forEach(({ name, level }, i) => {
-  const w = worldOf(i), nav = N.buildNav(w), at = (p: { x: number; y: number; z: number }) => N.nodeAt(nav, p.x, p.y, p.z), hill = at(w.zone);
+MAPS.forEach(({ name, level }) => test(`${name} plays properly`, () => assert.deepEqual(judge(level), [])));
 
-  test(`${name}: it is written as a level should be`, () => assert.deepEqual(faults(level), []));
-  test(`${name}: everywhere can be walked to and left again`, () => { const r = N.check(w, { nav }); assert.deepEqual(N.problems(r), []); assert.equal(r.fraction, 1); });
+test('a level that plays badly is judged so, with where', () => {
+  const of = (l: Level, check: Check) => judge(l).filter(p => p.check === check);
+  assert.deepEqual(of(bare(), 'spawns').map(p => p.text), ['The red side has 0 spawns and needs at least 8.', 'The blue side has 0 spawns and needs at least 8.']);
+  const near = of(bare({ piece: 'team-spawn', x: 10, z: 10 }, { piece: 'team-spawn', x: -15, z: -15, set: { team: 'blue' } }), 'hill');
+  assert.match(near.map(p => p.text).join(), /red side has 7.1 m to go to the hill on average and blue 42.4 m/);
+  assert.deepEqual(near.find(p => /nearest/.test(p.text))?.at, { x: 10, y: 0, z: 10 });
+  const [lost] = of(bare({ piece: 'team-spawn', x: 10, z: 10 }, { piece: 'room', x: -10, z: -5 }), 'reach');
+  assert.ok(lost && lost.at!.y < -1 && Math.abs(lost.at!.x + 10) < 3 && Math.abs(lost.at!.z + 5) < 3, lost?.text);
+  assert.match(of(bare({ piece: 'team-spawn', x: 10, z: 10 }, { piece: 'team-spawn', x: -10, z: -10, set: { team: 'blue' } }), 'sight')[0].text, /can see each other/);
+});
 
-  test(`${name}: both sides have eight spawns on the ground, out of sight of each other`, () => {
-    for (const side of [0, 1]) assert.ok(w.spawns.filter(s => s.side === side).length >= 8);
-    for (const s of w.spawns) { assert.ok(groundAt(w, s.x, s.z) === 0 && s.y === 0); assert.equal(w.spawns.filter(t => Math.hypot(t.x - s.x, t.z - s.z) < 2).length, 1); }
-    for (const a of w.spawns) for (const b of w.spawns) if (a.side !== b.side) for (const h of [0.5, G.EYE_LOW, G.EYE]) assert.ok(!sees(w, a.x, a.y + G.EYE, a.z, b.x, b.y + h, b.z), `${a.x}, ${a.z} sees ${b.x}, ${b.z}`);
-  });
-
-  test(`${name}: both sides have as far to go to the hill`, () => {
-    const far = (s: { x: number; y: number; z: number }) => { const p = N.path(nav, at(s), hill); assert.ok(p, `no way from ${s.x}, ${s.z}`); let d = 0, q = s; for (const t of p) { d += Math.hypot(t.x - q.x, t.y - q.y, t.z - q.z); q = t; } return d; };
-    const [a, b] = [0, 1].map(side => w.spawns.filter(s => s.side === side).map(far).sort((p, q) => p - q)), mean = (l: number[]) => l.reduce((p, q) => p + q) / l.length;
-    assert.ok(Math.abs(mean(a) - mean(b)) < 3, `${mean(a)} and ${mean(b)}`);
-    assert.ok(Math.abs(a[0] - b[0]) < 5 && Math.abs(a.at(-1)! - b.at(-1)!) < 8, `${a} and ${b}`);
-    assert.ok(Math.max(...a, ...b) < 110 && Math.min(...a, ...b) > 25);
-  });
-
-  test(`${name}: it has an underground and somewhere high, and a walker gets all over it with real physics`, () => {
-    const { areas } = N.check(w, { nav });
-    for (const level of ['under', 'up']) assert.ok(areas.filter(a => a.level === level).length >= 6, level);
-    // Room to stand, not on the rim of something.
-    const roomy = (n: number) => [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]].every(([i, j]) => P.fits(w, nav.x[n] + i, nav.y[n], nav.z[n] + j) && overlaps(w, nav.x[n] + i - 0.1, nav.y[n] - 0.1, nav.z[n] + j - 0.1, nav.x[n] + i + 0.1, nav.y[n] + 0.05, nav.z[n] + j + 0.1));
-    // One place in each 8 m of each storey, by whichever is nearest its middle.
-    const spots = new Map<string, number>();
-    for (let n = 0; n < nav.x.length; n++) if (!nav.off[n] && !nav.low[n] && roomy(n)) { const k = `${Math.floor(nav.x[n] / 8)} ${Math.floor(nav.y[n] / 3 + 0.5)} ${Math.floor(nav.z[n] / 8)}`, d = (j: number) => Math.hypot((nav.x[j] % 8 + 8) % 8 - 4, (nav.z[j] % 8 + 8) % 8 - 4), was = spots.get(k); if (was === undefined || d(n) < d(was)) spots.set(k, n); }
-    const s = w.spawns[0], b = P.newBody(s.x, s.y, s.z), walker = new N.Walker(nav);
-    for (const n of spots.values()) {
-      const to = `${nav.x[n]}, ${nav.y[n]}, ${nav.z[n]}`;
-      assert.ok(walker.goTo(b, n), `no way to ${to}`);
-      for (let t = 0; t < 60 * 100 && !walker.arrived; t++) P.step(w, b, walker.control(b));
-      assert.ok(walker.arrived, `stuck at ${b.x}, ${b.y}, ${b.z} going to ${to}`);
-    }
-  });
+test('a broken level is judged, not thrown at', () => {
+  assert.deepEqual(judge({ ...bare(), pieces: [] }), [{ check: 'written', text: 'It has 0 hills and needs one.' }]);
+  assert.deepEqual(judge(bare({ piece: 'spaceship', x: 3, z: 4 })), [{ check: 'written', text: 'There is no piece called spaceship.', at: { x: 3, y: 0, z: 4 } }]);
+  for (const l of [{ name: 't', w: 40, d: 40 }, { ...bare(), w: NaN }, null] as unknown as Level[]) assert.ok(judge(l).length);
 });
 
 test('faults in a level are found', () => {

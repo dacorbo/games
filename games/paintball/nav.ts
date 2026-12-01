@@ -170,17 +170,17 @@ export type Report = {
 };
 /** Looks a map over. Patches of fewer than `min` nodes are only ledges and don't count. */
 export function check(world: World, { cell = 0.5, min = 4, nav = buildNav(world, cell) }: { cell?: number; min?: number; nav?: Nav } = {}): Report {
-  const n = nav, spawns: string[] = [], starts: number[] = [];
+  const n = nav, spawns: string[] = [], starts: number[] = [], which: number[] = [];
   for (const [i, s] of world.spawns.entries()) {
     const at = nodeAt(n, s.x, s.y, s.z, 0.75);
     if (!fits(world, s.x, s.y, s.z)) spawns.push(`spawn ${i} at ${s.x}, ${s.y}, ${s.z} is inside something`);
     else if (!overlaps(world, s.x - R, s.y - 0.1, s.z - R, s.x + R, s.y, s.z + R)) spawns.push(`spawn ${i} at ${s.x}, ${s.y}, ${s.z} is in the air`);
     if (Math.abs(s.x) > world.w / 2 - G.EDGE || Math.abs(s.z) > world.d / 2 - G.EDGE) spawns.push(`spawn ${i} is outside`);
-    if (at < 0) spawns.push(`spawn ${i} at ${s.x}, ${s.y}, ${s.z} has nowhere to stand`); else starts.push(at);
+    if (at < 0) spawns.push(`spawn ${i} at ${s.x}, ${s.y}, ${s.z} has nowhere to stand`); else { starts.push(at); which.push(i); }
   }
   const reach = flood(n, starts), home = flood(n, starts, { back: true }), loose = flood(n, starts, { leaps: true });
   const one = starts.length ? flood(n, [starts[0]]) : reach;
-  for (const [i, s] of starts.entries()) if (!one[s]) spawns.push(`spawn ${i} can't be reached from the first`);
+  for (const [i, s] of starts.entries()) if (!one[s]) spawns.push(`spawn ${which[i]} can't be reached from the first`);
   const lost: number[] = [], stuck: number[] = [], areas = new Map<string, Report['areas'][number]>();
   let nodes = 0, reached = 0;
   for (let i = 0; i < n.x.length; i++) {
