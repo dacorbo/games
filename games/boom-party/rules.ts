@@ -46,11 +46,11 @@ export const SETTINGS = {
   lives: { label: 'Lives', value: 1, options: [[1, '1'], [2, '2'], [3, '3'], [5, '5'], [10, '10']] },
   friendly: { label: 'Friendly fire', value: 1, options: [[0, 'Off'], [1, 'On']] }, // whether your own bombs and shots can kill you
   size: { label: 'Map size', value: 0, options: [[0, 'Small'], [1, 'Medium'], [2, 'Large'], [3, 'Huge']] },
-  boxes: { label: 'Brick walls', value: 0.42, options: [[0, 'None'], [0.3, 'Few'], [0.42, 'Normal'], [0.55, 'Lots']] }, // share of the map
+  boxes: { label: 'Brick walls', value: 0.36, options: [[0, 'None'], [0.3, 'Few'], [0.36, 'Normal'], [0.55, 'Lots']] }, // share of the map
   steel: { label: 'Steel blocks', value: 0.16, options: [[0, 'None'], [0.095, 'Normal'], [0.16, 'Lots']] }, // share of the map
   time: { label: 'Time limit', value: 180, options: [[60, '1 min'], [120, '2 min'], [180, '3 min'], [300, '5 min']] },
   gas: { label: 'Poison gas', value: 1, options: [[0, 'Off'], [1, 'On']] },
-  speed: { label: 'Tank speed', value: 7.5, options: [[3.7, 'Slow'], [4.8, 'Normal'], [6, 'Fast'], [7.5, 'Turbo']] },
+  speed: { label: 'Tank speed', value: 6, options: [[3.7, 'Slow'], [4.8, 'Normal'], [6, 'Fast'], [7.5, 'Turbo']] },
   bombs: { label: 'Bombs each', value: 5, options: [[0, 'Off, shooting only'], [1, '1'], [2, '2'], [3, '3'], [5, '5'], [10, '10']] },
   blast: { label: 'Blast reach', value: 2, options: [[1, '1 square'], [2, '2 squares'], [3, '3 squares'], [4, '4 squares']] },
   turrets: { label: 'Turrets', value: 1, options: [[0, 'Off'], [1, 'On']] },
