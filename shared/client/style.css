@@ -30,6 +30,10 @@ body.pad :focus{outline:3px solid var(--go);outline-offset:3px}
 .tiles i{display:grid;place-items:center;width:1.5em;height:1.6em;border:1px solid var(--line);border-radius:.5rem;background:var(--field);color:inherit;font:700 2.4rem/1 var(--body)}
 #title{display:flex;align-items:center;gap:.7rem;min-width:0}#badge{background:var(--go);color:var(--go-ink);font-weight:700;font-size:.9rem;padding:.1em .7em;border-radius:1em}#crowd:not(:empty):before{content:" · "}#gamecrowd:empty{display:none}#gamecrowd{margin-top:.7rem;font-size:.9rem;opacity:.85}
 
+/* Players get full screen where fingers play: there are no keys for it. Only an icon, as bars are short of room. */
+#full .icon{display:block}[data-watching] #full .icon,body:not([data-watching]) #full span{display:none}body:not(.touch,[data-watching]) #full{display:none}
+#hometip{display:grid;gap:.7rem;padding:1rem;border:1px solid var(--line);border-radius:.6rem}#hometip button{justify-self:start}
+
 /* ---- voice call ---- */
 .icon{width:1.1em;height:1.1em;flex:none}#call,#mic,#hangup{display:inline-flex;align-items:center;gap:.4em}#mic[aria-pressed=true]:enabled{color:var(--bad,#ff9d8c)}#mic:disabled{opacity:.6}
 .talk{display:grid;place-items:center;flex:none;width:1.5rem;height:1.5rem;border-radius:50%;font-style:normal;font-size:.9rem;color:inherit}.talk.muted,.talk.connecting{opacity:.55}.talk.unreachable{opacity:.8;color:var(--bad,#ff9d8c)}.talk.connecting{animation:blink 1s infinite alternate}@keyframes blink{to{opacity:.15}}
@@ -85,6 +89,9 @@ select:disabled{opacity:1;border-color:#0000;background:none;padding-inline:0;te
 /* Settings can be taller than the screen. */
 @media(min-width:1000px){#start{position:sticky;bottom:1rem;z-index:1;box-shadow:0 0 0 1rem var(--card)}}#start:disabled{opacity:1;background:var(--soft);color:var(--sub);border-color:var(--soft)}#lobby{scroll-padding-bottom:5.5rem}
 body.pad #settings:has(select:enabled):after{content:"Controller: LB and RB change a setting, A selects, B goes back";grid-column:1/-1;font-size:.95rem}
+
+/* The shelf scrolls on under the home indicator, and stops clear of it. */
+body[data-screen=lobby]{padding-bottom:0}#pick,#setup{padding-bottom:calc(3rem + env(safe-area-inset-bottom))}@media(min-width:1000px){#start{bottom:calc(1rem + env(safe-area-inset-bottom))}}
 
 /* ---- how to play ---- */
 #howto{grid-column:1/-1;margin-top:1.4rem;padding-top:2rem;border-top:1px solid color-mix(in srgb,var(--line) 50%,#0000);scroll-margin-top:-1rem;outline:0}#howto>header{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,max(17rem,34%)),1fr));grid-template-rows:auto 1fr;gap:1rem 1.6rem;align-items:start}#howto .goal{grid-column:1;font-size:1.1rem;max-width:44ch;text-wrap:pretty}

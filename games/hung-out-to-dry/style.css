@@ -18,3 +18,29 @@
 .touch:not(.pad,[data-watching])[data-game=hung-out-to-dry]{& #bar{grid-template-columns:1fr auto;padding:.3rem .5rem;gap:.4rem}& #title{display:none}& #tools{grid-column:2;flex-wrap:nowrap;gap:.3rem}& #tools button{padding:.15em .4em;font-size:.78rem;white-space:nowrap}& #game{padding:0}& #hint{display:none}& .hd-line{height:4.4rem;width:5.9rem;font-size:.8rem;line-height:1.2}& .hd-line b{font-size:1.9rem}& .hd-fuel{left:6.9rem;bottom:auto;top:.7rem;width:7.2rem;height:4.4rem;padding:.35rem .7rem;font-size:.78rem;gap:0;align-content:center}& .hd-fuel s{margin:0}& .hd-fuel em{margin:.1rem 0 0}& .hd-menu{right:auto;left:.7rem;bottom:auto;top:5.4rem;justify-items:start}& .hd-gear{order:0}& .hd-line,& .hd-board{top:.7rem;padding:.4rem .7rem}& .hd-line{left:.7rem}& .hd-board{right:.7rem}}
 @container(max-width:700px){.hd-board p:nth-of-type(n+5):not(.me){display:none}.hd-line,.hd-board{padding:.35rem .6rem;font-size:.85rem}.hd-line b,.hd-board b{font-size:1.9rem}.hd-word{font-size:1.6rem}.hd-name,.hd-hoop{font-size:.85rem}}
 @container(max-height:430px){.hd-board p:nth-of-type(n+5):not(.me){display:none}.hd-line b,.hd-board b{font-size:1.7rem}.hd-line,.hd-board{font-size:.8rem;line-height:1.25}.hd-word{font-size:1.5rem}}
+/* A phone held sideways: the picture runs to the edges of the screen, the controls keep clear of the notch, and the bar is behind the gear. What the bar covers until then, such as a game still loading, keeps it. */
+@media(max-height:500px) and (orientation:landscape){
+.touch:not(.pad,[data-watching])[data-game=hung-out-to-dry]{--l:max(.6rem,env(safe-area-inset-left));--r:max(.6rem,env(safe-area-inset-right));--t:max(.5rem,env(safe-area-inset-top));--b:max(.6rem,env(safe-area-inset-bottom));padding:0;position:relative;
+& #game{gap:0}
+& #update{padding:.3rem var(--r) .3rem var(--l)}
+& #bar{display:block;position:absolute;z-index:8;top:var(--t);right:var(--r);padding:.2rem;background:#132638f2}& #tools{gap:.3rem}& #tools button{min-height:2.2rem;padding:.15em .55em}
+& #update:not(:empty)~#game{min-height:0}&:has(#update:not(:empty)) #bar{top:calc(var(--t) + 3rem)}
+/* In a match with the gear shut, only the microphone is left out. */
+&[data-phase=match]:has(.hd-gear[aria-pressed=false]):not(:has(.hd-load:not([hidden]))) #bar{right:auto;left:calc(var(--l) + 14.1rem);padding:0;&:not(:has(#mic)){display:none}& #tools>:not(#mic){display:none}& #mic{min-height:2.4rem;min-width:2.4rem;justify-content:center;border:0}}
+&:has(.hd-gear[aria-pressed=true]) .hd-board{visibility:hidden}
+& :is(.hd-line,.hd-fuel,.hd-board){top:var(--t);height:2.4rem;padding:.2rem .6rem;display:flex;align-items:center;font-size:.8rem;line-height:1.1;white-space:nowrap}
+& .hd-line{left:var(--l);width:7.4rem;gap:.4rem;& b{font-size:1.5rem}}
+& .hd-fuel{left:calc(var(--l) + 7.7rem);width:6.1rem;flex-direction:column;align-items:stretch;justify-content:center;gap:.4rem;& div{font-size:0}& s{height:6px}& em{margin:0}}
+& .hd-board{right:var(--r);gap:.8rem;& b{font-size:1.5rem}& .hd-team{margin:0;gap:.5rem;& b{font-size:1.2rem}}
+& p{display:flex;align-items:baseline}& p span{max-width:5.5rem;overflow:hidden;text-overflow:ellipsis;margin-right:.35em}
+/* You and whoever is ahead, or whoever is next if that's you. */
+& p:not(.me,:first-of-type,.me:first-of-type + p){display:none}}
+/* How far in from the sides flight.ts keeps what it points at. */
+& .hd-tags{padding-left:max(env(safe-area-inset-left),env(safe-area-inset-right))}
+& .hd-menu{left:var(--l);top:calc(var(--t) + 2.7rem);display:flex;align-items:start}& .hd-opts button{min-height:2.8rem}
+& .kit-stick{left:var(--l);bottom:var(--b);height:55%;& .stick{left:4rem;bottom:.2rem}&.held .stick{left:50%;bottom:50%}}
+& .hd-pads{right:var(--r);bottom:var(--b);width:10rem;height:10rem}& .hd-boost{width:5.4rem;height:5.4rem}& .hd-fire{right:5.8rem;bottom:0;width:4.4rem;height:4.4rem}& .hd-roll{right:.2rem;bottom:5.7rem;width:4.4rem;height:4.4rem}
+& :is(.hd-word,.hd-intro .kit-intro){top:calc(var(--t) + 3rem)}& .hd-intro .kit-intro b{font-size:1.5rem}
+/* The result and what's next, side by side. */
+&[data-phase=ended]{& .kit-card{left:var(--l);top:50%;translate:0 -50%;max-width:calc(50% - var(--l) - .3rem);max-height:calc(100% - var(--t) - var(--b));padding:.6rem 1rem}& #end{left:auto;right:var(--r);top:calc(var(--t) + 3rem);bottom:auto;translate:none;max-width:calc(50% - var(--r) - .3rem);max-height:calc(100% - var(--t) - var(--b) - 3rem);overflow:auto;padding:.7rem 1rem}& #end h2{font-size:1.3rem;margin-bottom:.4rem}& #endbtns{gap:.4rem;grid-template-columns:1fr 1fr}& #endbtns button{padding:.4em .6em;font-size:.9rem}}
+}}

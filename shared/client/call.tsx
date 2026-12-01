@@ -1,8 +1,8 @@
 // What the voice call looks like: its buttons, and the mark beside everyone who is in it.
+import { Icon } from './icon.tsx';
 import type { Talk, Voice } from './voice.ts';
 
 const MIC = 'M10 2.5a2.5 2.5 0 0 0-2.5 2.5v4.5a2.5 2.5 0 0 0 5 0V5A2.5 2.5 0 0 0 10 2.5zM5 9a5 5 0 0 0 10 0M10 14v3.5', PHONE = 'M4 3h3l1.5 4-2 1.5a9 9 0 0 0 5 5l1.5-2 4 1.5v3a1 1 0 0 1-1 1A13 13 0 0 1 3 4a1 1 0 0 1 1-1z';
-const Icon = ({ d, off }: { d: string; off?: boolean }) => <svg class="icon" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d={d} />{off && <path d="M3 3l14 14" />}</svg>;
 
 export const MUTE_KEY = 'KeyJ';
 /** Focus is dropped, so Space goes to the game and not the button. */

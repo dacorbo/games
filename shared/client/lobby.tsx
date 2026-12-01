@@ -9,6 +9,7 @@ import { games, partOf } from './games.ts';
 import { clear, teach } from './howto.tsx';
 import { inviteLink, watchLink } from './links.ts';
 import { picks } from './memory.ts';
+import { HomeTip } from './home.tsx';
 import type { Session } from './session.ts';
 import type { Talk, Voice } from './voice.ts';
 
@@ -25,6 +26,7 @@ function Seat({ p, me, host, talk }: { p: Person; me: boolean; host: boolean; ta
   </li>;
 }
 export const Party = ({ s, room, v }: In & { v: Voice }) => <>
+  {!s.spectating && <HomeTip />}
   <div id="invite">
     <p>Room code<span id="crowd">{crowd(room)}</span></p><div class="tiles" id="bigcode"><Tiles code={s.code} /></div>
     <Copy id="copy" link={() => inviteLink(s.code)}>Copy invite link</Copy><Copy id="copywatch" link={() => watchLink(s.code)}>Copy spectator link</Copy>

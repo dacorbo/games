@@ -82,7 +82,7 @@ export async function flight(ctx: Context<G.Settings, G.Input>, say: (words: str
   ctx.stage.append(hud);
   const tags = el('div', 'hd-tags'); hud.append(tags);
   const lineBox = mount<{ n: number }>(hud, signal, m => [h('b', null, m.n), ' on your line'], { cls: 'hd-line' });
-  const board = mount<{ clock: string; hurry: boolean; teams: number[]; mine: number; rows: { id: number; name: string; score: number; color: number; team: number }[] }>(hud, signal, m => [h('b', { class: m.hurry ? 'hurry' : '' }, m.clock), m.teams.map((n, i) => h('div', { key: `t${i}`, class: i === m.mine ? 'hd-team mine' : 'hd-team', style: { '--t': G.TEAM_COLORS[i] } }, G.TEAM_NAMES[i], h('b', null, n))), m.rows.map(r => h('p', { key: r.id, class: r.id === myId ? 'me' : '' }, h('i', { style: { background: COLORS[r.color] } }), `${r.name} ${r.score}`))], { cls: 'hd-board' });
+  const board = mount<{ clock: string; hurry: boolean; teams: number[]; mine: number; rows: { id: number; name: string; score: number; color: number; team: number }[] }>(hud, signal, m => [h('b', { class: m.hurry ? 'hurry' : '' }, m.clock), m.teams.map((n, i) => h('div', { key: `t${i}`, class: i === m.mine ? 'hd-team mine' : 'hd-team', style: { '--t': G.TEAM_COLORS[i] } }, G.TEAM_NAMES[i], h('b', null, n))), m.rows.map(r => h('p', { key: r.id, class: r.id === myId ? 'me' : '' }, h('i', { style: { background: COLORS[r.color] } }), h('span', null, r.name), ` ${r.score}`))], { cls: 'hd-board' });
   const fuel = mount<{ fuel: number; dry: boolean; pins: number; next: number }>(hud, signal, m => [
     h('div', { class: m.dry ? 'dry' : '' }, 'Boost', h('s', null, h('u', { style: { width: `${m.fuel}%` } }))),
     h('div', null, 'Pins', h('em', { role: 'img', 'aria-label': plural(m.pins, 'clothespin') }, Array.from({ length: G.PINS }, (_, i) => h('i', { key: i, style: { '--f': i < m.pins ? 1 : i === m.pins ? m.next : 0 } })))),
@@ -92,7 +92,7 @@ export async function flight(ctx: Context<G.Settings, G.Input>, say: (words: str
   let opened = false;
   const opts = (): Opts => ({ invert: prefs.invert, mouse: prefs.mouse, pull: prefs.pull, open: opened });
   const gear = mount<Opts>(ctx.stage, signal, o => [
-    h(Button, { cls: 'hd-gear', label: 'Flying options', pressed: o.open, act: () => { opened = !opened; gear.show(opts()); }, children: '⚙︎' }),
+    h(Button, { cls: 'hd-gear', label: 'Options', pressed: o.open, act: () => { opened = !opened; gear.show(opts()); }, children: '⚙︎' }),
     o.open && h('div', { class: 'hd-opts' }, device() === 'keys' && h(Button, { act: pull, pressed: o.pull, children: `S goes up, W goes down: ${o.pull ? 'on' : 'off'}` }), (device() !== 'keys' || o.mouse) && h(Button, { act: invert, pressed: o.invert, children: `Invert ${device() === 'keys' ? 'the mouse' : 'up and down'}: ${o.invert ? 'on' : 'off'}` }), device() !== 'touch' && h(Button, { act: mouse, pressed: o.mouse, children: `Mouse steers: ${o.mouse ? 'on' : 'off'}` })),
   ], { cls: 'hd-menu' });
   if (!spectating) gear.show(opts());
@@ -345,7 +345,7 @@ export async function flight(ctx: Context<G.Settings, G.Input>, say: (words: str
     if (now < panelsAt) return;
     panelsAt = now + 500;
     const o = hud.getBoundingClientRect();
-    panels = [...ctx.stage.querySelectorAll('.hd-line,.hd-board,.hd-fuel,.hd-gear,.hd-opts,.hd-pad')].map(e => e.getBoundingClientRect()).filter(r => r.width > 0).map(r => ({ l: r.left - o.left, r: r.right - o.left, t: r.top - o.top, b: r.bottom - o.top }));
+    panels = [...ctx.stage.querySelectorAll('.hd-line,.hd-board,.hd-fuel,.hd-gear,.hd-opts,.hd-pad'), ...document.querySelectorAll('#tools button')].map(e => e.getBoundingClientRect()).filter(r => r.width > 0).map(r => ({ l: r.left - o.left, r: r.right - o.left, t: r.top - o.top, b: r.bottom - o.top }));
   }
   function tag(key: string, words: string, x: number, y: number, z: number, cls: string, w: number, ht: number, edge = false) {
     spot3.set(x, y, z).applyMatrix4(world.cam.matrixWorldInverse);
@@ -356,7 +356,7 @@ export async function flight(ctx: Context<G.Settings, G.Input>, say: (words: str
     if (off && !edge) return;
     let way = '';
     if (off) {
-      const cx = w / 2, cy = ht / 2, dx = sx - cx, dy = behind ? Math.abs(sy - cy) + 1 : sy - cy, k = Math.min((cx - 90) / Math.max(1, Math.abs(dx)), (cy - 74) / Math.max(1, Math.abs(dy)));
+      const cx = w / 2, cy = ht / 2, dx = sx - cx, dy = behind ? Math.abs(sy - cy) + 1 : sy - cy, k = Math.min((cx - 90 - notch) / Math.max(1, Math.abs(dx)), (cy - 74) / Math.max(1, Math.abs(dy)));
       sx = cx + dx * k; sy = cy + dy * k;
       // Clear of the panels in the corners.
       if (Math.abs(sx - cx) > cx - 250) sy = clamp(sy, Math.min(ht * 0.5, 230), Math.max(ht * 0.5, ht - 260));
@@ -371,7 +371,7 @@ export async function flight(ctx: Context<G.Settings, G.Input>, say: (words: str
     if (cls.startsWith('hd-hoop')) {
       const tw = e.offsetWidth, th = e.offsetHeight;
       // Whole, though it is held by its middle.
-      sx = clamp(sx, Math.min(w / 2, tw / 2 + 12), Math.max(w / 2, w - tw / 2 - 12));
+      sx = clamp(sx, Math.min(w / 2, tw / 2 + 12 + notch), Math.max(w / 2, w - tw / 2 - 12 - notch));
       // Up or down to the nearest room there is, clear of the panels and of the other hoop's. Where there is none, further in.
       const others = [...panels, ...(hoopAt && key !== 'hoop' ? [hoopAt] : [])], from = sx;
       for (let i = 0; i < 12; i++) {
@@ -384,7 +384,9 @@ export async function flight(ctx: Context<G.Settings, G.Input>, say: (words: str
     }
     e.style.transform = `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px) translate(-50%,-100%)`;
   }
+  let notch = 0, notchAt = 0;
   function overlay(w: number, ht: number) {
+    if (w !== notchAt) { notchAt = w; notch = parseFloat(getComputedStyle(tags).paddingLeft) || 0; }
     used.clear(); measure();
     const { hoop } = snap!, at = L.spots()[hoop.at], to = L.spots()[hoop.next], far = (s: { x: number; y: number; z: number }) => Math.round(Math.hypot(s.x - cam.x, s.y - cam.y, s.z - cam.z) / 10) * 10, going = snap!.phase !== 'over';
     for (const p of snap!.players) {

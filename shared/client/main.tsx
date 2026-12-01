@@ -1,5 +1,6 @@
 import './style.css';
 import './load.css';
+import './touch.ts'; // says whether a finger is used, before any game has loaded
 import { render, type ComponentChild } from 'preact';
 import { onKey } from '../../kit/input/guard.ts';
 import { same, text } from '../../kit/ui/dom.ts';
