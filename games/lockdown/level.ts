@@ -179,6 +179,18 @@ export function aim(x: number, y: number, h: number, yaw: number, pitch: number,
   return best;
 }
 
+/** Whether nothing tall stands between two spots. Fences are see-through. */
+export const sees = (a: Spot, b: Spot) => !BOXES.some(q => {
+  if (q.h <= 1.2 || q.k === 'fence') return false;
+  let lo = 0, hi = 1;
+  for (const [o, d, x0, x1] of [[a.x, b.x - a.x, q.x0, q.x1], [a.y, b.y - a.y, q.y0, q.y1]]) {
+    if (Math.abs(d) < 1e-9) { if (o <= x0 || o >= x1) return false; continue; }
+    const t0 = (x0 - o) / d, t1 = (x1 - o) / d;
+    lo = Math.max(lo, Math.min(t0, t1)); hi = Math.min(hi, Math.max(t0, t1));
+  }
+  return lo < hi;
+});
+
 /** A grid of where someone fits, for finding the way round walls. */
 export class Nav {
   private cols: number; private rows: number; private free: Uint8Array; private dist: Int32Array; private queue: Int32Array; private cell: number;

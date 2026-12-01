@@ -2,7 +2,7 @@
 .ld-field{position:absolute;inset:0;touch-action:none;overflow:hidden}.ld-field canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .ld-over{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .ld-red{position:absolute;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 90px 30px #e0302a}
-.ld-nogl{position:absolute;inset:0;display:grid;place-items:center;color:var(--text);padding:2rem;text-align:center}
+.ld-load{position:absolute;inset:0;z-index:2;display:grid;place-content:center;justify-items:center;gap:.8rem;color:var(--text);background:var(--deep);padding:2rem;text-align:center}.ld-load[hidden]{display:none}
 .ld-tag{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:2px;font:700 .72rem/1 system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px #000,0 0 3px #000;white-space:nowrap}
 .ld-tag[data-note]::after{content:attr(data-note);color:#ffd75a}
 .ld-bar{width:44px;height:6px;background:#000a;border:1px solid #0008;border-radius:3px;overflow:hidden;position:relative}
@@ -47,3 +47,13 @@
 .ld-tag.npc{color:#ffd75a;font-size:.8rem}
 @media (max-width:560px){.ld-slot{width:34px;height:34px}.ld-slot img{width:24px;height:24px}.ld-grid{grid-template-columns:repeat(9,34px)}}
 .ld-tag[data-note="!"]::after{color:#ff3b2f;font-size:1.6rem}
+
+.ld-hud[hidden],.ld-hotbar[hidden],.ld-panel[hidden],.ld-dead[hidden],.ld-aim[hidden],.ld-tag[hidden]{display:none}
+.ld-panel{touch-action:pan-y}.ld-panel button:focus{outline:3px solid #1f5fd0;outline-offset:1px}
+/* Two rows of buttons for the right thumb, with the hotbar up out of its way, and tapped to pick from. */
+.touch:not(.pad,[data-watching]) .ld-pads{position:absolute;right:.8rem;bottom:.8rem;z-index:2;display:grid;grid-template-columns:4.4rem 4.4rem;gap:.5rem}.touch:not(.pad,[data-watching]) .ld-pads[hidden]{display:none}
+.ld-pad{width:4.4rem;height:4.4rem;border-radius:50%;border:3px solid var(--text);background:color-mix(in srgb,var(--deep) 65%,#0000);color:var(--text);font:1rem/1 var(--display)}.ld-pad.held{background:var(--go);color:var(--go-ink)}
+.touch:not(.pad,[data-watching]) .ld-hotbar{left:auto;right:.6rem;top:.6rem;bottom:auto;translate:none;pointer-events:auto;touch-action:none}.touch:not(.pad,[data-watching]) .ld-held{bottom:auto;left:auto;right:.8rem;top:4.8rem;translate:none}
+.touch:not(.pad,[data-watching]) .ld-toast{top:5.6rem}
+@media (max-width:800px){.touch:not(.pad,[data-watching]) .ld-hotbar .ld-slot{width:36px;height:36px}.touch:not(.pad,[data-watching]) .ld-hotbar .ld-slot img{width:24px;height:24px}}
+@media (max-width:560px){.touch:not(.pad,[data-watching]) .ld-hotbar{left:50%;right:auto;top:8.4rem;translate:-50% 0}.touch:not(.pad,[data-watching]) .ld-held{left:50%;right:auto;top:11.8rem;translate:-50% 0}.touch:not(.pad,[data-watching]) .ld-toast{top:13.4rem}}

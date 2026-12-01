@@ -156,7 +156,7 @@ test('past the red line the guards attack, and the sword knocks one out in four 
   assert.equal(g.state, 'down', 'and stays down');
   void give;
 });
-test('the Warden fights one on one: he calls nobody, and the line guards stay out of his room', () => {
+test('the Warden fights alone: he calls nobody, and the line guards stay out of his room', () => {
   const { t, m, go, at, give } = setup(1);
   go();
   give(1, 'kc3', 1);
@@ -305,4 +305,86 @@ test('the town shops sell the disguise, burgers, car keys and gas; a burger heal
   press(1, { slot: burger, alt: true });
   assert.equal(at(1).hp, 6 + I.BURGER);
   assert.ok(!I.has(at(1).inv, 'burger'));
+});
+
+test('a late control doesn’t trade twice', () => {
+  const { t, go, at, press } = setup(1);
+  go();
+  at(1).money = 100;
+  const bob = L.NPCS[npc('food')];
+  Object.assign(at(1), { x: bob.x, y: bob.y + 2, worn: 8 });
+  press(1, { deal: I.shopDeal(npc('food'), 0) });
+  t.run(1);
+  assert.deepEqual([I.count(at(1).inv, 'burger'), at(1).money], [1, 95]);
+  press(1, { deal: I.swapDeal(0, 20) });
+  t.tick();
+  assert.deepEqual([at(1).inv[0], at(1).inv[20]], [null, [I.item('hoe'), 1]], 'and what was swapped stays swapped');
+});
+const filled = (inv: I.Slot[]) => { for (let i = 0; i < inv.length; i++) inv[i] ??= [I.item('coal'), 64]; };
+test('the escape key reaches whoever was knocked out, joined later or had no room', () => {
+  const { t, m, go, at } = setup(3);
+  go();
+  Object.assign(at(2), { dead: true, hp: 0, wait: 1 });
+  filled(at(3).inv);
+  (m as any).fell(m.guards.find(g => g.warden), at(1));
+  t.tick();
+  const keys = () => m.seats.list.map(s => I.count(s.inv, 'escape'));
+  assert.deepEqual(keys(), [1, 0, 0]);
+  t.run(1.1);
+  assert.deepEqual(keys(), [1, 1, 0]);
+  at(3).inv[20] = null;
+  t.join(); t.tick();
+  assert.deepEqual(keys(), [1, 1, 1, 1]);
+  t.run(1);
+  assert.deepEqual(keys(), [1, 1, 1, 1], 'one each');
+});
+test('with no room nothing is lost: wheat stays, ore stays and ingots wait', () => {
+  const { t, m, go, at, press, lookAt } = setup(1);
+  go();
+  filled(at(1).inv);
+  const crop = L.CROPS[0], k = lookAt(1, crop, 0.2, { x: crop.x, y: crop.y + 1.6 });
+  press(1, { ...k, hit: true });
+  for (let i = 0; i < 20; i++) press(1, k);
+  assert.equal(m.crops[0], 1);
+  at(1).inv[1] = [I.item('stone_pick'), 1];
+  const iron = L.ORES.findIndex(o => o.iron), from = { x: L.ORES[iron].x - 1.8, y: L.ORES[iron].y };
+  for (let i = 0; i < 240; i++) press(1, { ...lookAt(1, L.ORES[iron], 0.6, from, 1), hit: true });
+  assert.equal(m.ores[iron], 0);
+  at(1).smelt = 2;
+  t.run(I.SMELT * 3);
+  assert.equal(at(1).smelt, 2);
+  at(1).inv[20] = null;
+  t.run(I.SMELT + 0.2);
+  assert.equal(I.count(at(1).inv, 'iron'), 2);
+});
+test('a lone robot never stops selling, and asks only for what it can have', () => {
+  const { t, m, go } = setup(1, { robots: 1 });
+  go();
+  const r = m.seats.robots[0];
+  let refused = 0, earlier = 0;
+  for (let i = 0; i < 60 * 240; i++) { t.tick(); if (i === 60 * 120) earlier = r.money; refused += t.view().events.filter((e: G.Event) => e.e === 'deal' && e.id === r.id && !e.ok).length; }
+  assert.ok(earlier > 0 && r.money > earlier, `$${earlier}, then $${r.money}`);
+  assert.equal(refused, 0);
+});
+test('robots don’t make the Warden any tougher, but people do', () => {
+  const hp = (n: number, robots: number) => setup(n, { robots }).m.guards.find(g => g.warden)!.max;
+  assert.equal(hp(1, 7), G.WARDEN.hp);
+  assert.ok(hp(2, 0) > G.WARDEN.hp);
+});
+test('nobody is hit through a wall', () => {
+  const { t, m, go, at } = setup(1);
+  go();
+  const w = m.guards.find(g => g.warden)!;
+  const swing = (x: number) => { Object.assign(w, { x: 33.4, y: 3, wind: 0.01, windOf: 1 }); Object.assign(at(1), { x, y: 3, hp: G.HEALTH, kx: 0, ky: 0 }); t.tick(); return at(1).hp; };
+  assert.equal(swing(31.5), G.HEALTH);
+  assert.ok(swing(35.2) < G.HEALTH, 'but on his own side he hits');
+});
+test('whoever escaped is named even if they leave at once', () => {
+  for (const robots of [0, 3]) {
+    const { t, m, go, at } = setup(2, { robots });
+    go();
+    (m as any).finish(at(1));
+    t.remove(1); t.run(G.OVER + 0.1);
+    assert.equal(m.result, 'p1 escaped!');
+  }
 });

@@ -39,6 +39,11 @@ export function add(inv: Slot[], id: ItemId, n: number) {
   for (let i = 0; i < inv.length && n > 0; i++) if (!inv[i]) { const put = Math.min(n, most); inv[i] = [k, put]; n -= put; }
   return n;
 }
+/** Whether all of these would go in together. */
+export function fits(inv: readonly Slot[], ...things: [ItemId, number][]) {
+  const copy = inv.map((x): Slot => (x ? [...x] : null));
+  return things.every(([id, n]) => add(copy, id, n) === 0);
+}
 /** Takes things out, if there are enough. */
 export function take(inv: Slot[], id: ItemId, n: number) {
   if (count(inv, id) < n) return false;

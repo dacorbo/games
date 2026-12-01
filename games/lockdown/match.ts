@@ -20,6 +20,8 @@ type Seat = Omit<G.Inmate, keyof P.Control> & {
   smelt: number; smeltT: number; mineAt: number; mineT: number; told: boolean; way: L.Spot | null; wayAt: number;
   /** The armor pieces put on, as bits, and whether the right button was down last tick. */
   worn: number; alting: boolean;
+  /** Told that their inventory is full, which they needn't be again until it isn't. */
+  full: boolean;
 };
 type Guard = G.Guard & { post: L.Spot; rest: number; windOf: number; target: number; way: L.Spot | null; wayAt: number };
 type Cop = G.Cop & { route: readonly L.Spot[]; leg: number; lost: number; target: number; way: L.Spot | null; wayAt: number };
@@ -37,7 +39,9 @@ export class LockdownMatch implements GameMatch<G.View, G.Own, G.Input> {
   phase = new Phases<G.Phase>('ready', G.READY);
   time = 0;
   result: string | null = null;
-  won = false; winner = 0;
+  won = false; winner = 0; escapee = '';
+  /** The Warden has been beaten, so everyone gets an escape key. */
+  freed = false;
   /** How grown each crop is, 0 to 1. */
   crops = L.CROPS.map(() => 1);
   /** Seconds until each ore block has ore again, 0 when it has. */
@@ -66,11 +70,11 @@ export class LockdownMatch implements GameMatch<G.View, G.Own, G.Input> {
     return {
       id, color, x: L.SPAWN.x + (n % 2 ? 1.2 : -1.2) * Math.ceil(n / 2), y: L.SPAWN.y, z: 0, vz: 0, face: Math.PI, swing: 0, rest: 0, kx: 0, ky: 0,
       dead: false, armed: false, level: 0, hp: G.HEALTH, held: I.item('hoe'), armor: 0, wait: 0, kills: 0,
-      inbox: new Inbox(P.IDLE, merge), k: P.IDLE, inv, money: 0, smelt: 0, smeltT: 0, mineAt: -1, mineT: 0, told: false, way: null, wayAt: 0, worn: 0, alting: false,
+      inbox: new Inbox(P.IDLE, merge), k: P.IDLE, inv, money: 0, smelt: 0, smeltT: 0, mineAt: -1, mineT: 0, told: false, way: null, wayAt: 0, worn: 0, alting: false, full: false,
     };
   }
   private newGuard(warden: boolean, post: L.Spot): Guard {
-    const hp = warden ? Math.round(G.WARDEN.hp * this.ctx.settings.guards * (1 + 0.5 * (Math.max(1, this.seats.list.length) - 1))) : Math.round(G.GUARD.hp * this.ctx.settings.guards);
+    const hp = warden ? Math.round(G.WARDEN.hp * this.ctx.settings.guards * (1 + 0.5 * (Math.max(1, this.seats.people.length) - 1))) : Math.round(G.GUARD.hp * this.ctx.settings.guards);
     return { id: ++this.made, warden, ...post, face: -Math.PI / 2, state: 'post', hp, max: hp, wind: 0, moving: false, post, rest: 0, windOf: 0, target: 0, way: null, wayAt: 0 };
   }
 
@@ -100,7 +104,8 @@ export class LockdownMatch implements GameMatch<G.View, G.Own, G.Input> {
   private play() {
     const list = this.seats.list;
     for (const s of list) {
-      const k = s.inbox.next();
+      // A late control is made up for by repeating the last one, but what was traded isn't traded again.
+      const { ack } = s.inbox, next = s.inbox.next(), k = s.inbox.ack === ack ? { ...next, deal: 0 } : next;
       s.k = this.seats.connected(s.id) ? k : think(this.inmate(s), { inv: s.inv, crops: this.crops, way: (from, to) => this.way(s, from, to) });
       this.dress(s);
     }
@@ -113,6 +118,7 @@ export class LockdownMatch implements GameMatch<G.View, G.Own, G.Input> {
       if (s.k.alt && !s.alting) this.equip(s);
       s.alting = s.k.alt;
       this.mine(s);
+      if (this.freed) this.giveKey(s);
       this.smelting(s);
       if (s.dead && (s.wait -= TICK) <= 0) {
         Object.assign(s, { dead: false, wait: 0, hp: G.HEALTH, ...L.SPAWN, z: 0, vz: 0, kx: 0, ky: 0, face: Math.PI });
@@ -133,14 +139,14 @@ export class LockdownMatch implements GameMatch<G.View, G.Own, G.Input> {
     s.armor = s.worn;
   }
   private finish(s: Seat) {
-    this.won = true; this.winner = s.id;
+    this.won = true; this.winner = s.id; this.escapee = this.seats.name(s.id) || 'Someone';
     this.events.must({ e: 'won', id: s.id });
     this.phase.enter('over', G.OVER);
     endMusic(this.ctx, 'champ');
   }
 
   // ---- doing things ----
-  private inmate({ inbox: _, k, inv: _i, money: _m, smelt: _s, smeltT: _t, mineAt: _a, mineT: _b, told: _c, way: _w, wayAt: _x, worn: _o, alting: _l, ...s }: Seat): G.Inmate { return { ...s, ...k }; }
+  private inmate({ inbox: _, k, inv: _i, money: _m, smelt: _s, smeltT: _t, mineAt: _a, mineT: _b, told: _c, way: _w, wayAt: _x, worn: _o, alting: _l, full: _f, ...s }: Seat): G.Inmate { return { ...s, ...k }; }
   /** Right click with an armor piece in hand puts it on, swapping out one already worn there. */
   private equip(s: Seat) {
     if (s.dead) return;
@@ -171,8 +177,9 @@ export class LockdownMatch implements GameMatch<G.View, G.Own, G.Input> {
     if (!t) return;
     if (t.kind === 'crop' && held === 'hoe') {
       if (this.crops[t.i] < 1) return;
-      this.crops[t.i] = 0;
       const pay = I.HARVEST;
+      if (!I.fits(s.inv, ['wheat', pay.wheat], ['seeds', pay.seeds])) return this.noRoom(s);
+      this.crops[t.i] = 0;
       I.add(s.inv, 'wheat', pay.wheat); I.add(s.inv, 'seeds', pay.seeds);
       this.events.add({ e: 'harvest', id: s.id, ...L.CROPS[t.i], text: `+${pay.wheat} wheat +${pay.seeds} seeds` });
     } else if (t.kind === 'guard' && t.dist <= G.HIT_REACH) {
@@ -201,19 +208,35 @@ export class LockdownMatch implements GameMatch<G.View, G.Own, G.Input> {
     if (!t || t.kind !== 'ore') { s.mineAt = -1; s.mineT = 0; return; }
     const ore = L.ORES[t.i], need = I.MINE[held as 'wood_pick' | 'stone_pick'][ore.iron ? 'iron' : 'coal'];
     if (!need) { if (!s.told) { s.told = true; this.events.add({ e: 'deal', id: s.id, ok: false, text: 'A wooden pickaxe can’t mine iron. You need a stone one.' }); } return; }
+    if (!I.fits(s.inv, [ore.iron ? 'iron_ore' : 'coal', 1])) { s.mineAt = -1; s.mineT = 0; if (!s.told) { s.told = true; this.noRoom(s); } return; }
     if (s.mineAt !== t.i) { s.mineAt = t.i; s.mineT = 0; }
     if ((s.mineT += TICK) < need) return;
     s.mineAt = -1; s.mineT = 0;
     this.ores[t.i] = I.REGROW;
-    const left = I.add(s.inv, ore.iron ? 'iron_ore' : 'coal', 1);
-    this.events.add({ e: 'mined', id: s.id, ...ore, text: left ? 'Inventory full!' : ore.iron ? '+1 iron ore' : '+1 coal' });
+    I.add(s.inv, ore.iron ? 'iron_ore' : 'coal', 1);
+    this.events.add({ e: 'mined', id: s.id, ...ore, text: ore.iron ? '+1 iron ore' : '+1 coal' });
   }
   private smelting(s: Seat) {
     if (!s.smelt) return;
-    if ((s.smeltT += TICK / I.SMELT) < 1) return;
+    s.smeltT = Math.min(1, s.smeltT + TICK / I.SMELT);
+    if (s.smeltT < 1) return;
+    // It waits in the furnace until there is room for it.
+    if (!I.fits(s.inv, ['iron', 1])) { if (!s.full) { s.full = true; this.noRoom(s); } return; }
+    s.full = false;
     s.smeltT = 0; s.smelt--;
     I.add(s.inv, 'iron', 1);
     if (!s.smelt) this.events.add({ e: 'smelted', id: s.id, x: s.x, y: s.y, text: 'Your iron ingots are ready!' });
+  }
+  private noRoom(s: Seat) { this.events.add({ e: 'deal', id: s.id, ok: false, text: 'Your inventory is full.' }); }
+  /** For everyone, as soon as they are up and have room: those who were knocked out or weren't here yet need it too. */
+  private giveKey(s: Seat) {
+    if (s.dead || I.has(s.inv, 'escape')) return;
+    if (I.add(s.inv, 'escape', 1)) {
+      if (!s.full) { s.full = true; this.events.must({ e: 'deal', id: s.id, ok: false, text: 'Your inventory is full. Make room for the escape key.' }); }
+      return;
+    }
+    s.full = false;
+    this.events.must({ e: 'key', id: s.id });
   }
   /** Trades with a shop they are standing near, and moving things round the inventory. */
   private deal(s: Seat, code: number) {
@@ -236,7 +259,7 @@ export class LockdownMatch implements GameMatch<G.View, G.Own, G.Input> {
     if (!times) return say(false, `You need ${name(gw, gn)}.`);
     const wearing = I.PIECES.some(([b, id]) => id === tw && s.worn & b);
     if (tw !== '$' && I.ITEMS[I.item(tw)].stack === 1 && (I.has(s.inv, tw) || wearing)) return say(false, `You already have the ${name(tw, 1)}.`);
-    if (tw !== '$') { const room = s.inv.map(x => (x ? [...x] as I.Slot : null)); if (I.add(room, tw, tn * times)) return say(false, 'No room in your inventory.'); }
+    if (tw !== '$') { if (!I.fits(s.inv, [tw, tn * times])) return say(false, 'No room in your inventory.'); }
     if (gw === '$') s.money -= gn * times; else I.take(s.inv, gw, gn * times);
     const got = tw === '$' ? tn * times * this.ctx.settings.pay : tn * times;
     if (tw === '$') s.money += got; else I.add(s.inv, tw, got);
@@ -265,10 +288,7 @@ export class LockdownMatch implements GameMatch<G.View, G.Own, G.Input> {
     Object.assign(g, { hp: 0, state: 'down', wind: 0, moving: false });
     by.kills++;
     this.events.must({ e: 'fell', id: g.id, x: g.x, y: g.y, warden: g.warden });
-    if (!g.warden) return;
-    // The escape key, for everyone still in it.
-    for (const s of this.seats.list) if (!s.dead) I.add(s.inv, 'escape', 1);
-    this.events.must({ e: 'key', x: g.x, y: g.y });
+    if (g.warden) this.freed = true;
   }
   private walk(g: Walker, to: L.Spot, speed: number) {
     if (!g.way || this.time >= g.wayAt || P.apart(g, g.way) < 0.4) { g.way = this.nav.toward(g, to); g.wayAt = this.time + WAY_EVERY; }
@@ -283,9 +303,7 @@ export class LockdownMatch implements GameMatch<G.View, G.Own, G.Input> {
   private copSees(c: Cop, s: L.Spot) {
     const d = P.apart(c, s);
     if (d > G.COP.sight || Math.abs(angle(toward(c, s) - c.face)) > G.COP.cone) return false;
-    const n = Math.ceil(d / 0.3);
-    for (let i = 1; i < n; i++) { const x = c.x + (s.x - c.x) * i / n, y = c.y + (s.y - c.y) * i / n; if (L.BOXES.some(q => q.h > 1.2 && q.k !== 'fence' && x > q.x0 && x < q.x1 && y > q.y0 && y < q.y1)) return false; }
-    return true;
+    return L.sees(c, s);
   }
   /** The disguise keeps the police off you. Without it, outside the prison, they chase and send you back. */
   private moveCops() {
@@ -325,7 +343,7 @@ export class LockdownMatch implements GameMatch<G.View, G.Own, G.Input> {
       g.moving = false;
       if (g.state === 'down') continue;
       const st = g.warden ? G.WARDEN : G.GUARD;
-      // Guards come for anyone past the red line, and stay out of the Warden's room: he fights one on one there.
+      // Guards come for anyone past the red line, and stay out of the Warden's room: he fights without them, against however many come.
       const near = up.filter(s => (g.warden ? L.inArena(s) : L.pastLine(s)));
       const t = near.length ? near.reduce((a, b) => (P.apart(g, b) < P.apart(g, a) ? b : a)) : null;
       g.rest -= TICK;
@@ -339,6 +357,7 @@ export class LockdownMatch implements GameMatch<G.View, G.Own, G.Input> {
           for (const s of up) {
             const dx = s.x - g.x, dy = s.y - g.y, d = Math.hypot(dx, dy);
             if (d > st.reach + P.RADIUS + 0.2 || (!g.warden && d > 0.3 && (dx * fx + dy * fy) / d < 0.2)) continue;
+            if (!L.sees(g, s)) continue;
             this.hurt(s, st.hit * this.ctx.settings.guards, g, g.warden ? 9 : 5);
           }
         }
@@ -374,10 +393,10 @@ export class LockdownMatch implements GameMatch<G.View, G.Own, G.Input> {
     }
   }
 
-  private headline() { return this.won ? `${this.seats.name(this.winner)} escaped!` : 'Still locked up'; }
+  private headline() { return this.won ? `${this.escapee} escaped!` : 'Still locked up'; }
   view(): G.View {
     return {
-      time: this.time, clock: this.ctx.music.now(), phase: this.phase.name, left: this.phase.left, won: this.won, winner: this.winner,
+      time: this.time, clock: this.ctx.music.now(), phase: this.phase.name, left: this.phase.left, won: this.won, winner: this.winner, escapee: this.escapee,
       crops: this.crops.map(c => Math.floor(c * 10)), ores: this.ores.map(t => (t === 0 ? 1 : 0)),
       players: [...this.seats.list].sort(byId).map(s => tidy(this.inmate(s))),
       guards: this.guards.map(({ id, warden, x, y, face, state, hp, max, wind, windOf, moving }) => tidy({ id, warden, x, y, face, state, hp: Math.max(0, hp), max, wind: wind > 0 ? 1 - wind / windOf : 0, moving })),

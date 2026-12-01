@@ -15,7 +15,7 @@ export const defaults = () => defaultsOf(SETTINGS) as Settings;
 export const INFO: GameInfo = {
   id: 'lockdown', name: 'JailBreak', players: [1, 8], settings: SETTINGS,
   tagline: 'Farm it. Mine it. Buy your way out.',
-  about: 'Blocky inmates work their way out of prison. Farm wheat and sell it, buy pickaxes, mine coal and iron, smelt it, and buy keycards to get further in. Then cross the red line, fight past the guards, beat the Warden one on one for the escape key, and run down the road to the escape house.',
+  about: 'Blocky inmates work their way out of prison. Farm wheat and sell it, buy pickaxes, mine coal and iron, smelt it, and buy keycards to get further in. Then cross the red line, fight past the guards, beat the Warden for the escape key, and get through town to the getaway car.',
 };
 /** Inmates in a match, people and robots together. */
 export const MOST = 8;
@@ -41,7 +41,7 @@ export type Phase = 'ready' | 'play' | 'over';
  * `held` is the item in hand (its place in ITEMS) or -1, and `armor` the pieces worn, chest, legs and boots as bits 1, 2 and 4.
  */
 export type Inmate = Body & Control & { color: number; hp: number; held: number; armor: number; wait: number; kills: number };
-export type GuardState = 'post' | 'chase' | 'fight' | 'down';
+export type GuardState = 'post' | 'chase' | 'down';
 /** `wind` is how far through winding up a swing, 0 to 1. */
 export type Guard = { id: number; warden: boolean; x: number; y: number; face: number; state: GuardState; hp: number; max: number; wind: number; moving: boolean };
 /** A police officer in town, walking a round or chasing someone. */
@@ -54,13 +54,14 @@ export type Event =
   | { e: 'dead' | 'back'; id: number; x: number; y: number }
   | { e: 'harvest' | 'mined' | 'smelted'; id: number; x: number; y: number; text: string }
   | { e: 'deal'; id: number; text: string; ok: boolean }
-  | { e: 'boss' | 'call' | 'key'; x: number; y: number }
+  | { e: 'boss'; x: number; y: number }
+  | { e: 'key'; id: number }
   | { e: 'won' | 'drive'; id: number }
   | { e: 'spotted' | 'busted'; id: number; x: number; y: number }
   | { e: 'lost'; x: number; y: number };
 /** Sent to everybody 60 times a second, spectators included, so nothing secret goes in here. `clock` is the music's time. */
 export type View = {
-  time: number; clock: number; phase: Phase; left: number; won: boolean; winner: number;
+  time: number; clock: number; phase: Phase; left: number; won: boolean; winner: number; /** The winner's name, even once they have left. */ escapee: string;
   /** How grown each crop is, 0 to 10, and which ore blocks have ore (1) or are plain stone (0). */
   crops: number[]; ores: number[];
   players: Inmate[]; guards: Guard[]; cops: Cop[]; events: Event[];

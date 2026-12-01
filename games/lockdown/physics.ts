@@ -5,7 +5,7 @@ import { H, TOP, W, blocks, type Box, type Spot } from './level.ts';
 export type { Spot };
 /**
  * `look` and `pitch` are where the camera looks (null faces the way they walk). `slot` is the hotbar slot in hand, 0 to 8.
- * `deal` is a trade or an inventory move asked for this tick, or 0: see `deals` in match.ts.
+ * `deal` is a trade or an inventory move asked for this tick, or 0: see `readDeal` in items.ts.
  */
 /** `alt` is the other button: right click, which puts on armor. */
 export type Control = { dx: number; dy: number; hit: boolean; alt: boolean; jump: boolean; look: number | null; pitch: number; slot: number; deal: number };

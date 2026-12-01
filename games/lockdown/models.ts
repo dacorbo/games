@@ -1,9 +1,22 @@
 // Everyone and everything, out of blocks. Figures face +z with their feet at 0, about 1.85 tall.
-import { BoxGeometry, Group, Mesh, MeshLambertMaterial, type Material, type Object3D } from 'three';
+import { BoxGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, RingGeometry, type Material, type Object3D } from 'three';
 
 const GEO = new BoxGeometry(1, 1, 1);
 const mats = new Map<string, MeshLambertMaterial>();
 export const mat = (c: string) => { let m = mats.get(c); if (!m) mats.set(c, m = new MeshLambertMaterial({ color: c })); return m; };
+/** What someone who was just hit is shown in. */
+export const RED = new MeshBasicMaterial({ color: '#ff3b2f' });
+const RING = new RingGeometry(0.5, 0.64, 24), rings = new Map<string, MeshBasicMaterial>();
+/** Whose color it is, on the floor round them. Figures are made anew for whatever they hold, so they share these. */
+export function ring(color: string) {
+  let m = rings.get(color);
+  if (!m) rings.set(color, m = new MeshBasicMaterial({ color, transparent: true, opacity: 0.6, depthWrite: false }));
+  const r = new Mesh(RING, m);
+  r.rotation.x = -Math.PI / 2; r.position.y = 0.03;
+  return r;
+}
+/** Lets go of what every match shares, which the next one makes again. */
+export function release() { for (const x of [GEO, RING, RED, ...mats.values(), ...rings.values()]) x.dispose(); }
 /** A block, `w` wide, `h` tall and `d` deep, with its middle at x, y, z. */
 export function block(parent: Object3D, w: number, h: number, d: number, c: string, x = 0, y = 0, z = 0, shadow = true) {
   const m = new Mesh(GEO, mat(c));

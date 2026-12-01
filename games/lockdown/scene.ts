@@ -3,7 +3,7 @@ import {
   CanvasTexture, Color, DirectionalLight, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshLambertMaterial, NearestFilter,
   PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, RepeatWrapping, SRGBColorSpace, Scene, Vector3, WebGLRenderer, type Object3D,
 } from 'three';
-import { block, crop, group, oreBlock } from './models.ts';
+import { block, crop, group, oreBlock, release } from './models.ts';
 import { BOXES, BUILDINGS, CAR, CROPS, DOORS, H, ORES, OUT, RED_LINE, TOP, TOWN, W, WALL, type Box } from './level.ts';
 
 const tile = (a: string, b: string) => {
@@ -251,7 +251,12 @@ export class World {
     this.gl.render(this.scene, this.cam);
   }
   dispose() {
-    this.scene.traverse(o => { if (o instanceof Mesh && o.geometry.type !== 'BoxGeometry') o.geometry.dispose(); });
+    this.scene.traverse(o => {
+      if (!(o instanceof Mesh)) return;
+      o.geometry.dispose();
+      for (const m of [o.material].flat()) { m.map?.dispose(); m.dispose(); }
+    });
+    release();
     this.sun.dispose();
     this.gl.dispose(); this.gl.forceContextLoss();
   }
