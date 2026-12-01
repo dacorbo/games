@@ -96,7 +96,7 @@ export class Preview {
     this.duck = zone('duck', 'Crouch'); this.lamp = zone('light', 'Light');
     this.zones = [look, walk, jump, this.duck, this.lamp];
     this.canvas.after(...this.zones);
-    this.input = new Input(this.canvas, { move: walk, look, fire: zone(), jump, duck: this.duck, reload: zone(), zoom: zone(), swap: zone(), light: this.lamp }, () => this.state.walking, () => { this.tell({ locked: this.input.locked || this.input.loose || device() === 'touch' }); this.poke(); }, signal);
+    this.input = new Input(this.canvas, { move: walk, look, fire: zone(), jump, duck: this.duck, reload: zone(), zoom: zone(), swap: zone(), light: this.lamp, board: zone() }, () => this.state.walking, () => { this.tell({ locked: this.input.locked || this.input.loose || device() === 'touch' }); this.poke(); }, signal);
     const ro = new ResizeObserver(() => { this.w = Math.max(1, host.clientWidth); this.h = Math.max(1, host.clientHeight); this.poke(); });
     ro.observe(host); signal.addEventListener('abort', () => ro.disconnect());
     on(this.canvas, 'pointerdown', (e: PointerEvent) => this.down(e));

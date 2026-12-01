@@ -10,7 +10,7 @@ import { Guns, Hud, Outfits } from './hud.ts';
 import { BEHIND as THIRD, INSIDE, FACING, FIRST, VIEWS, aimedAt, place, roomFor } from './behind.ts';
 import { FOV, Input, SENS, type Prefs } from './input.ts';
 import { colorOf, paintColor } from './look.ts';
-import { LAMP, OUT_FOR, POSE, cloth, fighter, grenade, hands, sentry, banner, torch, type Hold, type Pose } from './models.ts';
+import { LAMP, OUT_FOR, POSE, cloth, fighter, grenade, hands, helicopter, sentry, banner, torch, type Hold, type Pose } from './models.ts';
 import { Tension } from './tension.ts';
 import { Predictor } from './predict.ts';
 import { EYES, Field, HOT, SCOPE, THERMAL, type Beam } from './scene.ts';
@@ -41,9 +41,9 @@ const FALL_FOR = 0.6;
 /** How long after being splatted a body is as it stays lying. */
 const LYING = OUT_FOR - 0.3;
 const CONTROLS = {
-  keys: [['Move', 'W A S D'], ['Fire', 'Click'], ['Jump', 'Space'], ['Crouch', 'C or Shift'], ['Reload', 'R'], ['Zoom, throw, place', 'Right click or F'], ['Hotbar', '1 to 4, or Q'], ['See yourself', 'V'], ['Scores', 'Tab'], ['Menu', 'Esc']],
-  pad: [['Fire', 'RT'], ['Jump', 'A'], ['Crouch', 'B'], ['Reload', 'X'], ['Zoom, throw, place', 'LT'], ['Next item', 'LB'], ['See yourself', 'Down'], ['Scores', 'Y'], ['Menu', 'Menu button']],
-  touch: [['Move', 'Drag on the left'], ['Look', 'Drag on the right'], ['See yourself', 'View']],
+  keys: [['Move', 'W A S D'], ['Fire', 'Click'], ['Jump', 'Space'], ['Crouch', 'C or Shift'], ['Reload', 'R'], ['Zoom, throw, place', 'Right click or F'], ['Hotbar', '1 to 4, or Q'], ['Helicopter', 'Hold E by it, then Space and C'], ['See yourself', 'V'], ['Scores', 'Tab'], ['Menu', 'Esc']],
+  pad: [['Fire', 'RT'], ['Jump', 'A'], ['Crouch', 'B'], ['Reload', 'X'], ['Zoom, throw, place', 'LT'], ['Next item', 'LB'], ['Helicopter', 'Hold Left by it, then A and B'], ['See yourself', 'Down'], ['Scores', 'Y'], ['Menu', 'Menu button']],
+  touch: [['Move', 'Drag on the left'], ['Look', 'Drag on the right'], ['See yourself', 'View'], ['Helicopter', 'Hold Fly by it, then Jump and Crouch']],
 };
 
 /** What the night adds to them. */
@@ -61,7 +61,7 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
   canvas.tabIndex = -1; canvas.setAttribute('aria-label', 'The field');
   const field = new Field(canvas);
   const zone = (cls: string, label: string, s = '') => { const e = el('div', 'pb-touch ' + cls, s); e.ariaLabel = label; return e; };
-  const zones = { look: zone('look', 'Look around'), move: zone('move', 'Move'), fire: zone('fire', 'Fire', 'Fire'), jump: zone('jump', 'Jump', 'Jump'), duck: zone('duck', 'Crouch', 'Crouch'), reload: zone('reload', 'Reload', 'Reload'), zoom: zone('zoom', 'Zoom', 'Zoom'), swap: zone('swap', 'Next item', 'Swap'), light: zone('light', 'Flashlight', 'Light') };
+  const zones = { look: zone('look', 'Look around'), move: zone('move', 'Move'), fire: zone('fire', 'Fire', 'Fire'), jump: zone('jump', 'Jump', 'Jump'), duck: zone('duck', 'Crouch', 'Crouch'), reload: zone('reload', 'Reload', 'Reload'), zoom: zone('zoom', 'Zoom', 'Zoom'), swap: zone('swap', 'Next item', 'Swap'), light: zone('light', 'Flashlight', 'Light'), board: zone('board', 'Get in or out of the helicopter', 'Fly') };
   const box = el('div', 'pb-box', canvas);
   ctx.stage.append(box);
   const hud = new Hud(ctx.stage, signal, ctx.players, myId, g => choose(g));
@@ -196,7 +196,9 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
     // Balls we fired but the server never did.
     for (const b of balls) if (!b.b && b.seq <= o.ack) b.spent = true;
     if (o.me) { if (held !== null && held !== o.me.gun) { draw = 1; kick = 0; tell(S.swap); } held = o.me.gun; } else held = null;
-    input.choosing = pickable(); input.only = !o.me || v.phase === 'ready';
+    input.choosing = pickable(); input.only = !o.me || o.me.fly || v.phase === 'ready';
+    input.flying = !!o.me?.fly;
+    if (input.flying && !P.isGun(input.item)) input.pick(input.gun);
     if (o.me && !o.pick) input.own(o.me.gun);
     else if (first && o.gun !== undefined) input.own(o.gun);
     if (fresh && o.me) arrive(v, first);
@@ -291,6 +293,21 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
         if (e.did === 'take') { watched = e.by; focusAt = now; }
         break;
       }
+      case 'clang': {
+        balls = balls.filter(b => b.b !== e.b);
+        burst(e.at, e.n, ballColor(e.by), 7); sound(S.clang, e.at[0], e.at[1], e.at[2]);
+        if (e.by === myId && v.copter?.by) hud.hit('safe');
+        break;
+      }
+      case 'copter': {
+        if (replaying()) break;
+        const m = me0(v), who = e.by === myId ? 'You' : hud.name(e.by), mine = !!m && e.by !== 0 && m.team === player(e.by)?.team;
+        const words = { land: 'The helicopter has landed', take: `${who} took the helicopter`, empty: 'The helicopter is empty', wild: e.by === myId ? 'You’ve lost control!' : 'The helicopter is out of control!', broken: 'The helicopter was shot down', dry: 'The helicopter is out of fuel', gone: 'Another helicopter is coming' }[e.did];
+        hud.say(words, now);
+        if (e.did === 'land') tell(S.arrives); else if (e.did === 'take' || e.did === 'wild') tell(S.hill(!m || (e.did === 'take') === mine));
+        if (e.did === 'take') { watched = e.by; focusAt = now; }
+        break;
+      }
       case 'reload': { const b = body(e.by); b.load = 0; if (e.by !== myId) sound(vol => S.reload(vol, reloadOf(player(e.by)?.f ?? 0)), b.x, b.y, b.z, 0.5); break; }
     }
   }
@@ -300,7 +317,7 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
   // ---- paint in the air ----
   function add(b: Ball) { balls.push(b); if (balls.length > 220) balls.shift(); return b; }
   function launch(e: K.BallView) {
-    const b = add({ b: e.b, by: e.by, seq: e.seq, ball: { x: e.at[0], y: e.at[1], z: e.at[2], vx: e.v[0], vy: e.v[1], vz: e.v[2], t: G.GUNS[e.gun].life, g: G.GUNS[e.gun].gravity }, c: ballColor(e.by), dx: 0, dy: 0, dz: 0, age: 0, px: 0, py: 0, pz: 0, spent: false, seed: e.b, gun: e.gun, mine: e.by === myId && !e.sentry });
+    const b = add({ b: e.b, by: e.by, seq: e.seq, ball: { x: e.at[0], y: e.at[1], z: e.at[2], vx: e.v[0], vy: e.v[1], vz: e.v[2], t: G.GUNS[e.gun].life, g: G.GUNS[e.gun].gravity, ...(e.air !== undefined ? { air: e.air } : {}) }, c: ballColor(e.by), dx: 0, dy: 0, dz: 0, age: 0, px: 0, py: 0, pz: 0, spent: false, seed: e.b, gun: e.gun, mine: e.by === myId && !e.sentry });
     const from = e.sentry ? undefined : bodies.get(e.by);
     const x = from?.shown ? from.x - Math.sin(from.yaw) * 0.7 : e.at[0], y = from?.shown ? from.y + (from.crouch > 0.5 ? 0.85 : 1.25) : e.at[1] - 0.2, z = from?.shown ? from.z - Math.cos(from.yaw) * 0.7 : e.at[2];
     b.px = b.ball.x; b.py = b.ball.y; b.pz = b.ball.z;
@@ -325,7 +342,9 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
   /** Where others are drawn. Only to guess whether our own ball hit the wall behind them. */
   function targets() {
     marks.length = 0;
-    for (const p of snap!.players) { const b = bodies.get(p.id); if (p.id !== myId && p.f & K.ALIVE && b?.shown) marks.push({ id: p.id, x: b.x, y: b.y, z: b.z, crouch: !!(p.f & K.CROUCHED) }); }
+    for (const p of snap!.players) { const b = bodies.get(p.id); if (p.id !== myId && p.f & K.ALIVE && b?.shown) marks.push(P.targetOf(p.id, { x: b.x, y: b.y, z: b.z, crouch: !!(p.f & K.CROUCHED), fly: !!(p.f & K.FLYING) })); }
+    const q = snap!.copter;
+    if (q && q.state !== 'coming' && q.by !== myId) marks.push(P.hullOf(whirly));
     return marks;
   }
   function burst(at: readonly number[], n: readonly number[], c: string, count: number) {
@@ -350,6 +369,13 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
     for (const b of balls) fly(b);
     if (balls.some(b => b.b < 0 || b.spent && !b.b && b.seq <= own.ack)) balls = balls.filter(b => b.b >= 0 && !(b.spent && !b.b && b.seq <= own.ack));
     if (spectating) { if (k.dx) cycle(k.dx); if (k.go) { auto = true; watching = 0; } return; }
+    // A hit helicopter won't hold still under you, and out of control it spins.
+    const at = ahead.me;
+    if (at?.fly && !at.ground && at.harm > 0 && input.active && snap.phase === 'play') {
+      const wild = P.isWild(at), T = at.sway, calm = still() ? 0.35 : 1, h = at.harm * at.harm * calm;
+      input.yaw += (wild ? 2.4 * calm : h * 0.55 * Math.sin(T / 21)) * TICK; input.pitch = clamp(input.pitch + h * 0.35 * Math.sin(T / 17) * TICK, -K.MAX_PITCH, K.MAX_PITCH);
+      k.yaw = input.yaw; k.pitch = input.pitch;
+    }
     const c = K.tidy(k), m = ahead.me, y = m?.y ?? 0, vy = m?.vy ?? 0, could = !!m && m.reload > 0;
     const ball = ahead.tick(world, c, snap.phase === 'play', myId), i = ahead.take();
     if (i) ctx.send(i);
@@ -367,12 +393,12 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
     if (c.b & K.USE && input.item === G.SENTRY) { const s = site(m, c.yaw); if (typeof s === 'string') { hud.say(s, performance.now() / 1000); tell(S.empty); } }
     // Steps are climbed smoothly.
     const rise = m.y - y;
-    if (m.ground && wasGround && Math.abs(rise) > 0.12 && Math.abs(rise) < 0.7) climb.tick(rise);
-    if (!wasGround && m.ground && fallV < -5) { tell(S.land); if (!still()) dip -= Math.min(0.16, -fallV * 0.012); }
+    if (m.ground && wasGround && !m.fly && Math.abs(rise) > 0.12 && Math.abs(rise) < 0.7) climb.tick(rise);
+    if (!wasGround && m.ground && !m.fly && fallV < -5) { tell(S.land); if (!still()) dip -= Math.min(0.16, -fallV * 0.012); }
     if (!m.ground) fallV = vy;
     wasGround = m.ground;
     const v = Math.hypot(m.vx, m.vz);
-    if (m.ground || m.climb) { stepped += (m.climb ? Math.abs(m.vy) : v) * TICK; if (stepped > (m.crouch ? 1.6 : 2.3)) { stepped = 0; if (!m.crouch) tell(S.foot(0.8, m.wade)); } }
+    if (!m.fly && (m.ground || m.climb)) { stepped += (m.climb ? Math.abs(m.vy) : v) * TICK; if (stepped > (m.crouch ? 1.6 : 2.3)) { stepped = 0; if (!m.crouch) tell(S.foot(0.8, m.wade)); } }
   }
   /** Where a sentry would stand, or why it can't. */
   function site(m: P.Body, yaw: number) {
@@ -432,7 +458,7 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
       d.pace += (Math.min(1, speed / 5) - d.pace) * Math.min(1, dt * 12);
       const before = d.stride;
       d.stride += (q.f & K.CLIMBING ? 9 : Math.max(speed * 2.15, d.pace > 0.05 ? 2 : 0)) * dt * (q.f & K.CLIMBING ? 1 : back);
-      if (speed > 4 && !(q.f & K.CROUCHED) && Math.floor(before / Math.PI) !== Math.floor(d.stride / Math.PI)) sound(v => S.foot(v, !!(q.f & K.WADING)), nx, ny, nz, 0.5);
+      if (speed > 4 && !(q.f & K.FLYING) && !(q.f & K.CROUCHED) && Math.floor(before / Math.PI) !== Math.floor(d.stride / Math.PI)) sound(v => S.foot(v, !!(q.f & K.WADING)), nx, ny, nz, 0.5);
       d.crouch += ((q.f & K.CROUCHED ? 1 : 0) - d.crouch) * Math.min(1, dt * 14);
       d.yaw = jump ? yaw : yaw + turn(to[3] - yaw) * f; d.pitch = mix(pitch, to[4], f);
       d.x = nx; d.y = ny; d.z = nz; d.f = q.f; d.life = q.life; d.shown = true;
@@ -442,13 +468,13 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
   /** You, as others see you but without the wait. The camera says whether you are drawn. */
   function myself(d: Body, p: K.PlayerView, m: P.Body & P.Marker, dt: number) {
     const go = snap!.phase === 'play', speed = go ? Math.hypot(m.vx, m.vz) : 0, climbing = go && m.climb && Math.abs(m.vy) > 0.1;
-    d.x = me.x; d.y = me.y + climb.at(clamp(acc / TICK, 0, 1)); d.z = me.z; d.yaw = input.yaw; d.pitch = input.pitch; d.out = -1;
+    d.x = me.x; d.y = me.y + climb.at(clamp(acc / TICK, 0, 1)); d.z = me.z; d.yaw = input.yaw; d.pitch = input.pitch; d.out = -1; d.vx = m.vx; d.vz = m.vz;
     d.pace += (Math.min(1, speed / 5) - d.pace) * Math.min(1, dt * 12);
     d.stride += (m.climb ? climbing ? 9 : 0 : Math.max(speed * 2.15, d.pace > 0.05 ? 2 : 0) * (m.vx * -Math.sin(d.yaw) + m.vz * -Math.cos(d.yaw) < -0.5 ? -1 : 1)) * dt;
     d.crouch += (+m.crouch - d.crouch) * Math.min(1, dt * 14);
     d.kick = still() ? 0 : kick; d.load = m.reload ? 1 - m.reload / G.GUNS[m.gun].reload : -1;
-    const mine = K.CROUCHED | K.GROUNDED | K.CLIMBING | K.SNIPING | K.SHINING;
-    d.f = p.f & ~mine | (m.crouch ? K.CROUCHED : 0) | (m.ground || !go ? K.GROUNDED : 0) | (m.climb ? K.CLIMBING : 0) | (m.gun === G.SNIPER ? K.SNIPING : 0) | (night && litUp() ? K.SHINING : 0);
+    const mine = K.CROUCHED | K.GROUNDED | K.CLIMBING | K.SNIPING | K.SHINING | K.FLYING;
+    d.f = p.f & ~mine | (m.fly ? K.FLYING : 0) | (m.crouch ? K.CROUCHED : 0) | (m.ground || !go ? K.GROUNDED : 0) | (m.climb ? K.CLIMBING : 0) | (m.gun === G.SNIPER ? K.SNIPING : 0) | (night && litUp() ? K.SHINING : 0);
   }
   let eyed: G.Item = G.STANDARD;
   const spot = { x: 0, y: 0, z: 0 };
@@ -463,11 +489,11 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
     climb.fade(dt); dip *= Math.exp(-dt * 13); kick = Math.max(0, kick - dt * 8); draw = Math.max(0, draw - dt * 3.2);
     if (m && !spectating) {
       eyeY += ((m.crouch ? G.EYE_LOW : G.EYE) - eyeY) * Math.min(1, dt * 16);
-      const v = m.ground && snap!.phase === 'play' ? Math.hypot(m.vx, m.vz) : 0;
+      const v = m.ground && !m.fly && snap!.phase === 'play' ? Math.hypot(m.vx, m.vz) : 0;
       bob += v * dt * 1.55;
       eye.x = me.x; eye.y = me.y + eyeY + climb.at(clamp(acc / TICK, 0, 1)) + dip; eye.z = me.z; eye.yaw = input.yaw; eye.pitch = input.pitch;
       // Down the gun, or through the binoculars, it is always your own eye. Walls push the camera in at once, and it eases out again.
-      const view = input.prefs.view, most = view === FIRST || view === FACING && zoom > 0 ? 0 : roomFor(w, eye, view), how = view === FACING && most <= INSIDE ? FIRST : view, room = how === FIRST ? 0 : most * (1 - zoom);
+      const view = input.prefs.view, most = view === FIRST || view === FACING && zoom > 0 ? 0 : roomFor(w, eye, view, m.fly ? 6.5 : undefined), how = view === FACING && most <= INSIDE ? FIRST : view, room = how === FIRST ? 0 : most * (1 - zoom);
       back = room < back || still() || how === FACING ? room : Math.min(room, back + dt * 9);
       place(w, eye, how === FACING ? FACING : THIRD, back, c);
       body(myId).shown = outside();
@@ -561,14 +587,16 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
       if (now > d.next && turnLight < 3) { d.next = now + 0.12; turnLight++; field.light(d.x, d.y + 1, d.z, scratch); for (let i = 0; i < 4; i++) d.light[i] += (scratch[i] - d.light[i]) * 0.6; }
       t.light = d.light;
       const f = d.out >= 0 ? 0 : d.f;
-      pose.c = colorOf(p); pose.team = p.team; pose.outfit = p.outfit; pose.stride = d.stride; pose.pace = d.pace; pose.crouch = d.crouch; pose.pitch = d.pitch; pose.climb = !!(f & K.CLIMBING); pose.air = !!f && !(f & (K.GROUNDED | K.CLIMBING)); pose.reload = d.load; pose.kick = d.kick; pose.out = d.out; pose.paint = d.paint; pose.gun = d.f & K.SNIPING ? G.SNIPER : G.STANDARD; pose.peer = !!(f & K.PEERING);
+      pose.c = colorOf(p); pose.team = p.team; pose.outfit = p.outfit; pose.stride = d.stride; pose.pace = d.pace; pose.crouch = d.crouch; pose.pitch = d.pitch; pose.climb = !!(f & K.CLIMBING); pose.air = !!f && !(f & (K.GROUNDED | K.CLIMBING | K.FLYING)); pose.reload = d.load; pose.kick = d.kick; pose.out = d.out; pose.paint = d.paint; pose.gun = d.f & K.SNIPING ? G.SNIPER : G.STANDARD; pose.peer = !!(f & K.PEERING);
       if (warm) t.light = HOT;
       // Someone just back blinks until they can be hit.
       if (d.f & K.SHIELDED && d.out < 0 && Math.sin(now * 22) > 0.45) t.light = warm ? HOT : SHIELD;
-      fighter(r.reset().move(d.x, d.y, d.z).ry(d.yaw), pose);
+      const sits = !!(f & K.FLYING);
+      if (sits) { pose.crouch = 1; pose.stride = pose.pace = 0; }
+      fighter(r.reset().move(d.x, d.y + (sits ? 0.5 : 0), d.z).ry(d.yaw), pose);
       // Under their gun, or on their chest while their hands are full.
       if (f & K.SHINING) { r.m.set(LAMP); torch(r); t.light = LENS; r.box(0.09, 0.09, 0.02, '#fff6df', 0, 0, -0.16); }
-      const g = cast(w, d.x, d.y + 0.4, d.z, 0, -1, 0, 3.4);
+      const g = sits ? null : cast(w, d.x, d.y + 0.4, d.z, 0, -1, 0, 3.4);
       if (g && d.out < 0) { const s = 1 - (g.dist - 0.4) / 3.4; field.shades.rig.reset().move(d.x, g.y + 0.012, d.z).ry(d.yaw).box(0.82 * s, 0.004, 0.62 * s, '#000'); }
     }
     if (fallen?.body) {
@@ -591,6 +619,7 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
     t.light = AIR;
     steam(now);
     kits(now);
+    chopper(now, dt);
     let n = 0;
     for (const d of drops) {
       d.at += dt;
@@ -626,7 +655,7 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
     const tx = input.turned.x, ty = input.turned.y, go = dt ? 1 - Math.exp(-dt * 12) : 0;
     input.turned.x = input.turned.y = 0;
     lagX += (clamp(tx * 0.5, -0.05, 0.05) - lagX) * go; lagY += (clamp(ty * 0.4, -0.04, 0.04) - lagY) * go;
-    const speed = m.ground && snap!.phase === 'play' ? Math.min(1, Math.hypot(m.vx, m.vz) / 6) : 0;
+    const speed = m.ground && !m.fly && snap!.phase === 'play' ? Math.min(1, Math.hypot(m.vx, m.vz) / 6) : 0;
     sway += (speed - sway) * go;
     const calm = still();
     hold.c = colorOf(player(myId)); hold.outfit = input.prefs.outfit; hold.ammo = m.ammo; hold.reload = m.reload ? 1 - m.reload / G.GUNS[m.gun].reload : -1; hold.item = P.isGun(input.item) ? m.gun : input.item; hold.aim = zoom; hold.kick = calm ? 0 : kick;
@@ -670,6 +699,42 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
         for (const s of [-1, 1]) r.reset().move(at.x, at.y + 0.06, at.z).ry(input.yaw + s * G.SENTRY_ARC).box(0.06, 0.03, 5, '#ffcf3f', 0, 0, -2.9);
       }
     }
+    t.light = AIR;
+  }
+  /** The helicopter, where it is drawn. */
+  const whirly = { x: 0, y: 0, z: 0, yaw: 0, spin: 0, tiltX: 0, tiltZ: 0, beat: 0 };
+  /** Seconds of its coming in that are seen. */
+  const COMING = 5;
+  function chopper(now: number, dt: number) {
+    const q = snap!.copter, t = field.things, r = t.rig;
+    if (!q || q.state === 'coming' && (q.left ?? 0) > COMING) return;
+    const { a, b, f } = past.at(now, BEHIND), qa = a.v.copter ?? q, qb = b.v.copter ?? q, d = q.by ? bodies.get(q.by) : undefined, h = whirly;
+    const mine = q.by === myId && !!ahead.me?.fly;
+    if (mine) { h.x = me.x; h.y = me.y; h.z = me.z; h.yaw = input.yaw; }
+    else if (qa.state === 'coming' || q.state === 'coming') { const l = clamp(q.state === 'coming' ? (q.left ?? 0) - (performance.now() / 1000 - arrived) : 0, 0, COMING); [h.x, h.y, h.z] = q.p; h.y += l * l * 0.8; h.yaw = q.yaw + l * 0.3; }
+    else {
+      // Seldom far from where it was, unless another has come.
+      const far = Math.hypot(qa.p[0] - qb.p[0], qa.p[2] - qb.p[2]) > 4, g = far ? 1 : f;
+      h.x = mix(qa.p[0], qb.p[0], g); h.y = mix(qa.p[1], qb.p[1], g); h.z = mix(qa.p[2], qb.p[2], g); h.yaw = qa.yaw + turn(qb.yaw - qa.yaw) * g;
+      // Under whoever is drawn at the stick.
+      if (d?.shown && d.out < 0 && d.f & K.FLYING) { h.x = d.x; h.y = d.y; h.z = d.z; h.yaw = d.yaw; }
+    }
+    const power = q.state === 'flown' ? q.fuel > 0 && q.hull > 0 : q.state === 'coming', vx = q.by && d ? d.vx : 0, vz = q.by && d ? d.vz : 0, s = Math.sin(h.yaw), c = Math.cos(h.yaw), k = Math.min(1, dt * 5);
+    const calm = still();
+    // It shudders more the more it has been hit.
+    const shake = power && !calm && q.by ? G.harmOf(q.hull) ** 2 * 0.16 : 0;
+    h.tiltX += ((calm ? 0 : -(-vx * s - vz * c) * 0.022) - h.tiltX) * k; h.tiltZ += ((calm ? 0 : -(vx * c - vz * s) * 0.022) - h.tiltZ) * k;
+    const turns = power ? 21 : q.state === 'flown' || q.state === 'falling' ? 8 : 0;
+    if (turns) h.spin += (calm ? 1 : turns) * dt;
+    if (turns && now > h.beat) { h.beat = now + (power ? 0.11 : 0.2); sound(v => S.chop(v), h.x, h.y, h.z, mine ? 0.5 : 1); }
+    if (q.hull > 0 && q.hull < G.HULL && q.state !== 'coming' && !calm && Math.random() < dt * 22 * G.harmOf(q.hull) || q.hull <= 0 && q.state !== 'coming' && !calm && Math.random() < dt * 24)
+      drops.push({ x: h.x + s * 1.1, y: h.y + 1.4, z: h.z + c * 1.1, vx: (Math.random() - 0.5) * 0.5, vy: 1.2, vz: (Math.random() - 0.5) * 0.5, s: 0.16 + Math.random() * 0.16, at: 0, life: 0.9, c: '#4a4d58', rise: true });
+    const p = q.by ? player(q.by) : undefined;
+    field.light(h.x, h.y + 1.6, h.z, scratch); t.light = peers() ? HOT : scratch;
+    if (!peers() && q.state === 'down' && (q.left ?? 99) < 5 && Math.sin(now * 14) > 0.3) t.light = GLOW;
+    helicopter(r.reset().move(h.x, h.y, h.z).ry(h.yaw).rx(h.tiltX + shake * Math.sin(now * 11)).rz(h.tiltZ + shake * Math.sin(now * 8 + 1)), p ? colorOf(p) : '#f0a23c', h.spin, power);
+    const g = cast(world!, h.x, h.y + 0.4, h.z, 0, -1, 0, 40);
+    if (g) { const sh = field.shades.rig.reset().move(h.x, g.y + 0.012, h.z).ry(h.yaw); sh.box(1.7, 0.004, 2.6, '#000').box(0.4, 0.004, 2.2, '#000', 0, 0, 2.3); }
     t.light = AIR;
   }
   const scoped = () => ahead.me?.gun === G.SNIPER && input.item === G.SNIPER && zoom > 0.6;
@@ -723,7 +788,7 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
     for (const p of snap!.players) {
       const d = bodies.get(p.id);
       if (!d?.shown || d.out >= 0 || p.id === myId || p.id === chased && !fallen || spectating && p.id === watching && watching) continue;
-      const on = project(d.x, d.y + (d.crouch > 0.5 ? 1.45 : 2.02), d.z, w, h, v3), dist = v3.z;
+      const on = project(d.x, d.y + (d.f & K.FLYING ? 3.2 : d.crouch > 0.5 ? 1.45 : 2.02), d.z, w, h, v3), dist = v3.z;
       if (!on || v3.x < -60 || v3.x > w + 60 || v3.y < -20 || v3.y > h + 20) continue;
       const mate = spectating || !!mine && mine.team >= 0 && mine.team === p.team;
       const x = v3.x, y = v3.y, off = aim ? Math.hypot(x - w / 2 - aim.x, project(d.x, d.y + 1, d.z, w, h, v3) ? v3.y - h / 2 - aim.y : 0) : Infinity, near = off < Math.max(h * 0.09, h * 0.62 / Math.max(1, dist));
@@ -756,8 +821,19 @@ export function arena(ctx: Context<G.Settings, Sent>, say: (text: string | null)
       const d = f.by ? bodies.get(f.by) : undefined, [x, y, z] = d?.shown ? [d.x, d.y, d.z] : f.p;
       mark(i, x, y + (f.by ? 3.2 : 2.9), z, G.TEAM_COLORS[i], f.state === 'carried' ? 'Taken ' : f.state === 'dropped' ? `${Math.ceil(f.left ?? 0)}s ` : '');
     }
+    const q = snap!.copter;
+    const near = !!m && !m.fly && !!q && (q.state === 'ready' || q.state === 'down') && q.hull > G.HULL_WILD && q.fuel > 0 && Math.hypot(m.x - q.p[0], m.z - q.p[2]) < G.COPTER_REACH && Math.abs(m.y - q.p[1]) < 2 && snap!.phase === 'play';
+    if (q && seen && !near && q.by !== myId && !(spectating && q.by && q.by === watching) && !(q.state === 'coming' && (q.left ?? 0) > 10)) {
+      const up = q.state === 'coming';
+      mark(2, up ? q.p[0] : whirly.x, (up ? q.p[1] : whirly.y) + 3.6, up ? q.p[2] : whirly.z, q.by ? colorOf(player(q.by)) : q.state === 'down' && (q.hull <= G.HULL_WILD || q.fuel <= 0) ? '#8d97a8' : '#f0a23c', up || q.state === 'down' ? `Heli ${Math.ceil(q.left ?? 0)}s ` : 'Heli ');
+    } else off(2);
+    const key = forDevice({ keys: 'E', pad: 'Left', touch: 'Fly' }, device());
+    show(zones.board, near || !!m?.fly);
+    const boardWords = m?.fly ? 'Out' : 'Fly'; if (zones.board.textContent !== boardWords) zones.board.textContent = boardWords;
+    const duckWords = m?.fly ? 'Down' : 'Crouch', jumpWords = m?.fly ? 'Up' : 'Jump';
+    if (zones.duck.textContent !== duckWords) { zones.duck.textContent = zones.duck.ariaLabel = duckWords; zones.jump.textContent = zones.jump.ariaLabel = jumpWords; }
     const gap = m && P.isGun(input.item) ? P.spreadOf(m) * h / 2 / Math.tan(field.cam.fov * Math.PI / 360) : 0;
-    hud.update({ v: snap!, gap, aim, own, now, myId, spectating, gun: m?.gun ?? G.STANDARD, item: input.item, scoped: alive && scoped(), thermal: alive && peers(), light: night ? litUp() : null, ammo: m?.ammo ?? 0, reload: m?.reload ?? 0, alive, watching, auto, scores: input.scores || boardOn, cam: !!chased, safe: !!m && !!baseAt(world!, m.x, m.y, m.z), pick: pickable() && !input.menu ? input.gun : null, settings });
+    hud.update({ v: snap!, gap, aim, own, now, myId, spectating, gun: m?.gun ?? G.STANDARD, item: input.item, scoped: alive && scoped(), thermal: alive && peers(), light: night ? litUp() : null, ammo: m?.ammo ?? 0, reload: m?.reload ?? 0, alive, watching, auto, scores: input.scores || boardOn, cam: !!chased, safe: !!m && !!baseAt(world!, m.x, m.y, m.z), pick: pickable() && !input.menu ? input.gun : null, settings, board: near ? { key, done: own.board ?? 0 } : null, flying: m?.fly ? { fuel: Math.max(0, m.fuel) / 60, hull: (q?.hull ?? 0) / G.HULL, key: forDevice({ keys: 'E', pad: 'Left', touch: 'Out' }, device()), lift: forDevice({ keys: 'Space up, C down', pad: 'A up, B down', touch: 'Up and Down' }, device()) } : null });
     if (spectating) ctx.hint(`${watching ? `Watching ${hud.name(watching)}` : 'The whole field'}. ${forDevice({
       keys: `Left and right change who you watch${auto ? '' : ', Space lets it choose'}. B shows the scores.`,
       pad: `Left and right change who you watch${auto ? '' : ', A lets it choose'}. Y shows the scores.`,

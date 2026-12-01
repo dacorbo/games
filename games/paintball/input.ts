@@ -1,5 +1,5 @@
 // Mouse, keys, controller and touch, as one held state and a place to look.
-import { CROUCH, FIRE, JUMP, LIGHT, MAX_PITCH, RELOAD, USE, ZOOM, holding, wearing, type Control } from './protocol.ts';
+import { ACT, CROUCH, FIRE, JUMP, LIGHT, MAX_PITCH, RELOAD, USE, ZOOM, holding, wearing, type Control } from './protocol.ts';
 import { GRENADE, ITEMS, OUTFIT_NAMES, STANDARD, SENTRY, SNIPER, THERMAL, slotOf, type Gun, type Item } from './rules.ts';
 import { isGun } from './physics.ts';
 import { VIEWS } from './behind.ts';
@@ -43,6 +43,8 @@ export class Input {
   light = false;
   /** Another gun can be chosen, and while `only` nothing but a gun. */
   choosing = true; only = false;
+  /** At the stick of the helicopter. */
+  flying = false;
   /** Whether they want to look down the gun. */
   zoom = false;
   /** Slows all aim while zoomed in, so the view turns as far across the screen as ever. */
@@ -53,16 +55,16 @@ export class Input {
   private mouse = false; private clicked = false; private asking = false; private asleep = false; private moved = 0; private movedAt = 0; private ducked = false; private at = 0;
   private read = padReader();
   private stick: () => { x: number; y: number };
-  private buttons: Record<'fire' | 'jump' | 'duck' | 'reload' | 'zoom' | 'swap' | 'light', () => boolean>;
+  private buttons: Record<'fire' | 'jump' | 'duck' | 'reload' | 'zoom' | 'swap' | 'light' | 'board', () => boolean>;
   private canvas: HTMLElement;
   private changed: () => void;
   /** Whether a match is on, so there is something to play. */
   on: () => boolean;
 
-  constructor(canvas: HTMLElement, zones: Record<'move' | 'look' | 'fire' | 'jump' | 'duck' | 'reload' | 'zoom' | 'swap' | 'light', HTMLElement>, on: () => boolean, changed: () => void, signal: AbortSignal) {
+  constructor(canvas: HTMLElement, zones: Record<'move' | 'look' | 'fire' | 'jump' | 'duck' | 'reload' | 'zoom' | 'swap' | 'light' | 'board', HTMLElement>, on: () => boolean, changed: () => void, signal: AbortSignal) {
     this.canvas = canvas; this.on = on; this.changed = changed;
     this.stick = touchStick(zones.move, signal);
-    this.buttons = { fire: touchButton(zones.fire, signal), jump: touchButton(zones.jump, signal), duck: touchButton(zones.duck, signal), reload: touchButton(zones.reload, signal), zoom: touchButton(zones.zoom, signal), swap: touchButton(zones.swap, signal), light: touchButton(zones.light, signal) };
+    this.buttons = { fire: touchButton(zones.fire, signal), jump: touchButton(zones.jump, signal), duck: touchButton(zones.duck, signal), reload: touchButton(zones.reload, signal), zoom: touchButton(zones.zoom, signal), swap: touchButton(zones.swap, signal), light: touchButton(zones.light, signal), board: touchButton(zones.board, signal) };
     // The right side of the screen and the fire button both turn the view.
     for (const z of [zones.look, zones.fire]) {
       let finger: number | null = null, x = 0, y = 0;
@@ -154,7 +156,7 @@ export class Input {
   /** What is held this tick. */
   tick(dt: number): Control & { dx: number; go: boolean } {
     const down = heldOf(this.keys), has = (x: string) => down.has(x) || this.tapped.has(x), pad = this.read(), touch = device() === 'touch';
-    let side = +has('r') - +has('l'), fwd = +has('u') - +has('d'), b = (has('jump') ? JUMP : 0) | (has('crouch') ? CROUCH : 0) | (has('reload') ? RELOAD : 0) | (this.mouse || this.clicked ? FIRE : 0);
+    let side = +has('r') - +has('l'), fwd = +has('u') - +has('d'), b = (has('jump') ? JUMP : 0) | (has('crouch') ? CROUCH : 0) | (has('reload') ? RELOAD : 0) | (this.mouse || this.clicked ? FIRE : 0) | (has('board') ? ACT : 0);
     let go = this.tapped.has('jump') || this.clicked, dx = +this.tapped.has('r') - +this.tapped.has('l');
     this.scores = down.has('scores');
     let press = this.tapped.has('zoom'), flick = this.tapped.has('light');
@@ -173,17 +175,18 @@ export class Input {
         const n = Math.hypot(pad.right.x, pad.right.y), s = n * 3.4 * this.prefs.sens * this.scale * this.drag * dt;
         if (n > 0) { this.yaw -= pad.right.x * s; this.pitch = clamp(this.pitch - pad.right.y * s * 0.72 * (this.prefs.invert ? -1 : 1), -MAX_PITCH, MAX_PITCH); this.turned.x += pad.right.x * s; }
       }
-      b |= (pad.held('A') ? JUMP : 0) | (pad.held('B') ? CROUCH : 0) | (pad.held('RT', 'RB') ? FIRE : 0) | (pad.held('X') ? RELOAD : 0);
+      b |= (pad.held('A') ? JUMP : 0) | (pad.held('B') ? CROUCH : 0) | (pad.held('RT', 'RB') ? FIRE : 0) | (pad.held('X') ? RELOAD : 0) | (pad.held('left', 'right') ? ACT : 0);
       if (pad.held('Y')) this.scores = true;
       if (this.active) { sight ||= pad.held('LT'); if (pad.hit('LB')) this.swap(); flick ||= pad.hit('up'); if (pad.hit('down')) this.turnView(); if (pad.hit('menu')) this.openMenu(); }
       go ||= pad.hit('A'); dx ||= +pad.hit('right', 'RB') - +pad.hit('left', 'LB');
     }
-    const ts = this.stick(), t = { fire: this.buttons.fire(), jump: this.buttons.jump(), duck: this.buttons.duck(), reload: this.buttons.reload(), zoom: this.buttons.zoom(), swap: this.buttons.swap(), light: this.buttons.light() };
+    const ts = this.stick(), t = { fire: this.buttons.fire(), jump: this.buttons.jump(), duck: this.buttons.duck(), reload: this.buttons.reload(), zoom: this.buttons.zoom(), swap: this.buttons.swap(), light: this.buttons.light(), board: this.buttons.board() };
     if (touch) {
       if (ts.x || ts.y) { side = ts.x; fwd = -ts.y; }
-      if (t.duck && !this.touchedDuck) this.ducked = !this.ducked;
+      // To crouch is a switch, but to go down is held.
+      if (this.flying) this.ducked = false; else if (t.duck && !this.touchedDuck) this.ducked = !this.ducked;
       this.touchedDuck = t.duck;
-      b |= (t.fire ? FIRE : 0) | (t.jump ? JUMP : 0) | (t.reload ? RELOAD : 0) | (this.ducked ? CROUCH : 0);
+      b |= (t.fire ? FIRE : 0) | (t.jump ? JUMP : 0) | (t.reload ? RELOAD : 0) | (this.ducked || this.flying && t.duck ? CROUCH : 0) | (t.board ? ACT : 0);
       if (t.zoom && !this.touchedZoom) press = true;
       if (t.swap && !this.touchedSwap) this.swap();
       this.touchedZoom = t.zoom; this.touchedSwap = t.swap;

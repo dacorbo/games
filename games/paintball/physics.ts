@@ -2,13 +2,15 @@
 import * as G from './rules.ts';
 import * as K from './protocol.ts';
 import { TICK } from '../../shared/protocol.ts';
-import { crosses, groundAt, ladderAt, overlaps, segment, slide, wadeDepth, type World } from './world.ts';
+import { crosses, groundAt, ladderAt, nearBase, overlaps, segment, slide, wadeDepth, type World } from './world.ts';
 
 /** x, y, z is the middle of the feet. Plain numbers, so JSON carries it exactly and `{ ...body }` copies it. */
-export type Body = { x: number; y: number; z: number; vx: number; vy: number; vz: number; crouch: boolean; ground: boolean; climb: boolean; wade: boolean; /** Whose bases they may go into, or -1 for any. */ side: number };
+export type Body = { x: number; y: number; z: number; vx: number; vy: number; vz: number; crouch: boolean; ground: boolean; climb: boolean; wade: boolean; /** Whose bases they may go into, or -1 for any. */ side: number; /** At the stick of the helicopter, with the skids at y. */ fly: boolean; /** Ticks of fuel it has left, or BROKEN. */ fuel: number; /** How hard to fly it is, as harmOf has it. */ harm: number; /** Ticks it has flown, for what damage makes it do. Both sides count them, so they agree on all of it. */ sway: number };
+/** Fuel of one shot down, which nothing puts back. */
+export const BROKEN = -1;
 /** The gun they came in with: ticks until it can fire again, and until its hopper is full. `loose` is how far it may stray for how they stand, `heat` how hot its barrel is, and `warm` the ticks until that starts to cool. */
 export type Marker = { gun: G.Gun; ammo: number; cool: number; reload: number; loose: number; heat: number; warm: number };
-export const newBody = (x: number, y: number, z: number, side = G.SOLO): Body => ({ x, y, z, vx: 0, vy: 0, vz: 0, crouch: false, ground: false, climb: false, wade: false, side });
+export const newBody = (x: number, y: number, z: number, side = G.SOLO): Body => ({ x, y, z, vx: 0, vy: 0, vz: 0, crouch: false, ground: false, climb: false, wade: false, side, fly: false, fuel: 0, harm: 0, sway: 0 });
 export const newMarker = (gun: G.Gun = G.STANDARD): Marker => ({ gun, ammo: G.GUNS[gun].hopper, cool: 0, reload: 0, loose: G.LOOSE.stand, heat: 0, warm: 0 });
 /** Whether something is a gun, rather than thrown or placed. */
 export const isGun = (i: G.Item): i is G.Gun => i <= G.SNIPER;
@@ -55,6 +57,7 @@ function walk(w: World, b: Body, axis: 0 | 2, d: number, h: number, step: boolea
 
 /** Moves a player one tick. Yaw decides where forward is, and nothing depends on other players. */
 export function step(w: World, b: Body, k: K.Control): void {
+  if (b.fly) { pilot(w, b, k); return; }
   const crouch = !!(k.b & K.CROUCH);
   if (crouch) b.crouch = true;
   else if (b.crouch && fits(w, b.x, b.y, b.z)) b.crouch = false;
@@ -103,6 +106,47 @@ export function step(w: World, b: Body, k: K.Control): void {
   if (b.y < -30) { b.y = groundAt(w, b.x, b.z); b.vy = 0; }
 }
 
+/** Whether the helicopter is down on its pad. */
+export const onPad = (w: World, b: Body) => b.ground && w.pads.some(p => Math.hypot(p.x - b.x, p.z - b.z) < 3 && Math.abs(p.y - b.y) < 1);
+function pilot(w: World, b: Body, k: K.Control) {
+  glide(w, b, k, b.fuel > 0);
+  if (onPad(w, b)) { if (b.fuel >= 0) b.fuel = Math.min(G.FUEL, b.fuel + G.REFUEL); }
+  else if (b.fuel > 0) b.fuel--;
+}
+/** Moves the helicopter one tick. Without power it sinks. */
+/** Out of control. */
+export const isWild = (b: Body) => b.harm >= 1;
+export function glide(w: World, b: Body, k: K.Control, power: boolean): void {
+  b.crouch = b.climb = b.wade = false;
+  const len = Math.max(1, Math.hypot(k.side, k.fwd)), h = b.harm, wild = isWild(b) && !b.ground, T = ++b.sway;
+  // The more it has been hit, the slower it answers, the further its heading strays and the more it drifts by itself. In the end it does nothing it is told.
+  const off = h * G.HARM.stray * (Math.sin(T / 23) + 0.5 * Math.sin(T / 9)), slow = 1 - G.HARM.answer * h, loose = b.ground ? 0 : h * h;
+  const s = Math.sin(k.yaw + off), c = Math.cos(k.yaw + off), go = G.FLY * (power ? 1 : 0.3) * (b.ground ? 0 : wild ? 0.25 : 1) / len;
+  const px = wild ? G.WILD.speed * Math.cos(T / 40) : loose * G.HARM.drift * Math.sin(T / 37), pz = wild ? G.WILD.speed * Math.sin(T / 40) : loose * G.HARM.drift * Math.cos(T / 29);
+  const up = !!(k.b & K.JUMP), down = !!(k.b & K.CROUCH), wy = !power ? -G.SINK : wild ? G.WILD.heave * Math.sin(T / 19) - G.WILD.sink : (+up - +down) * G.RISE + loose * G.HARM.heave * Math.sin(T / 31);
+  const ex = (c * k.side - s * k.fwd) * go + px - b.vx, ez = (-s * k.side - c * k.fwd) * go + pz - b.vz, e = Math.hypot(ex, ez), a = (b.ground ? 3 : wild ? 1.5 : slow) * G.FLY_ACCEL * TICK, f = e > a ? a / e : 1;
+  b.vx += ex * f; b.vz += ez * f;
+  const lift = G.RISE_ACCEL * TICK * (wild ? 1 : slow);
+  b.vy += Math.max(-lift, Math.min(lift, wy - b.vy));
+  if (b.y >= G.CEILING) b.vy = Math.min(0, b.vy);
+  // It slides off the edge of the other side's keep-out, and is pushed back out of it.
+  if (b.side >= 0) for (const q of w.bases) {
+    if (q.side === b.side) continue;
+    const ox = b.x - Math.max(q.x0, Math.min(q.x1, b.x)), oz = b.z - Math.max(q.z0, Math.min(q.z1, b.z)), d = Math.hypot(ox, oz);
+    if (d >= G.COPTER_KEEP + 0.2 || d < 1e-6) continue;
+    const nx = ox / d, nz = oz / d, want = d < G.COPTER_KEEP ? 2 : 0, v = b.vx * nx + b.vz * nz;
+    if (v < want) { b.vx += (want - v) * nx; b.vz += (want - v) * nz; }
+  }
+  const H = G.COPTER_HALF, slid = (axis: 0 | 1 | 2, d: number) => slide(w, axis, d, b.x - H, b.y, b.z - H, b.x + H, b.y + G.COPTER_TALL, b.z + H);
+  for (const [axis, at, v] of [[0, 'x', 'vx'], [2, 'z', 'vz']] as const) { const d = b[v] * TICK, got = slid(axis, d); b[at] += got; if (got !== d) b[v] = 0; }
+  for (const [at, v, edge] of [['x', 'vx', w.w / 2 - 1.5], ['z', 'vz', w.d / 2 - 1.5]] as const) if (Math.abs(b[at]) > edge) { b[at] = Math.sign(b[at]) * edge; b[v] = 0; }
+  // Landed, it stays so until it is lifted, rather than by falling a little every tick.
+  const was = b.ground, dy = was && b.vy <= 0 ? -0.05 : b.vy * TICK, got = slid(1, dy);
+  b.y += got;
+  b.ground = dy < 0 && got !== dy;
+  if (got !== dy) b.vy = 0;
+}
+
 /** Puts a body that is inside something in the nearest clear place, preferring straight up a little. */
 export function unstick(w: World, b: Body): void {
   const h = heightOf(b);
@@ -120,6 +164,7 @@ const WAYS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -
 /** How far a ball may stray once they have held this for a while. */
 export function looseOf(b: Body, gun: G.Gun, zoom: boolean): number {
   const L = G.LOOSE;
+  if (b.fly) { const still = Math.hypot(b.vx, b.vy, b.vz) < G.STILL; return (still ? zoom && gun === G.SNIPER ? L.scope : L.hover : L.fly) * (zoom ? G.ZOOM_STEADY : 1) + b.harm * G.HARM.loose; }
   if (!b.ground || b.climb) return L.air;
   const still = Math.hypot(b.vx, b.vz) < G.STILL;
   if (gun === G.SNIPER && still) return zoom ? 0 : L.stand;
@@ -146,10 +191,12 @@ export function trigger(m: Marker, k: K.Control, b: Body): boolean {
 }
 
 /** `t` is ticks left to fly, and `g` how hard it is pulled down. */
-export type Ball = { g: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number };
+export type Ball = { g: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; /** Fired from the helicopter by this side. */ air?: number };
 /** A ball from a player's eye. Where in its spread it goes depends only on who fired it and on which control, so the browser guesses it exactly. */
 export function fire(b: Body, m: Marker, k: K.Control, id: number, seq: number): Ball {
-  return shot(b.x, eyeOf(b), b.z, k.yaw, k.pitch, id, seq, m.gun, spreadOf(m));
+  const ball = shot(b.x, eyeOf(b), b.z, k.yaw, k.pitch, id, seq, m.gun, spreadOf(m));
+  if (b.fly) ball.air = b.side;
+  return ball;
 }
 /** A ball from anywhere, spread by `id` and `seq`. */
 export function shot(x: number, y: number, z: number, yaw0: number, pitch0: number, id: number, seq: number, gun: G.Gun, spread = 0): Ball {
@@ -158,7 +205,12 @@ export function shot(x: number, y: number, z: number, yaw0: number, pitch0: numb
   const yaw = yaw0 + ((r & 0xffff) / 0xffff - 0.5) * 2 * spread, pitch = pitch0 + ((r >>> 16) / 0xffff - 0.5) * 2 * spread, c = Math.cos(pitch) * speed;
   return { x, y, z, vx: -Math.sin(yaw) * c, vy: Math.sin(pitch) * speed, vz: -Math.cos(yaw) * c, t: life, g: gravity };
 }
-export type Target = { id: number; x: number; y: number; z: number; crouch: boolean };
+export type Target = { id: number; x: number; y: number; z: number; crouch: boolean; /** A box of its own, rather than a player's. */ half?: number; tall?: number };
+/** Where someone can be hit: at the stick, only what shows over the sides. */
+export const targetOf = (id: number, b: { x: number; y: number; z: number; crouch: boolean; fly?: boolean }): Target => b.fly ? { id, x: b.x, y: b.y + G.SEAT, z: b.z, crouch: true } : { id, x: b.x, y: b.y, z: b.z, crouch: b.crouch };
+/** The helicopter as a target, which no player has the id of. */
+export const COPTER = 1e9;
+export const hullOf = (b: { x: number; y: number; z: number }): Target => ({ id: COPTER, x: b.x, y: b.y, z: b.z, crouch: false, half: G.HULL_HALF, tall: G.HULL_TALL });
 /** `on` is who it hit, or null for the world. `box` as in world.ts Hit. For a player the normal faces back along the flight. */
 export type Impact = { x: number; y: number; z: number; nx: number; ny: number; nz: number; on: number | null; box: number };
 /** Flies a ball one tick. 'gone' once its time is up or it meets the edge of a base. Pass only targets it may hit, so never whoever fired it. */
@@ -168,6 +220,7 @@ export function stepBall(w: World, b: Ball, targets: Iterable<Target> = []): Imp
   b.x += b.vx * TICK; b.y += b.vy * TICK; b.z += b.vz * TICK;
   const dx = b.x - ox, dy = b.y - oy, dz = b.z - oz, l = Math.sqrt(dx * dx + dy * dy + dz * dz), hit = segment(w, ox, oy, oz, b.x, b.y, b.z);
   const edge = crosses(w, ox, oy, oz, dx, dy, dz), wall = hit ? hit.dist / l : 1, popped = edge < wall || edge === 1 && !hit;
+  if (b.air !== undefined && nearBase(w, b.air, b.x, b.z, G.COPTER_KEEP)) return 'gone';
   let best = popped ? edge : wall, on: number | null = null;
   for (const t of targets) {
     const f = meets(ox, oy, oz, dx, dy, dz, t);
@@ -180,7 +233,7 @@ export function stepBall(w: World, b: Ball, targets: Iterable<Target> = []): Imp
 }
 /** How far along the way, 0 to 1, it meets a player's box. */
 function meets(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, t: Target): number | null {
-  const r = R + G.BALL_R, h = heightOf(t);
+  const r = (t.half ?? R) + G.BALL_R, h = t.tall ?? heightOf(t);
   let a = 0, e = 1;
   for (const [o, d, lo, hi] of [[ox, dx, t.x - r, t.x + r], [oy, dy, t.y - G.BALL_R, t.y + h + G.BALL_R], [oz, dz, t.z - r, t.z + r]]) {
     if (Math.abs(d) < 1e-12) { if (o < lo || o > hi) return null; continue; }

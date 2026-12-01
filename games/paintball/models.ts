@@ -317,6 +317,30 @@ export function hands(r: Rig, h: Hold) {
   r.pop();
 }
 
+/** The helicopter, from the middle of the bottom of its skids, with an open tub to sit in and nothing in the way of looking out. `c` is its side's colour, `spin` how far round its rotor is, and `fast` whether that is only a blur. */
+export function helicopter(r: Rig, c: string, spin: number, fast: boolean) {
+  const dk = tint(c, 0.72);
+  for (const s of [-1, 1]) {
+    r.box(0.12, 0.1, 2.9, STEEL, s * 0.95, 0.05, 0).limb(s * 0.95, 0.06, -1.42, s * 0.95, 0.22, -1.68, 0.1, STEEL);
+    for (const z of [-0.7, 0.7]) r.limb(s * 0.95, 0.06, z, s * 0.6, 0.34, z, 0.09, ink);
+  }
+  // The tub: a floor, low sides and a blunt nose.
+  r.box(1.5, 0.12, 2.1, ink, 0, 0.36, 0);
+  for (const s of [-1, 1]) r.box(0.12, 0.42, 2.1, c, s * 0.75, 0.56, 0).box(0.14, 0.07, 2.1, cream, s * 0.75, 0.68, 0);
+  r.box(1.5, 0.42, 0.14, c, 0, 0.56, -1.05).box(1.2, 0.34, 0.34, c, 0, 0.5, -1.24).box(0.8, 0.24, 0.2, dk, 0, 0.46, -1.46);
+  for (const s of [-1, 1]) r.box(0.18, 0.12, 0.06, yellow, s * 0.36, 0.56, -1.42);
+  r.box(0.62, 0.1, 0.55, ink, 0, 0.47, 0.2).box(0.62, 0.5, 0.1, ink, 0, 0.75, 0.5).box(0.05, 0.34, 0.05, STEEL, 0, 0.58, -0.4).box(0.09, 0.09, 0.09, yellow, 0, 0.77, -0.4).box(0.5, 0.2, 0.08, ink, 0, 0.64, -0.92);
+  // The engine behind, the mast over it and the tail.
+  r.box(1.1, 0.8, 0.7, dk, 0, 0.76, 1.1).box(1.12, 0.1, 0.5, yellow, 0, 0.95, 1.1).box(0.7, 0.3, 0.5, STEEL, 0, 1.28, 1.05);
+  for (const s of [-1, 1]) r.limb(s * 0.45, 1.1, 0.95, 0, 2.5, 0.12, 0.08, ink).box(0.12, 0.12, 0.3, ink, s * 0.4, 0.6, 1.5);
+  r.limb(0, 1.1, 1.3, 0, 2.5, 0.2, 0.09, ink);
+  r.box(0.34, 0.34, 1.1, c, 0, 0.92, 1.95).box(0.24, 0.24, 1.2, c, 0, 0.98, 2.9).box(0.1, 0.8, 0.5, dk, 0, 1.25, 3.4).box(0.12, 0.14, 0.4, cream, 0, 1.5, 3.4).box(1.1, 0.07, 0.34, dk, 0, 1, 3.1);
+  r.push().move(0.1, 1.1, 3.5).rx(spin * 1.7).box(0.05, 1.1, 0.12, ink).box(0.05, 0.12, 1.1, ink).pop();
+  r.box(0.26, 0.2, 0.26, ink, 0, 2.6, 0.12);
+  r.push().move(0, 2.74, 0.12).ry(spin);
+  for (const a of fast ? [0, Q, 2 * Q, 3 * Q] : [0, 2 * Q]) r.push().ry(a).box(0.2, 0.03, 4.6, ink).box(0.21, 0.035, 0.3, yellow, 0, 0, -2.2).box(0.21, 0.035, 0.3, yellow, 0, 0, 2.2).pop();
+  r.box(0.2, 0.1, 0.2, yellow).pop();
+}
 /** A flag small enough to carry, from the foot of its pole at the rig. */
 export function banner(r: Rig, c: string, team: number, now: number, k = 1) {
   r.up(0.1, 2.5, 0.1, cream, 0, 0, 0).up(0.16, 0.16, 0.16, yellow, 0, 2.5, 0);

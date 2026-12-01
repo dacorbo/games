@@ -5,8 +5,8 @@ import { OUTFIT_NAMES, type Gun, type Item } from './rules.ts';
 
 // ---- Browser to server
 
-/** USE throws or places what is in hand, once for each control that has it. ITEM is three bits that say what that is: not a press, so that a lost control can't lose a choice. ZOOM is held while they look down their gun or through their binoculars, and LIGHT while their flashlight is on. OUTFIT is two bits for what they wear, sent the same way. */
-export const JUMP = 1, CROUCH = 2, FIRE = 4, RELOAD = 8, ITEM = 112, USE = 128, ZOOM = 256, LIGHT = 512, OUTFIT = 3072, BUTTONS = 4095;
+/** USE throws or places what is in hand, once for each control that has it. ITEM is three bits that say what that is: not a press, so that a lost control can't lose a choice. ZOOM is held while they look down their gun or through their binoculars, and LIGHT while their flashlight is on. OUTFIT is two bits for what they wear, sent the same way. ACT is held to get in or out of the helicopter. */
+export const JUMP = 1, CROUCH = 2, FIRE = 4, RELOAD = 8, ITEM = 112, USE = 128, ZOOM = 256, LIGHT = 512, OUTFIT = 3072, ACT = 4096, BUTTONS = 8191;
 export const holding = (item: Item) => item << 4;
 export const itemOf = (k: { b: number }) => (k.b & ITEM) >> 4 as Item;
 export const wearing = (outfit: number) => outfit << 10 & OUTFIT;
@@ -51,8 +51,8 @@ export const mm = (n: number) => Math.round(n * 1000) / 1000;
 /** ready: the countdown, frozen. play. over: final scores, frozen, for OVER seconds before the match has a result. */
 export type Phase = 'ready' | 'play' | 'over';
 
-/** Bits of PlayerView.f. FIRING is set for views in which they fired. SHINING is a light of theirs being on, and PEERING is holding up their binoculars, both only at night. */
-export const ALIVE = 1, CROUCHED = 2, RELOADING = 4, SHIELDED = 8, GROUNDED = 16, CLIMBING = 32, AWAY = 64, FIRING = 128, WADING = 256, SNIPING = 512, STEAMING = 1024, SHINING = 2048, PEERING = 4096;
+/** Bits of PlayerView.f. FLYING is at the stick of the helicopter, whose place is theirs. FIRING is set for views in which they fired. SHINING is a light of theirs being on, and PEERING is holding up their binoculars, both only at night. */
+export const ALIVE = 1, CROUCHED = 2, RELOADING = 4, SHIELDED = 8, GROUNDED = 16, CLIMBING = 32, AWAY = 64, FIRING = 128, WADING = 256, SNIPING = 512, STEAMING = 1024, SHINING = 2048, PEERING = 4096, FLYING = 8192;
 export type PlayerView = {
   /** Below 0 for a robot, which also has its name here. */
   id: number; bot?: string;
@@ -72,7 +72,7 @@ export type PlayerView = {
 };
 
 /** A paintball in flight. `at` and `v` are as fired, at the end of server tick `tick`. It flies exactly as physics.ts stepBall does. */
-export type BallView = { b: number; by: number; seq: number; tick: number; at: Vec; v: Vec; gun: Gun; /** A sentry's of theirs fired it, so no control of theirs did. */ sentry?: 1 };
+export type BallView = { b: number; by: number; seq: number; tick: number; at: Vec; v: Vec; gun: Gun; /** A sentry's of theirs fired it, so no control of theirs did. */ sentry?: 1; /** Fired from the helicopter by this side, so it keeps clear of the other's base. */ air?: 0 | 1 };
 /** A mark left on the world. `by` gives the colour, and `c` is that colour's index: team in team modes, else room colour, so it outlives a player who left. */
 export type Paint = { b: number; by: number; c: number; at: Vec; n: Vec };
 export type Splat = { by: number; on: number };
@@ -97,6 +97,10 @@ export type GameEvent = { id: number } & (
   | { e: 'back'; on: number; at: Vec }
   /** Something happened to team `of`'s flag. `by` is 0 if it went home by itself. */
   | { e: 'flag'; of: 0 | 1; by: number; did: FlagDid }
+  /** Something happened to the helicopter, at the hands of `by` if anyone's. */
+  | { e: 'copter'; did: CopterDid; by: number }
+  /** Ball `b` hit its hull. */
+  | { e: 'clang'; b: number; by: number; at: Vec; n: Vec }
   /** The hill changed hands (see Hill.by). */
   | { e: 'hill'; by: number }
   | { e: 'reload'; by: number });
@@ -109,6 +113,13 @@ export type Hill = {
   state: 'held' | 'contested' | 'empty';
   holders: number[];
 };
+
+/** coming: not here yet. ready: on its pad. flown: by someone. falling: with nobody in it. down: on the ground away from its pad, or no longer fit to fly. */
+export type CopterState = 'coming' | 'ready' | 'flown' | 'falling' | 'down';
+/** land: on its pad. take: someone got in. empty: they are out of it. wild: too badly hit to be flown. broken: shot down. dry: out of fuel. gone: cleared away, and another will come. */
+export type CopterDid = 'land' | 'take' | 'empty' | 'wild' | 'broken' | 'dry' | 'gone';
+/** `hull` is the paint it can still take, `fuel` is 0 to 1, and `left` is seconds until it lands or is cleared away. */
+export type CopterView = { state: CopterState; p: Vec; yaw: number; hull: number; fuel: number; by?: number; left?: number };
 
 export type FlagState = 'home' | 'carried' | 'dropped';
 /** take: carried off. drop: let go of. home: put back on its stand. score: brought to the other side's stand, which puts it back on its own. */
@@ -144,6 +155,8 @@ export type View = {
   hill?: Hill;
   /** Red's flag and blue's, in Capture the Flag. */
   flags?: [FlagView, FlagView];
+  /** Left out when there is none on this map or in this mode. */
+  copter?: CopterView;
   /** Grenades in the air. Left out if there are none. */
   nades?: { id: number; by: number; p: Vec }[];
   /** `yaw` is the middle of its arc, `aim` and `pitch` are where it points, and `end` is there once it is about to go. Left out if there are none. */
@@ -167,6 +180,8 @@ export type Own = {
   life?: number;
   /** Splats since they were last out, and what they carry. */
   kit?: { streak: number; grenades: number; sentries: number };
+  /** How far along they are with getting into the helicopter, 0 to 1. */
+  board?: number;
   /** Ticks of protection left. */
   shield?: number;
   /** Ticks until they come back, and who splatted them. Only while out. */

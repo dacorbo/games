@@ -37,6 +37,12 @@ export const reload = (vol: number, long: number) => ({ t, out, tone, hiss, nois
 };
 export const click = ({ t, out, tone }: Kit) => { tone({ wave: 'p50', from: 900, to: 620, t, len: 0.02, vol: 0.14, out }); };
 export const empty = ({ t, out, tone }: Kit) => { tone({ wave: 'p50', from: 240, to: 200, t, len: 0.03, vol: 0.2, out }); };
+/** One beat of the rotor. */
+export const chop = (vol: number) => ({ t, out, tone, hiss, noise }: Kit) => { hiss(noise, t, 0.07, vol * 0.16, out, ['lowpass', 620, 160]); tone({ wave: 'sine', from: 92, to: 48, t, len: 0.07, vol: vol * 0.2, out }); };
+/** Paint on its hull. */
+export const clang = (vol: number) => ({ t, out, tone, hiss, crunch }: Kit) => { tone({ wave: 'triangle', from: 820, to: 560, t, len: 0.16, vol: vol * 0.24, out }); hiss(crunch, t, 0.06, vol * 0.18, out, ['bandpass', 1800, 700]); };
+/** The helicopter is on its way, or down. */
+export const arrives = ({ t, out, n, tone }: Kit) => { [1, 5, 1, 5, 8].forEach((k, i) => tone({ wave: 'p25', from: n(k), t: t + i * 0.1, len: 0.12, vol: 0.16, out })); };
 /** The hill is yours, or it isn't. */
 export const hill = (mine: boolean) => ({ t, out, n, tone }: Kit) => { (mine ? [3, 5, 7, 8] : [5, 3, 2]).forEach((k, i) => tone({ wave: 'p25', from: n(k), t: t + i * 0.09, len: 0.16, vol: 0.18, out })); };
 export const point = ({ t, out, n, tone }: Kit) => { tone({ wave: 'sine', from: n(8), t, len: 0.06, vol: 0.14, out }); };

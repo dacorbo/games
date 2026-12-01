@@ -1,6 +1,6 @@
 import * as G from './rules.ts';
 import { C } from './look.ts';
-import { POSE, cloth, fighter, grenade, hands, sentry, banner, type Hold, type Pose } from './models.ts';
+import { POSE, cloth, fighter, grenade, hands, helicopter, sentry, banner, type Hold, type Pose } from './models.ts';
 import { Sketch } from './sketch.ts';
 import { chance } from './chance.ts';
 import { ramp, type Kit, type Picture, type Step, type Tutorial } from '../../shared/client/tutorial.ts';
@@ -176,6 +176,19 @@ const flags = pic(6, 1.6, (k, t) => {
   k.tag(home ? 'Captured: +1' : got ? 'Bring it to your stand' : 'Take their flag', 500, 505, { size: 5, color: C.navy, ink: '#fff' });
 });
 
+const chopper = pic(6, 2.6, (k, t) => {
+  const up = ramp(t, 1.4, 3), y = up * 2.2;
+  field(k, s => {
+    s.look(6.5, 3.4, 8.5, 0, 2, 0, 44); ground(s); fence(s, -13); tree(s, -8, -8, 1.4); tree(s, 8, -9, 1.2);
+    s.layer = 1; s.rig.reset().up(4.4, 0.06, 4.4, C.yellow, 0, 0, 0).up(4, 0.08, 4, '#8d97a8', 0, 0, 0);
+    s.layer = 2; helicopter(s.rig.reset().move(0, 0.08 + y, 0).ry(0.5 + up * 0.4), t < 1.4 ? '#f0a23c' : BLUE, t * (up ? 8 : 0), t > 1.4);
+    s.layer = 3; if (t < 1.4) man(s, 1.9, 0, 1.2, 1, { c: BLUE, team: 1 }); else man(s, 0, 0.58 + y, 0, 0.5 + up * 0.4, { c: BLUE, team: 1, crouch: 1 });
+    s.paint();
+  });
+  k.key('E', 120, 490, t > 0.2 && t < 1.4);
+  k.tag(t < 1.4 ? 'Hold to get in' : 'Anyone can shoot you out', 560, 505, { size: 4.8, color: C.navy, ink: '#fff' });
+});
+
 /** In the dark: what a light shows, and who can see it. */
 const dark = (key: string) => pic(5, 1.6, (k, t) => {
   const on = t > 0.8 && t < 4, { g } = k;
@@ -234,6 +247,11 @@ export function tutorial(all: Settings): Tutorial {
         { title: 'Climb', text: 'Walk into a ladder to climb it. Almost every roof, tower, rampart and treehouse has a way up, and you can jump off anything without getting hurt.', picture: climb },
         { title: 'Go underground', text: 'Every field has tunnels. They’re a safe way across until someone is waiting at the other end.', picture: under },
       ] },
+      ...(G.hasCopter(s) ? [{ title: 'The helicopter', steps: [
+        { title: 'Get to it first', text: `One **helicopter** lands on its pad after ${G.COPTER_FIRST / 60} seconds, and both teams can take it. Stand by it and hold [E] for ${G.COPTER_BOARD / 60} seconds to get in. You can be splatted while you do, and your protection ends. You drop a flag you’re carrying.`, picture: chopper },
+        { title: 'Fly it', text: `Move as you do on foot. [Space] goes up and [C] goes down. You have the **gun you came with**, and nothing else. A tank lasts **${G.FUEL / 60} seconds** and fills on the pad. You can’t go near the other team’s base or shoot into it, or hold the hill. Splats from the air score, but earn no grenades or sentries. Hold [E] again to get out.`, picture: chopper },
+        { title: 'Bring it down', text: `**One hit** on whoever is flying splats them, and the helicopter comes down for anyone to take. From below its hull is in the way, but every hit on that makes it harder to fly: it answers slower, drifts and swings about. After **${G.HULL - G.HULL_WILD} hits** it flies out of control until it crashes, and after ${G.HULL} it has no power left. Whoever is in it can always get out. After ${G.COPTER_DOWN / 60} seconds on the ground it goes, and another lands on the pad ${G.COPTER_AGAIN / 60} seconds later.`, picture: chopper },
+      ] }] : []),
       ...(G.isNight(s) ? [{ title: 'At night', steps: after }] : []),
       { title: hills || flag ? 'Scoring' : 'Teams and scores', steps: modes },
     ].map(c => ({ ...c, title: c.title === 'Teams and scores' && !team ? 'Scores' : c.title })),

@@ -45,7 +45,7 @@ export class Flags {
     for (const f of this.list) if (f.state === 'dropped' && --f.left <= 0) this.home(f, 0, 'home');
     for (const p of players) {
       // A base is no place to hide a flag: it stays at the door.
-      if (!p.alive || p.team < 0) continue;
+      if (!p.alive || p.team < 0 || p.body.fly) continue;
       if (safe(p)) { this.drop(p); continue; }
       const own = this.list[p.team], theirs = this.list[1 - p.team];
       if (own.state === 'dropped' && touches(p.body, own)) this.home(own, p.id, 'home');

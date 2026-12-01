@@ -259,6 +259,7 @@
     {"piece":"lantern-post","x":15.88,"z":-22.4,"turn":1},
     {"piece":"flag-stand","x":-45.36,"z":-23.64},
     {"piece":"flag-stand","x":45.36,"z":23.64,"set":{"team":"blue"}},
+    {"piece":"helipad","x":27,"z":-26},
     {"piece":"spawn-base","x":-48,"z":-49},
     {"piece":"spawn-base","x":48,"z":49,"turn":2,"set":{"team":"blue"}},
     {"piece":"free-for-all-spawn","x":-54.18,"z":52.27,"turn":2},

@@ -38,6 +38,8 @@ export type Place = { x: number; y: number; z: number; yaw: number };
 export type Spawn = Place & { side: 0 | 1 };
 /** Where a side's flag stands. */
 export type Stand = { x: number; y: number; z: number; side: 0 | 1 };
+/** Where the helicopter lands. */
+export type Pad = { x: number; y: number; z: number };
 /** A side's spawn building, as the middle of its walls. Only they may go in, and no paint gets in or out. Without teams it is open to all, and nobody starts there. */
 export type Base = { side: 0 | 1; x0: number; z0: number; x1: number; z1: number; y0: number; y1: number };
 export type Palette = { sky: string; fog: string; ground: string; sun: string; hemiSky: string; hemiGround: string };
@@ -46,7 +48,7 @@ export type Backdrop = { trees: { x: number; z: number; k: number }[]; clouds: {
 export type WorldData = {
   name: string; w: number; d: number;
   terrain: Terrain; boxes: Box[]; ladders: Ladder[]; water: Water[]; lamps: Lamp[]; flags: Flag[];
-  zone: Zone; spawns: Spawn[]; /** Where everyone comes in without teams: all over the map, outdoors. */ scattered: Place[]; bases: Base[]; stands: Stand[]; palette: Palette; backdrop: Backdrop;
+  zone: Zone; spawns: Spawn[]; /** Where everyone comes in without teams: all over the map, outdoors. */ scattered: Place[]; bases: Base[]; stands: Stand[]; pads: Pad[]; palette: Palette; backdrop: Backdrop;
 };
 /** Boxes by the one metre column they touch: ids[start[c]] to ids[start[c + 1] - 1]. `b` holds x0 y0 z0 x1 y1 z1 for each, and decoration isn't in it. */
 type Grid = { start: Int32Array; ids: Int32Array; b: Float64Array; see: Uint8Array };
@@ -184,6 +186,8 @@ export function wadeDepth(w: World, x: number, y: number, z: number): number {
 }
 /** The base these feet are in, if any. */
 export const baseAt = (w: World, x: number, y: number, z: number): Base | undefined => w.bases.find(q => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1 && y > q.y0 - 0.5 && y < q.y1);
+/** Whether somewhere is within `far` metres of a base a side is kept out of, at any height. */
+export const nearBase = (w: World, side: number, x: number, z: number, far: number) => side >= 0 && w.bases.some(q => q.side !== side && Math.hypot(Math.max(q.x0 - x, 0, x - q.x1), Math.max(q.z0 - z, 0, z - q.z1)) < far);
 /** How far along a line, 0 to 1, it first goes into or out of a base. Infinity if it doesn't. */
 export function crosses(w: World, x: number, y: number, z: number, dx: number, dy: number, dz: number): number {
   let best = Infinity;

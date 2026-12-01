@@ -151,6 +151,7 @@ export class PlanCanvas implements Plan {
       for (const s of world.spawns) if (here(s.y)) spawnGlyph(g, ...this.toScreen(s.x, s.z), s.yaw, s.side ? BLUE : RED, Math.max(3, Math.min(6, scale * 0.5)));
       for (const s of world.scattered) if (here(s.y)) spawnGlyph(g, ...this.toScreen(s.x, s.z), s.yaw, CREAM, Math.max(3, Math.min(6, scale * 0.5)));
       for (const s of world.stands) if (here(s.y)) flagGlyph(g, ...this.toScreen(s.x, s.z), s.side ? BLUE : RED);
+      for (const s of world.pads) if (here(s.y)) flagGlyph(g, ...this.toScreen(s.x, s.z), CREAM);
       for (const f of world.flags) if (here(f.y)) flagGlyph(g, ...this.toScreen(f.x, f.z), f.hill ? GOLD : f.c);
     }
     const sel = new Set(ed.sel), stale = ed.built.level !== lv;
