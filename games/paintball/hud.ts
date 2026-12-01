@@ -37,6 +37,8 @@ export type State = {
   v: K.View; own: K.Own; now: number; myId: number; spectating: boolean;
   /** How far from the middle of the screen the next ball may go, in pixels. */
   gap: number;
+  /** Where that is from the middle, in pixels, or null if it can't be seen. */
+  aim: { x: number; y: number } | null;
   gun: G.Gun; item: G.Item; scoped: boolean;
   /** Looking through the binoculars. */
   thermal: boolean;
@@ -168,7 +170,9 @@ export class Hud {
     this.status.show(this.line(s, me) || null);
     // Your own things.
     const mine = !s.spectating && s.alive && v.phase !== 'over';
-    show(this.cross, mine && !s.thermal); show(this.lenses, mine && s.thermal);
+    show(this.cross, mine && !s.thermal && !!s.aim);
+    if (s.aim) this.cross.style.transform = s.aim.x || s.aim.y ? `translate(${s.aim.x.toFixed(1)}px,${s.aim.y.toFixed(1)}px)` : '';
+    show(this.lenses, mine && s.thermal);
     this.wide += (s.gap - this.wide) * 0.4;
     // Through the scope, its own lines are enough while the aim is true.
     css(this.cross, '--g', `${Math.max(2, this.wide).toFixed(1)}px`); this.cross.classList.toggle('true', this.wide < 3);

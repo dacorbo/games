@@ -2,6 +2,7 @@
 import { CROUCH, FIRE, JUMP, LIGHT, MAX_PITCH, RELOAD, USE, ZOOM, holding, wearing, type Control } from './protocol.ts';
 import { GRENADE, ITEMS, OUTFIT_NAMES, STANDARD, SENTRY, SNIPER, THERMAL, slotOf, type Gun, type Item } from './rules.ts';
 import { isGun } from './physics.ts';
+import { VIEWS } from './behind.ts';
 import { MOVE, heldOf } from './held.ts';
 import { padReader } from '../../shared/client/pad.ts';
 import { touchButton, touchStick } from '../../shared/client/touch.ts';
@@ -11,13 +12,13 @@ import { preference } from '../../kit/input/store.ts';
 import { clamp } from '../../kit/math.ts';
 
 /** `outfit` is which of OUTFIT_NAMES they wear. */
-export type Prefs = { sens: number; invert: boolean; fov: number; outfit: number };
+export type Prefs = { sens: number; invert: boolean; fov: number; outfit: number; /** Which of VIEWS they see themselves in. */ view: number };
 const KEY = 'paintball:prefs', BASE = 0.0022;
 export const SENS: [min: number, max: number] = [0.1, 4], FOV: [min: number, max: number] = [60, 100];
 const lim = (n: number, [a, b]: [number, number]) => clamp(n, a, b);
-const kept = preference<Prefs>(KEY, { sens: 1, invert: false, fov: 74, outfit: 0 }, v => {
+const kept = preference<Prefs>(KEY, { sens: 1, invert: false, fov: 74, outfit: 0, view: 0 }, v => {
   const p = (v ?? {}) as Partial<Prefs>, num = (v: unknown, d: number, r: [number, number]) => (typeof v === 'number' && Number.isFinite(v) ? lim(v, r) : d);
-  return { sens: num(p.sens, 1, SENS), invert: p.invert === true, fov: num(p.fov, 74, FOV), outfit: Math.round(num(p.outfit, 0, [0, OUTFIT_NAMES.length - 1])) };
+  return { sens: num(p.sens, 1, SENS), invert: p.invert === true, fov: num(p.fov, 74, FOV), outfit: Math.round(num(p.outfit, 0, [0, OUTFIT_NAMES.length - 1])), view: Math.round(num(p.view, 0, [0, VIEWS.length - 1])) };
 });
 
 export class Input {
@@ -109,6 +110,8 @@ export class Input {
   set(p: Partial<Prefs>) { Object.assign(this.prefs, p); kept.set(this.prefs); this.changed(); }
   release() { this.keys.clear(); this.lower(); this.scores = this.ducked = false; this.tapped.clear(); this.mouse = this.clicked = false; }
   unlock() { this.release(); if (this.locked) document.exitPointerLock(); }
+  /** The next way to see yourself. */
+  turnView() { this.set({ view: (this.prefs.view + 1) % VIEWS.length }); }
   openMenu() { this.menu = true; this.unlock(); this.changed(); }
   /** Call from a click. */
   resume() {
@@ -155,6 +158,7 @@ export class Input {
     let go = this.tapped.has('jump') || this.clicked, dx = +this.tapped.has('r') - +this.tapped.has('l');
     this.scores = down.has('scores');
     let press = this.tapped.has('zoom'), flick = this.tapped.has('light');
+    if (this.active && this.tapped.has('view')) this.turnView();
     if (this.tapped.has('swap')) this.swap();
     // The first slot is the gun, and pressing it again is the other gun while there is a choice.
     if (this.tapped.has('slot1')) this.pick(this.choosing && isGun(this.item) ? this.item === STANDARD ? SNIPER : STANDARD : this.gun);
@@ -171,7 +175,7 @@ export class Input {
       }
       b |= (pad.held('A') ? JUMP : 0) | (pad.held('B') ? CROUCH : 0) | (pad.held('RT', 'RB') ? FIRE : 0) | (pad.held('X') ? RELOAD : 0);
       if (pad.held('Y')) this.scores = true;
-      if (this.active) { sight ||= pad.held('LT'); if (pad.hit('LB')) this.swap(); flick ||= pad.hit('up'); if (pad.hit('menu')) this.openMenu(); }
+      if (this.active) { sight ||= pad.held('LT'); if (pad.hit('LB')) this.swap(); flick ||= pad.hit('up'); if (pad.hit('down')) this.turnView(); if (pad.hit('menu')) this.openMenu(); }
       go ||= pad.hit('A'); dx ||= +pad.hit('right', 'RB') - +pad.hit('left', 'LB');
     }
     const ts = this.stick(), t = { fire: this.buttons.fire(), jump: this.buttons.jump(), duck: this.buttons.duck(), reload: this.buttons.reload(), zoom: this.buttons.zoom(), swap: this.buttons.swap(), light: this.buttons.light() };
