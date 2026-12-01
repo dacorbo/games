@@ -148,13 +148,13 @@ export const tutorial = (s: G.Settings): Tutorial => {
   return {
     goal: `You have ${plural(s.minutes, 'minute')}. Collect laundry on your clothesline and fly it through the hoop. ${teams ? 'The team' : 'The player'} who delivers the most wins.`,
     controls: [
-      ['Steer', '[W] [A] [S] [D] or the arrow keys. [S] goes up and [W] goes down.'],
+      ['Steer', '[W] [A] [S] [D] or the arrow keys. [W] goes up and [S] goes down.'],
       ['Boost', 'Hold [Shift].'],
       ['Fire a clothespin', '[Space]'],
       ['Barrel roll', '[Q] or [E].'],
       ['Options', '[I] swaps up and down, and so does the ⚙︎ menu. [T] turns mouse steering on and off. With it on, click to fire and right-click to boost.'],
-      ['Controller', 'The left stick steers. Pull down to climb and push up to dive. A or RT boosts. X fires. LB, RB or B rolls. The Menu button swaps up and down.'],
-      ['Touch', 'Drag on the left to steer. Drag down to climb and up to dive. The buttons on the right are Boost, Pin and Roll.'],
+      ['Controller', 'The left stick steers. Push up to climb and pull down to dive. A or RT boosts. X fires. LB, RB or B rolls. The Menu button swaps up and down.'],
+      ['Touch', 'Drag on the left to steer. Drag up to climb and down to dive. The buttons on the right are Boost, Pin and Roll.'],
     ],
     chapters: [
       { title: 'Laundry', steps: [

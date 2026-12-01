@@ -35,9 +35,10 @@ const BEHIND = 0.1;
 const BACK = 23, UP = 5.4, FOLLOW = 7, TILT = 0.07, NOD = 0.42, DOWN = 0.14, FOV = 57, FOV_BOOST = 8;
 /** Your own laundry shrinks away from here to here as it nears the camera. */
 const HIDE = [7, 13] as const;
-/** `pull` is whether S and the down arrow climb. `invert` is for everything but keys. */
+/** `pull` is whether S and the down arrow climb. `invert` is for everything but keys.
+ * Kept before version 2, both were about pulling back to climb being usual, so they are let go and only the mouse is kept. */
 type Prefs = { invert: boolean; mouse: boolean; pull: boolean };
-const kept = preference<Prefs>('hung-out-to-dry:prefs', { invert: false, mouse: false, pull: true }, v => { const p = (v ?? {}) as Partial<Prefs>; return { invert: p.invert === true, mouse: p.mouse === true, pull: p.pull !== false }; });
+const kept = preference<Prefs>('hung-out-to-dry:prefs', { invert: false, mouse: false, pull: false }, v => { const p = (v ?? {}) as Partial<Prefs & { version: number }>, now = p.version === 2; return { invert: now && p.invert === true, mouse: p.mouse === true, pull: now && p.pull === true }; });
 const HINT = { keys: 'WASD or arrows steer, Shift boosts, Space fires, Q or E rolls. I swaps up and down, T steers with the mouse.', pad: 'Left stick steers, A or RT boosts, X fires, LB or RB rolls. Menu inverts up and down.', touch: '' };
 type Drawn = { x: number; y: number; z: number; yaw: number; pitch: number; w: number; roll: number; side: number; v: number; f: number; on: boolean; life: number; trail: Trail; hang: number[]; /** Where each wingtip has been lately, while boosting. */ tips: number[][] };
 type Scrap = { x: number; y: number; z: number; vx: number; vy: number; vz: number; r: number; spin: number; t: number; life: number; c: string };
@@ -64,7 +65,7 @@ export async function flight(ctx: Context<G.Settings, G.Input>, say: (words: str
   const box = el('div', 'hd-box', canvas), hud = el('div', 'hd-hud');
   ctx.stage.append(box);
   let prefs = { ...kept.get() };
-  const set = (p: Partial<Prefs>, words: string) => { prefs = { ...prefs, ...p }; kept.set(prefs); toast(words); gear.show(opts()); };
+  const set = (p: Partial<Prefs>, words: string) => { prefs = { ...prefs, ...p }; kept.set({ ...prefs, version: 2 } as Prefs); toast(words); gear.show(opts()); };
   const pull = () => set({ pull: !prefs.pull }, prefs.pull ? 'W goes up, S goes down' : 'S goes up, W goes down');
   const invert = () => set({ invert: !prefs.invert }, prefs.invert ? 'Up and down are the usual way' : 'Up and down are inverted');
   const mouse = () => set({ mouse: !prefs.mouse }, prefs.mouse ? 'Keys steer' : 'The mouse steers');
@@ -175,8 +176,8 @@ export async function flight(ctx: Context<G.Settings, G.Input>, say: (words: str
   /** The controls as they are this tick. */
   function controls(): P.Control {
     const { way, aim: at, boost, fire, roll } = input.read();
-    // Every stick is a plane's, pulled down to climb, and so are the keys unless they are set not to be.
-    let x = way.x, y = way.from === 'keys' && !prefs.pull ? -way.y : way.y;
+    // Up goes up on everything, unless the keys are set to pull back to climb.
+    let x = way.x, y = way.from === 'keys' && prefs.pull ? way.y : -way.y;
     if (prefs.mouse && device() === 'keys' && !way.x && !way.y && at.cursor) {
       const r = canvas.getBoundingClientRect(), p = pointIn(canvas, { clientX: at.cursor.x, clientY: at.cursor.y }), s = Math.min(canvas.width, canvas.height * 1.4) * 0.36, ease = (v: number) => Math.sign(v) * Math.max(0, Math.min(1, Math.abs(v)) - 0.06) / 0.94;
       if (r.width) { x = ease((p.x - canvas.width / 2) / s); y = ease(-(p.y - canvas.height / 2) / s); }
