@@ -114,40 +114,40 @@ const top: Picture = { view: V(19, 0.4, 23), loop: 4, still: 2.4, draw(k, t) { c
 export function tutorial(all: Settings): Tutorial {
   const s = all as G.Settings, small = G.limit(4, 1, s.trips, s.cage), last = G.limit(4, s.trips, s.trips, s.cage);
   return {
-    goal: `Dig up ore in one shared mountain, then ride the cage to the surface before the bell. **Only ore aboard when the cage leaves is yours.** After ${s.trips} trips, whoever has banked the most wins.`,
+    goal: `Dig ore out of the mountain. Then ride the cage up before the bell rings. **You only keep ore that is in the cage when it leaves.** After ${s.trips} trips, the player who has banked the most wins.`,
     controls: [
-      ['Walk, dig, climb', '[W] [A] [S] [D] or arrows. Push into rock to dig it, push up a wall to climb it. Controller: left stick. Touch: drag on the left.'],
+      ['Walk, dig, climb', '[W] [A] [S] [D] or arrows. Walk into rock to dig it. Push up against a wall to climb it. Controller: left stick. Touch: drag on the left.'],
       ['Ram', '[Space]. Controller: [A]. Touch: RAM.'],
-      ['Throw out ore', 'Hold [E], cheapest for its weight first. Controller: [B]. Touch: DUMP.'],
+      ['Throw out ore', 'Hold [E]. Ore worth the least for its weight goes first. Controller: [B]. Touch: DUMP.'],
       ...(s.dynamite ? [['Dynamite', '[Q]. Controller: [Y]. Touch: TNT.'] as [string, string]] : []),
     ],
     chapters: [
       { title: 'Striking it rich', steps: [
-        { title: 'Dig', text: 'Push into the ground in any direction. Soil crumbles, rock takes longer, and hatched hard rock longest. Ore you dig drops into your cart.', picture: dig },
-        { title: 'What it’s worth', text: `Every kind has its own shape. Gold pays the most and weighs the most. Your cart holds ${P.CART} by weight.`, picture: oreRow },
-        { title: 'Heavy is slow', text: 'You can climb any wall, and no fall hurts you, though a long one spills some of your cart. A full cart moves and climbs at half speed. Hold [E] to throw out your poorest ore and make room for better.', picture: climb },
-        { title: 'Ram', text: `[Space] lunges the way you’re holding. Hit somebody and about a quarter of their cart flies out, for anyone to grab, though you have to wait a moment first. They’re then safe for ${G.SAFE} seconds.`, picture: bump },
+        { title: 'Dig', text: 'Walk into the ground to dig. You can dig in any direction. Soil is fast. Rock is slower. Hard rock, the kind with lines on it, is slowest. Ore you dig goes into your cart.', picture: dig },
+        { title: 'What it’s worth', text: `Each kind of ore has its own shape. Gold is worth the most and weighs the most. Your cart can carry a weight of ${P.CART}.`, picture: oreRow },
+        { title: 'Heavy is slow', text: 'You can climb any wall. Falling never hurts you, but a long fall spills some of your ore. A full cart moves and climbs at half speed. Hold [E] to throw out your worst ore and make room for better ore.', picture: climb },
+        { title: 'Ram', text: `Press [Space] to lunge the way you’re pushing. If you hit someone, about a quarter of their ore spills out. Anyone can grab it, but you have to wait a moment first. The player you hit can’t be rammed again for ${G.SAFE} seconds.`, picture: bump },
       ] },
       { title: 'The cage', steps: [
-        { title: 'Be aboard at the bell', text: `The cage waits ${G.BOARD} seconds at each trip’s stop. Follow the arrow and be inside when the bell rings. If you miss it you keep your cart, except on the last trip.`, picture: cageIn },
-        { title: 'Too heavy', text: `Everyone weighs ${G.PERSON}, plus what’s in their cart. With four miners it lifts ${small} on the first trip, but only ${last} on the last. If it’s too heavy at the bell, you have ${G.OVERLOAD} seconds. Then **the heaviest cart is cut loose**, and the next, until it lifts. Between equals, it’s whoever boarded last.`, picture: over },
-        { title: 'Or lighten it', text: 'Anyone aboard can hold [E] to throw ore out, cheapest first, about three pieces a second. Whose? That’s between you and them.', picture: dumpPic },
-        { title: 'Payday', text: `Up top, everything aboard is banked. ${s.bonus ? `The heaviest cart that made it gets ${G.BONUS * 100}% extra. ` : ''}If yours was cut you still ride up, with nothing. Then it’s back down any open tunnel.`, picture: top },
+        { title: 'Be aboard at the bell', text: `On each trip, the cage stops and waits ${G.BOARD} seconds. Follow the arrow and get inside before the bell rings. If you miss it, you keep your ore for the next trip. That is not true on the last trip.`, picture: cageIn },
+        { title: 'Too heavy', text: `Each miner weighs ${G.PERSON}. The ore in their cart adds to that. With four miners, the cage can lift ${small} on the first trip. On the last trip it can only lift ${last}. If the cage is too heavy at the bell, you get ${G.OVERLOAD} seconds to fix it. After that, **the heaviest cart is cut loose**. Then the next heaviest is cut, until the cage can lift. If two carts weigh the same, the one that got in last is cut.`, picture: over },
+        { title: 'Or lighten it', text: 'Anyone in the cage can hold [E] to throw ore out. The worst ore goes first, about three pieces a second. Who gives up their ore? You have to work that out with the others.', picture: dumpPic },
+        { title: 'Payday', text: `At the top, all the ore in the cage is banked. ${s.bonus ? `The heaviest cart that made it up gets ${G.BONUS * 100}% extra. ` : ''}If your cart was cut, you still ride up, but you bank nothing. Then go back down through any open tunnel.`, picture: top },
       ] },
       { title: 'The mountain', steps: [
-        { title: 'You see what your lamp shows', text: 'Through a little rock, so nearby ore shows but hidden tunnels mostly don’t. Rings at the edge of the screen are sounds: picks, carts and blasts. A full cart is heard four times as far.', picture: hear },
-        ...(s.dynamite ? [{ title: 'Dynamite', text: `[Q] drops a stick with a ${G.FUSE}-second fuse. You get ${s.dynamite === 1 ? 'one' : s.dynamite} each trip. It opens any rock, shakes ore loose, stuns anyone close and can bring loose ceilings down nearby.`, picture: boom }] : []),
-        { title: 'The last trip', text: 'The motherlode is uncovered, five chips of it down deep, and the mine floods from the bottom. Anything not in the cage at the bell is lost. If carts are cut, half their value is shared among everyone else aboard.', picture: flood },
+        { title: 'You see what your lamp shows', text: 'Your lamp shines a short way into rock. You can see ore that is close by, but hidden tunnels mostly stay dark. Rings at the edge of the screen show sounds, like digging, carts and blasts. A full cart can be heard four times as far away.', picture: hear },
+        ...(s.dynamite ? [{ title: 'Dynamite', text: `Press [Q] to drop a stick. It blows up after ${G.FUSE} seconds. You get ${s.dynamite === 1 ? 'one' : s.dynamite} each trip. It breaks any rock, knocks ore loose and stuns anyone close. It can also make loose ceilings fall nearby.`, picture: boom }] : []),
+        { title: 'The last trip', text: 'The motherlode shows up deep down. There are five pieces of it. The mine also fills with water from the bottom. Anything not in the cage at the bell is lost. If carts are cut, half of what they were worth is shared by everyone else in the cage.', picture: flood },
       ] },
     ],
     tips: [
-      'The richest veins near the surface lie between two claims, so expect company.',
-      'Getting in the cage protects you from rams for two seconds. Ramming people in it still spills their ore.',
-      'The leader is heard from farther away.',
-      'Gold and gems are likelier deep down and far from the shaft. So is missing the cage.',
-      'In a shaft, hold up or down and a side to slip into the next open passage.',
-      'Watch the scale over the cage before you step in. Being the heaviest only matters if it’s overloaded.',
-      'Dug yourself into a hole? Hold up against a wall and you’ll climb out.',
+      'The best ore near the top sits between two players’ starting spots, so expect company.',
+      'Getting in the cage keeps you safe from rams for two seconds. After that, a ram still spills your ore.',
+      'The player in the lead can be heard from farther away.',
+      'Gold and gems are more common deep down and far from the cage. It is also easier to miss the cage from there.',
+      'In a shaft, hold up or down plus left or right to slip into the next open tunnel.',
+      'Check the scale above the cage before you get in. Being the heaviest only matters if the cage is too heavy.',
+      'Stuck in a hole? Hold up against a wall to climb out.',
     ],
   };
 }
