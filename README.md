@@ -167,7 +167,7 @@ Chess for up to eight at once, or Bughouse: two against two, where every piece y
 
 <img src="games/paintball/icon.svg" width="64" height="64" alt="">
 
-Paintball, in first or third person, over four blocky maps full of tunnels, rooftops and ladders. Splat the other side, hold the hill, or capture their flag. Play it alone against robots for practice.
+Paintball, in first or third person, over five blocky maps full of tunnels, rooftops and ladders. Splat the other side, hold the hill, or capture their flag. Play it alone against robots for practice.
 
 - Click the game to play. WASD moves, the mouse looks, click fires, Space jumps, C or Shift crouches, R reloads, 1 to 3 or Q select from the hotbar (1 is the gun, 2 grenades, 3 sentries, and 1 again switches guns while there is a choice), right-click or F uses it (guns zoom in, grenades are thrown, sentries are placed), hold Tab for scores while playing. V goes from first person to third person, then to facing yourself, and round again (`behind.ts`). Zooming in is always first person, and balls always leave from your eye, so the crosshair moves to where one would land. Esc opens the menu, which has look speed, field of view and what you wear (Pro, Trooper or Rookie, kept on that device and seen by everyone; robots each wear one by their id); `[` and `]` change look speed while playing.
 - Controller: sticks move and look, RT fires, A jumps, B crouches, LT uses the selected item, LB selects the next, X reloads, Down changes the view, Y shows scores, the Menu button opens the menu, where left and right change what you wear. Touch: drag on the left to move and on the right to look, with buttons for the rest.
@@ -182,6 +182,7 @@ Paintball, in first or third person, over four blocky maps full of tunnels, roof
 - It draws with three.js. `client.ts` loads `arena.ts` and all it imports the first time the game is opened. Nothing else may import `arena.ts`, `scene.ts` or three.js, or everyone would download them.
 - Robots (`robot.ts`) play by the same physics and rules, and see, hear and turn like people. By default three join someone who is alone. They find their way with `nav.ts`, which is slow to work out, so a match does it a few milliseconds at a time and keeps it for every room. `bot.ts` is only for tests.
 - Each map has a song of recorded layers (`songs/`, made by `music/paintball`). The server's clock keeps everyone at the same moment of it, and `tension.ts` decides how many layers each player hears, from the state of the match, their streak, and the enemies near them. Its weights are at the top. Other games can do the same with `record` (`shared/client/stems.ts`) and `setIntensity` (`shared/client/audio.ts`).
+- Castle Creek is a large map (`isLarge` in `world.ts`): 320 by 280 m, with hills. On teams it seats 24 (`mostFor` in `rules.ts`), though a room still holds 8 people, so robots fill the rest. A surprise is only that map when there are at least 10 to play. On maps with hills, upstairs and underground are told by `lieAt`, not by height alone.
 - Light is baked into each map's corners when it loads (`bake.ts`), and its shadow map is drawn once. Maps are data: see [levels](games/paintball/levels/README.md). Their pieces are in `pieces/`, made with `kit.ts`. The host's options (`SETTINGS`) are in `rules.ts`.
 
 ## Last Cage Up

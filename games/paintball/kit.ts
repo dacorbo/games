@@ -1,8 +1,11 @@
 // Pieces maps are built from. x, z is a piece's middle and y its bottom unless said otherwise, and w, d its size along x and z.
 import { CAP, indexWorld, type Base, type Box, type Flag, type Ladder, type Lamp, type Palette, type Place, type Spawn, type Pad, type Stand, type Water, type World, type Zone } from './world.ts';
+import { CEILING } from './rules.ts';
 import { PLACES, type Surroundings } from './surroundings.ts';
 
 export const C = { red: '#f0503c', blue: '#2f7de0', yellow: '#ffcf3f', cream: '#f4ecd6', wood: '#c98d4d', dark: '#a96f38', stone: '#b9b4a8', stone2: '#a19c92', dirt: '#c9a468', ink: '#2d3142', leaf: '#3f9148', leaf2: '#4faa52', leaf3: '#66bd5c', trunk: '#8c5a35', steel: '#8d97a8', floor: '#b58955', green: '#3f9148', grass: '#78bd4e', grass2: '#83c957' };
+/** Grass up a hillside, and on its top. */
+const MID = ['#8bbf55', '#95c95e'], HIGH = ['#a3c066', '#adc970'];
 export const SUNNY: Palette = { sky: '#7fd0f2', fog: '#a5def2', ground: C.grass, sun: '#fff0cf', hemiSky: '#e4f6ff', hemiGround: '#8aa05a' };
 export type Side = 'n' | 's' | 'e' | 'w';
 export type Axis = 'x' | 'z';
@@ -103,6 +106,9 @@ export class Kit {
   /** The ground before anything was dug under it, and its colour. */
   private top: Float64Array;
   private skin: (string | undefined)[];
+  /** Landforms put down so far, and the lie of the land once they have been made into ground. */
+  private forms: { order: number; at: (x: number, z: number, h: number) => number }[] = [];
+  private lie: Float64Array | undefined;
   private frame: { x: number; z: number; y: number; turn: number } | null = null;
 
   constructor(o: KitOptions) {
@@ -138,10 +144,36 @@ export class Kit {
   /** A box `t` thick and `l` long running along an axis. */
   private bar(ax: Axis, l: number, h: number, t: number, c: string, x: number, y: number, z: number, f: Flags = {}) { return ax === 'x' ? this.box(l, h, t, c, x, y, z, f) : this.box(t, h, l, c, x, y, z, f); }
 
+  // ---- The lie of the land
+
+  /** Shapes the land, from how high it is so far at each place. Those of a lower order go first. Only before anything else is put down. */
+  form(order: number, at: (x: number, z: number, h: number) => number) {
+    if (this.lie) throw new Error('The land is shaped before anything stands on it');
+    const { x, z, turn } = this.frame ?? { x: 0, z: 0, turn: 0 };
+    this.forms.push({ order, at: (a, b, h) => { const [i, j] = spin(a - x, b - z, (4 - turn) % 4); return at(i, j, h); } });
+  }
+  /** Makes the landforms into ground: in steps of half a metre, none of them too high to walk up, and level with the country beyond along the fence. */
+  private settle() {
+    const { w, d, h } = this, forms = this.forms.sort((a, b) => a.order - b.order), lie = new Float64Array(w * d);
+    this.forms = [];
+    for (let k = 0; k < d; k++) for (let i = 0; i < w; i++) {
+      const edge = Math.min(i, k, w - 1 - i, d - 1 - k);
+      let y = 0;
+      for (const f of forms) y = f.at(i + 0.5 - w / 2, k + 0.5 - d / 2, y);
+      lie[k * w + i] = Math.round(Math.max(0, Math.min(y, (edge - 2) * 0.4)) * 2);
+    }
+    // Two sweeps bring every place down to within a step of its neighbours.
+    for (let c = 0; c < w * d; c++) { if (c % w) lie[c] = Math.min(lie[c], lie[c - 1] + 1); if (c >= w) lie[c] = Math.min(lie[c], lie[c - w] + 1); }
+    for (let c = w * d - 1; c >= 0; c--) { if (c % w < w - 1) lie[c] = Math.min(lie[c], lie[c + 1] + 1); if (c < w * d - w) lie[c] = Math.min(lie[c], lie[c + w] + 1); }
+    for (let c = 0; c < w * d; c++) h[c] = this.top[c] = lie[c] /= 2;
+    this.lie = lie;
+  }
+
   // ---- Ground
 
   private cell(x: number, z: number) {
     const f = this.frame;
+    if (this.forms.length) this.settle();
     // By the middle of the column, which stays inside it however it is turned.
     if (f) [x, z] = spin(Math.floor(x) + 0.5, Math.floor(z) + 0.5, f.turn), x += f.x, z += f.z;
     const i = Math.floor(x + this.w / 2), k = Math.floor(z + this.d / 2);
@@ -162,13 +194,15 @@ export class Kit {
     for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) {
       const i = this.cell(x, z);
       if (i < 0) continue;
-      this.h[i] = this.top[i] = typeof h === 'number' ? h : h(x, z);
+      this.h[i] = this.top[i] = (typeof h === 'number' ? h : h(x, z)) + this.ground0;
       if (c) this.skin[i] = c;
     }
   }
-  private lower(x: number, z: number, h: number, c: string) { const i = this.cell(x, z); if (i >= 0 && this.h[i] > h) { this.h[i] = h; this.dug[i] = c; } }
+  /** What depths are measured from. */
+  private get ground0() { return this.frame?.y ?? 0; }
+  private lower(x: number, z: number, h: number, c: string) { h += this.ground0; const i = this.cell(x, z); if (i >= 0 && this.h[i] > h) { this.h[i] = h; this.dug[i] = c; } }
   /** Covers columns with ground you can walk on, over something dug. The ground that was there, unless a height is given. */
-  roof(x0: number, z0: number, x1: number, z1: number, top?: number, lining = this.o.lining ?? '#9c7647') { for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) { const i = this.cell(x, z); if (i >= 0) this.roofed[i] = { top: top ?? this.top[i], lining }; } }
+  roof(x0: number, z0: number, x1: number, z1: number, top?: number, lining = this.o.lining ?? '#9c7647') { for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) { const i = this.cell(x, z); if (i >= 0) this.roofed[i] = { top: top === undefined ? this.top[i] : top + this.ground0, lining }; } }
   /** Opens a roof back up. */
   unroof(x0: number, z0: number, x1: number, z1: number) { for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) { const i = this.cell(x, z); if (i >= 0) this.roofed[i] = undefined; } }
 
@@ -180,7 +214,7 @@ export class Kit {
       for (let v = at - w / 2; v < at + w / 2; v++) {
         const [x, z] = ax === 'x' ? [u, v] : [v, u];
         // Where a ramp runs into something already roofed, the roof goes, or there would be no headroom.
-        if (roofed) this.roof(x, z, x + 1, z + 1, top, lining); else if (n(u) < depth || gaps.length) this.unroof(x, z, x + 1, z + 1);
+        if (roofed && !(this.lie && this.surface(x, z) + depth < 2.3)) this.roof(x, z, x + 1, z + 1, top, lining); else if (n(u) < depth || gaps.length) this.unroof(x, z, x + 1, z + 1);
         this.lower(x, z, -n(u), c);
       }
     }
@@ -451,7 +485,7 @@ export class Kit {
 
   // ---- Finishing
 
-  /** Builds round 0, 0 and puts it down turned clockwise, as seen from above, by quarters. Ground is dug as deep as it says, whatever `y` is. Keep x and z to whole metres for anything that digs. */
+  /** Builds round 0, 0 and puts it down turned clockwise, as seen from above, by quarters. Ground is dug that far below `y`. Keep x and z to whole metres for anything that digs. */
   placed(x: number, y: number, z: number, turn: number, f: () => void) {
     if (this.frame) throw new Error('Already placing something');
     const lists = [this.boxes, this.ladders, this.waters, this.bases] as Span[][], points = [this.lamps, this.flags, this.spawns, this.scattered, this.stands, this.pads] as Spot[][];
@@ -468,11 +502,13 @@ export class Kit {
     const put = (p: Spot) => { [p.x, p.z] = spin(p.x, p.z, q); p.x += x; p.y += y; p.z += z; if (p.yaw !== undefined) p.yaw -= q * Math.PI / 2; };
     points.forEach((l, i) => l.slice(at[i]).forEach(put));
     if (this.hill && this.hill !== hill) { put(this.hill); if (q % 2) [this.hill.w, this.hill.d] = [this.hill.d, this.hill.w]; }
-    for (const t of this.timbers.slice(timbers)) { const [a, b] = t.ax === 'x' ? spin(t.u, t.v, q) : spin(t.v, t.u, q); if (q % 2) t.ax = t.ax === 'x' ? 'z' : 'x'; [t.u, t.v] = t.ax === 'x' ? [x + a, z + b] : [z + b, x + a]; }
+    for (const t of this.timbers.slice(timbers)) { const [a, b] = t.ax === 'x' ? spin(t.u, t.v, q) : spin(t.v, t.u, q); t.floor += y; if (q % 2) t.ax = t.ax === 'x' ? 'z' : 'x'; [t.u, t.v] = t.ax === 'x' ? [x + a, z + b] : [z + b, x + a]; }
   }
-  private colour(c: number) { const g = this.o.ground ?? [C.grass, C.grass2], { w, d } = this; return this.skin[c] ?? g[(Math.floor((c % w - w / 2) / 4) + Math.floor((Math.floor(c / w) - d / 2) / 4)) & 1]; }
+  private colour(c: number) { const g = this.o.ground ?? [C.grass, C.grass2], { w, d } = this; const lift = this.lie?.[c] ?? 0, G = lift >= 9 ? HIGH : lift >= 4.5 ? MID : g;
+    return this.skin[c] ?? G[(Math.floor((c % w - w / 2) / 4) + Math.floor((Math.floor(c / w) - d / 2) / 4)) & 1]; }
   /** The finished map: fills in roofs, timbers, the fence and what is beyond it. */
   done(): World {
+    if (this.forms.length) this.settle();
     const { name, soil = '#9c7647', palette = SUNNY, land } = this.o;
     if (!this.hill) throw new Error(`${name} has no hill`);
     const { w, d } = this, n = w * d;
@@ -480,7 +516,9 @@ export class Kit {
     for (let c = 0; c < n; c++) { cap[c] = this.dug[c] ?? this.colour(c); soils[c] = soil; }
     const covered = (c: number) => { const r = this.roofed[c]; return r && this.h[c] < r.top - CAP ? r : undefined; };
     // How low a roof hangs: below any ground beside it that is lower, or its edge would show there, while there is headroom.
-    const under = (c: number) => { const { top } = this.roofed[c]!; return Math.min(top, ...[c - 1, c + 1, c - w, c + w].filter(i => i >= 0 && i < n && this.top[i] - CAP >= this.h[c] + 1.8).map(i => this.top[i])) - CAP; };
+    // And under a hill, no higher than a tunnel is.
+    const under = (c: number) => Math.min(hung(c), this.lie ? this.h[c] + 3.65 : Infinity);
+    const hung = (c: number) => { const { top } = this.roofed[c]!; return Math.min(top, ...[c - 1, c + 1, c - w, c + w].filter(i => i >= 0 && i < n && this.top[i] - CAP >= this.h[c] + 1.8).map(i => this.top[i])) - CAP; };
     // Roofs are one layer of ground over one of lining, merged into as few boxes as the colours allow.
     this.merge(c => covered(c) && `${covered(c)!.top}|${this.colour(c)}`, (x0, z0, x1, z1, k) => { const [top, col] = k.split('|'); this.span(x0, +top - 0.12, z0, x1, +top, z1, col); });
     this.merge(c => covered(c) && `${covered(c)!.top}|${covered(c)!.lining}|${under(c)}`, (x0, z0, x1, z1, k) => { const [top, col, low] = k.split('|'); this.span(x0, +low, z0, x1, +top - 0.12, z1, col); });
@@ -511,7 +549,7 @@ export class Kit {
     }
     const clouds = [], far = Math.max(85, w * 0.95);
     for (let i = 0; i < 10; i++) { const a = (i + this.rnd(0, 0.7)) * 0.628; clouds.push({ x: Math.cos(a) * far, y: 26 + this.rnd(0, 12), z: Math.sin(a) * far, k: this.rnd(1.1, 1.7) }); }
-    return indexWorld({ name, w, d, terrain: { w, d, h: this.h, cap, soil: soils }, boxes: this.boxes, ladders: this.ladders, water: this.waters, lamps: this.lamps, flags: this.flags, zone: this.hill, spawns: this.spawns, scattered: this.scattered, bases: this.bases, stands: this.stands, pads: this.pads, palette, backdrop: { trees, clouds, land, ground: this.o.ground ?? [C.grass, C.grass2] } });
+    return indexWorld({ name, w, d, terrain: { w, d, h: this.h, cap, soil: soils, ...(this.lie ? { lie: this.lie } : {}) }, boxes: this.boxes, ladders: this.ladders, water: this.waters, lamps: this.lamps, flags: this.flags, zone: this.hill, spawns: this.spawns, scattered: this.scattered, bases: this.bases, stands: this.stands, pads: this.pads, palette, backdrop: { trees, clouds, land, ground: this.o.ground ?? [C.grass, C.grass2] }, ceiling: CEILING + (this.lie ? this.lie.reduce((a, v) => Math.max(a, v), 0) : 0) });
   }
   /** Rectangles of columns that share a key. */
   private merge(key: (c: number) => string | undefined, put: (x0: number, z0: number, x1: number, z1: number, k: string) => void) {

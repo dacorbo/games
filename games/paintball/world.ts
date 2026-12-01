@@ -19,7 +19,7 @@ export type Box = {
   rx?: number; ry?: number; rz?: number;
 };
 /** Columns one metre square, row by row from the northwest corner: index (z + d/2) * w + (x + w/2). The cap is the top CAP metres. */
-export type Terrain = { w: number; d: number; h: Float64Array; cap: string[]; soil: string[] };
+export type Terrain = { w: number; d: number; h: Float64Array; cap: string[]; soil: string[]; /** How the land lay before anything was dug, on a map with hills. Without it that is flat at 0. */ lie?: Float64Array };
 /** Soil is drawn from the cap down to BEDROCK. */
 export const CAP = 0.35, BEDROCK = -8;
 /** The space you climb in: just in front of the rungs, which face along (nx, nz). Walk at them to climb. `y1` is the top floor. */
@@ -49,6 +49,8 @@ export type WorldData = {
   name: string; w: number; d: number;
   terrain: Terrain; boxes: Box[]; ladders: Ladder[]; water: Water[]; lamps: Lamp[]; flags: Flag[];
   zone: Zone; spawns: Spawn[]; /** Where everyone comes in without teams: all over the map, outdoors. */ scattered: Place[]; bases: Base[]; stands: Stand[]; pads: Pad[]; palette: Palette; backdrop: Backdrop;
+  /** The highest the helicopter goes. */
+  ceiling: number;
 };
 /** Boxes by the one metre column they touch: ids[start[c]] to ids[start[c + 1] - 1]. `b` holds x0 y0 z0 x1 y1 z1 for each, and decoration isn't in it. */
 type Grid = { start: Int32Array; ids: Int32Array; b: Float64Array; see: Uint8Array };
@@ -77,6 +79,14 @@ export function groundAt(w: World, x: number, z: number): number {
   const i = Math.floor(x + w.w / 2), k = Math.floor(z + w.d / 2);
   return i < 0 || k < 0 || i >= w.w || k >= w.d ? 0 : w.terrain.h[k * w.w + i];
 }
+
+/** How the land lies there, whatever is dug in it. What is upstairs or underground is so by this. */
+export function lieAt(w: World, x: number, z: number): number {
+  const { lie } = w.terrain, i = Math.floor(x + w.w / 2), k = Math.floor(z + w.d / 2);
+  return !lie || i < 0 || k < 0 || i >= w.w || k >= w.d ? 0 : lie[k * w.w + i];
+}
+/** A map for large teams, with far to go. */
+export const isLarge = (w: { w: number; d: number }) => w.w * w.d > 40_000;
 
 /** Whether anything that stops players reaches into this box. Touching doesn't count. */
 export function overlaps(w: World, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {

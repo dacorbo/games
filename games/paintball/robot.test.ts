@@ -7,6 +7,7 @@ import { HOLD, plain, SKILLS, type Crew } from './robot.ts';
 import { skillOf, temperOf } from './temper.ts';
 import { guideOf } from './nav.ts';
 import { MAPS, worldOf } from './maps/index.ts';
+import { isLarge, lieAt } from './world.ts';
 import { testYard } from './maps/test-yard.ts';
 import { Kit } from './kit.ts';
 import type { Kind } from './plan.ts';
@@ -209,7 +210,7 @@ test('three minutes of robots on every map: never stuck, never firing at someone
   for (const [map] of MAPS.entries()) {
     const w = worldOf(map);
     await learn(w);
-    const { m } = setup(1, { map, mode: map % 2 ? G.FREE_FOR_ALL : G.TEAM_BATTLE, robots: 7, minutes: 3 }, w, map + 2), crew = (m as unknown as { crew: { steps(p: unknown): { k: K.Control }[]; robots: Map<number, { foe: number; waiting: boolean; skill: { turn: number } }> } }).crew, steps = crew.steps.bind(crew);
+    const { m } = setup(1, { map, mode: map % 2 ? G.FREE_FOR_ALL : G.TEAM_BATTLE, robots: isLarge(w) ? 23 : 7, minutes: 3 }, w, map + 2), crew = (m as unknown as { crew: { steps(p: unknown): { k: K.Control }[]; robots: Map<number, { foe: number; waiting: boolean; skill: { turn: number } }> } }).crew, steps = crew.steps.bind(crew);
     const yaws = new Map<number, [number, number]>();
     crew.steps = p0 => {
       const p = p0 as PaintballMatch['players'][number], s = steps(p), k = s[0].k, was = yaws.get(p.id);
@@ -227,7 +228,8 @@ test('three minutes of robots on every map: never stuck, never firing at someone
       if (t % 10) continue;
       for (const p of m.players) if (p.bot && p.alive) {
         const b = p.body, q = at.get(p.id), r = crew.robots.get(p.id)!;
-        if (b.y < -1.3) under++; else if (b.y > 1.3) up++;
+        const h = b.y - lieAt(w, b.x, b.z);
+        if (h < -1.3) under++; else if (h > 1.3) up++;
         // Standing still on purpose is no more than a hold at a time. Only a robot that means to go somewhere can be stuck.
         if (r.waiting) { const s = stood.get(p.id) ?? t; stood.set(p.id, s); assert.ok(t - s < G.ticks(HOLD + 1), `${w.name}: ${p.bot} stood at ${b.x}, ${b.y}, ${b.z} for ${(t - s) / 60} s`); } else stood.delete(p.id);
         if (!q || q.life !== p.life || r.foe || r.waiting || Math.hypot(b.x - q.x, b.y - q.y, b.z - q.z) > 1.5) at.set(p.id, { x: b.x, y: b.y, z: b.z, life: p.life, t });

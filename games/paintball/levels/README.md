@@ -11,6 +11,7 @@ One JSON file each, listed in `../maps/index.ts`. A level is its size in metres 
 - `turn` is quarter turns clockwise, as seen from above. A piece's front is to the south until it is turned.
 - `y` is what it stands on. Leave it out for things on the ground. Anything underground or upstairs needs one.
 - `set` changes any of the piece's fields. The pieces and their fields are in `../pieces/`.
+- Landforms (`hill`, `ridge`, `rolling-ground`, `valley`, `level-ground`) shape the land before anything else. Heights add up, then valleys cut through them, then ground is levelled. The result is in half metre steps that can always be walked up, and comes down to 0 at the fence. Give a digging piece the `y` of the ground it is dug from. A tunnel through a hill is roofed wherever there is headroom, and open where it comes out.
 - Ground is made first, then what is dug under it, then what joins the two, then the rest, so order matters only among those.
 - Tunnels and rooms join wherever they overlap, and take the ground above them as their roof. Nothing can be dug under anything else dug.
 

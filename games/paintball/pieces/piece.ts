@@ -26,8 +26,8 @@ type Values<F extends Fields> = { [K in keyof F]: F[K]['is'] };
 /** `both` joins the two layers. `marker` has no body in the game. */
 export type Layer = 'ground' | 'underground' | 'both' | 'marker';
 /** In the order they are built, so that what order a level lists them in matters only within one. */
-const PHASES = ['Terrain and water', 'Underground', 'Connectors'];
-export const GROUPS = ['Buildings', 'Building parts', 'Furniture', 'Walls and forts', 'Getting about', 'Cover and props', 'Nature and rock', 'Terrain and water', 'Underground', 'Connectors', 'Mine and sewer dressing', 'Lights', 'Landmarks', 'Gameplay markers'] as const;
+const PHASES = ['Landforms', 'Terrain and water', 'Underground', 'Connectors'];
+export const GROUPS = ['Buildings', 'Building parts', 'Furniture', 'Walls and forts', 'Getting about', 'Cover and props', 'Nature and rock', 'Landforms', 'Terrain and water', 'Underground', 'Connectors', 'Mine and sewer dressing', 'Lights', 'Landmarks', 'Gameplay markers'] as const;
 export type Piece = {
   id: string; name: string; group: typeof GROUPS[number]; layer: Layer;
   fields: Fields;

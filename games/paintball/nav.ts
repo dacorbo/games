@@ -1,7 +1,7 @@
 // Works out where feet can get to, with the real limits of physics.ts. Robots find their way with it, and tests check the maps with it. It is slow work, so a match does it in slices.
 import * as G from './rules.ts';
 import * as K from './protocol.ts';
-import { type Base, type Ladder, overlaps, type World } from './world.ts';
+import { type Base, isLarge, type Ladder, lieAt, overlaps, type World } from './world.ts';
 import { type Body, fits } from './physics.ts';
 
 export type Move = 'walk' | 'jump' | 'drop' | 'ladder' | 'leap';
@@ -188,7 +188,7 @@ export function check(world: World, { cell = 0.5, min = 4, nav = buildNav(world,
     if (n.off[i]) continue;
     nodes++; reached += reach[i];
     if (!reach[i]) lost.push(i);
-    const level = n.y[i] < -1.3 ? 'under' : n.y[i] > 1.3 ? 'up' : 'ground', x = Math.floor(n.x[i] / 8) * 8, z = Math.floor(n.z[i] / 8) * 8, k = `${level} ${x} ${z}`;
+    const up = n.y[i] - lieAt(world, n.x[i], n.z[i]), level = up < -1.3 ? 'under' : up > 1.3 ? 'up' : 'ground', x = Math.floor(n.x[i] / 8) * 8, z = Math.floor(n.z[i] / 8) * 8, k = `${level} ${x} ${z}`;
     const a = areas.get(k) ?? { level, x, z, n: 0, reached: 0, fraction: 0 };
     a.n++; a.reached += reach[i]; a.fraction = a.reached / a.n; areas.set(k, a);
   }
@@ -233,7 +233,8 @@ export function* pathSteps(n: Nav, from: number, to: number, { g, came, f, done 
   if (from < 0 || to < 0) return null;
   g.fill(Infinity); came.fill(-1); f.fill(0); done.fill(0);
   const heap: number[] = [from];
-  const h = (i: number) => Math.hypot(n.x[i] - n.x[to], n.z[i] - n.z[to]);
+  // Over long ways it needn't be quite the quickest, or finding it takes too long.
+  const keen = isLarge(n.world) ? 1.15 : 1, h = (i: number) => keen * Math.hypot(n.x[i] - n.x[to], n.z[i] - n.z[to]);
   const push = (i: number) => { heap.push(i); let k = heap.length - 1; while (k) { const p = (k - 1) >> 1; if (f[heap[p]] <= f[heap[k]]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; } };
   const pop = () => {
     const top = heap[0], last = heap.pop()!;
@@ -337,7 +338,7 @@ function* guideSteps(w: World): Generator<void, Guide> {
   for (const s of w.spawns) starts.push(nodeAt(nav, s.x, s.y, s.z));
   const reach = yield* floodSteps(nav, starts), home = yield* floodSteps(nav, starts, true);
   const under: number[] = [], ground: number[] = [], up: number[] = [], good = new Uint8Array(nav.x.length);
-  for (let i = 0; i < nav.x.length; i++) if (reach[i] && home[i] && !w.bases.some(q => inside(q, nav, i, R))) { good[i] = 1; if (!nav.off[i] && !nav.low[i]) (nav.y[i] < -1.3 ? under : nav.y[i] > 1.3 ? up : ground).push(i); }
+  for (let i = 0; i < nav.x.length; i++) if (reach[i] && home[i] && !w.bases.some(q => inside(q, nav, i, R))) { good[i] = 1; if (!nav.off[i] && !nav.low[i]) { const h = nav.y[i] - lieAt(w, nav.x[i], nav.z[i]); (h < -1.3 ? under : h > 1.3 ? up : ground).push(i); } }
   return { nav, under, ground, up, good };
 }
 function* floodSteps(n: Nav, from: number[], back = false): Generator<void, Uint8Array> {

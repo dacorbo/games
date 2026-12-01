@@ -44,10 +44,21 @@ function daylight(w: World, x: number, y: number, z: number, f: number) {
   // Under cover it is never pitch dark.
   return 0.26 + 0.74 * Math.pow(s, 0.65);
 }
+const grids = new WeakMap<World, World['lamps'][]>();
+/** The lamps that might reach a place, by squares as wide as a lamp reaches. */
+function lampsNear(w: World, x: number, z: number) {
+  const nx = Math.ceil(w.w / LAMP_FAR), nz = Math.ceil(w.d / LAMP_FAR), at = (v: number, half: number, n: number) => Math.max(0, Math.min(n - 1, Math.floor((v + half) / LAMP_FAR)));
+  let g = grids.get(w);
+  if (!g) {
+    grids.set(w, g = Array.from({ length: nx * nz }, () => []));
+    for (const l of w.lamps) { const i = at(l.x, w.w / 2, nx), k = at(l.z, w.d / 2, nz); for (let b = Math.max(0, k - 1); b <= Math.min(nz - 1, k + 1); b++) for (let a = Math.max(0, i - 1); a <= Math.min(nx - 1, i + 1); a++) g[b * nx + a].push(l); }
+  }
+  return g[at(z, w.d / 2, nz) * nx + at(x, w.w / 2, nx)];
+}
 const lit: [number, number, number] = [0, 0, 0];
 function lamplight(w: World, x: number, y: number, z: number, f: number) {
   lit[0] = lit[1] = lit[2] = 0;
-  for (const l of w.lamps) {
+  for (const l of lampsNear(w, x, z)) {
     const dx = l.x - x, dy = l.y - y, dz = l.z - z, d2 = dx * dx + dy * dy + dz * dz;
     if (d2 > LAMP_FAR * LAMP_FAR) continue;
     const d = Math.sqrt(d2) || 1e-3, cos = f < 0 ? 0.6 : (NX[f] * dx + NY[f] * dy + NZ[f] * dz) / d;
@@ -116,7 +127,7 @@ export function* bake(w: World): Generator<number, Scene> {
     let px = x + ox, py = y + oy, pz = z + oz;
     const a = Math.min(0.02 / l, 1); px += (mx - x) * a; py += (my - y) * a; pz += (mz - z) * a;
     for (let i = 1; i <= 4 && inside(w, px, py, pz); i++) { const u = Math.min(0.9, i * 0.13 / l); px = x + ox + (mx - x) * u; py = y + oy + (my - y) * u; pz = z + oz + (mz - z) * u; }
-    const key = ((((Math.round(px * 20) + 2048) * 4096 + Math.round(py * 20) + 1024) * 4096) + Math.round(pz * 20) + 2048) * 6 + f, was = cache.get(key);
+    const key = ((((Math.round(px * 20) + 4096) * 4096 + Math.round(py * 20) + 1024) * 8192) + Math.round(pz * 20) + 4096) * 6 + f, was = cache.get(key);
     if (was !== undefined) return was;
     let ao = 0, of = 0;
     for (const [a, b, o] of NEAR) {

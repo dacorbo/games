@@ -4,7 +4,9 @@ import type { Input } from './wire.ts';
 import { TICK, defaultsOf, type GameInfo, type Setting } from '../../shared/protocol.ts';
 
 /** In the order of MAPS in maps/index.ts. */
-export const MAP_NAMES = ['Old Town', 'Red Rock Quarry', 'Fort Paintball', 'Mill Creek'];
+export const MAP_NAMES = ['Old Town', 'Red Rock Quarry', 'Fort Paintball', 'Mill Creek', 'Castle Creek'];
+/** Which of them is for large teams. A surprise is only that one when there are as many as it wants. */
+export const LARGE = 4, LARGE_FROM = 10;
 export const SETTINGS = {
   mode: { label: 'Mode', value: 0, options: [[0, 'Team Battle'], [1, 'Free-for-All'], [2, 'Capture the Hill'], [3, 'King of the Hill'], [4, 'Capture the Flag']] },
   map: { label: 'Map', value: -1, options: [[-1, 'Surprise me'], ...MAP_NAMES.map((n, i): [number, string] => [i, n])] },
@@ -12,7 +14,7 @@ export const SETTINGS = {
   minutes: { label: 'Match length', value: 5, options: [[3, '3 min'], [5, '5 min'], [8, '8 min'], [10, '10 min']] },
   goal: { label: 'Score to win', value: 0, options: [[0, 'No limit'], [10, '10'], [25, '25'], [50, '50']] },
   respawn: { label: 'Respawn', value: 5, options: [[3, '3 sec'], [5, '5 sec']] },
-  robots: { label: 'Robots', value: -1, options: [[-1, '3, only when alone'], [0, 'None'], [1, '1'], [2, '2'], [3, '3'], [5, '5'], [7, '7']] },
+  robots: { label: 'Robots', value: -1, options: [[-1, 'A few, only when alone'], [0, 'None'], [1, '1'], [2, '2'], [3, '3'], [5, '5'], [7, '7'], [11, '11 on the large map'], [15, '15 on the large map'], [23, '23 on the large map']] },
   skill: { label: 'Robots are', value: 1, options: [[0, 'Easy'], [1, 'Normal'], [2, 'Hard']] },
   copter: { label: 'Helicopter, on teams', value: 1, options: [[1, 'On'], [0, 'Off']] },
   friendly: { label: 'Friendly fire', value: 0, options: [[0, 'Off'], [1, 'On']] },
@@ -22,7 +24,7 @@ export const defaults = () => defaultsOf(SETTINGS) as Settings;
 export const INFO: GameInfo = {
   id: 'paintball', name: 'Paintball', players: [1, 8], settings: SETTINGS,
   tagline: 'Blocky paintball on a sunny day.',
-  about: 'First-person paintball over four blocky maps full of tunnels, rooftops and ladders. Splat the other side, hold the hill, or capture their flag. Teams or everyone for themselves, and alone you can practice against robots or just look around.',
+  about: 'First-person paintball over five blocky maps full of tunnels, rooftops and ladders, one of them huge, with hills and valleys for two big teams. Splat the other side, hold the hill, or capture their flag. Teams or everyone for themselves, and alone you can practice against robots or just look around.',
 };
 
 export const TEAM_BATTLE = 0, FREE_FOR_ALL = 1, CAPTURE_HILL = 2, KING_HILL = 3, CAPTURE_FLAG = 4;
@@ -34,10 +36,12 @@ export const isFlag = (mode: number) => mode === CAPTURE_FLAG;
 export const goalOf = (s: Settings) => isFlag(s.mode) ? s.goal / 5 : s.goal * (isHill(s.mode) ? 4 : 1);
 
 /** How many robots play when a match starts with this many people. */
-export const MOST = 8;
-export const robotsFor = (s: Settings, people: number) => Math.min(Math.max(0, MOST - people), s.robots < 0 ? (people === 1 ? 3 : 0) : s.robots);
+export const MOST = 8, MOST_LARGE = 24;
+/** How many may play. Only a large map has room for more, and without teams there are only so many colours. */
+export const mostFor = (large: boolean, mode: number) => (large && isTeams(mode) ? MOST_LARGE : MOST);
+export const robotsFor = (s: Settings, people: number, large = s.map === LARGE) => Math.min(Math.max(0, mostFor(large, s.mode) - people), s.robots < 0 ? (people > 1 ? 0 : large ? 11 : 3) : s.robots);
 /** Robots have ids from -1 down. */
-export const ROBOTS = ['Chalk', 'Pudding', 'Biscuit', 'Sprinkler', 'Deck Chair', 'Lemonade', 'Picnic', 'Wheelbarrow'];
+export const ROBOTS = ['Chalk', 'Pudding', 'Biscuit', 'Sprinkler', 'Deck Chair', 'Lemonade', 'Picnic', 'Wheelbarrow', 'Marmalade', 'Hammock', 'Crumpet', 'Kettle', 'Thimble', 'Gravel', 'Parsnip', 'Doormat', 'Trellis', 'Custard', 'Bobbin', 'Wicket', 'Turnip', 'Lantern', 'Pickle', 'Teapot'];
 
 /** Team 0 is red and team 1 blue, as are spawn sides. Solo players are team -1. */
 export const RED = 0, BLUE = 1, SOLO = -1;

@@ -531,3 +531,19 @@ test('someone else arriving does not start a browser over, but missing anything 
   assert.ok(v.full && K.keptUp(was, seen, v)); assert.ok(!K.keptUp(was, v.full!.last - 1, v)); assert.ok(!K.keptUp(null, seen, v));
   assert.ok(!K.keptUp({ ...was, tick: v.tick + 1 }, seen, v), 'a new match');
 });
+
+test('the large map seats two teams of twelve, evenly, and gives robots’ places up to people', () => {
+  const t = testMatch(paintball, 1, { map: G.LARGE, robots: 23, mode: G.TEAM_BATTLE }), { m } = t;
+  const sides = () => [0, 1].map(s => m.players.filter(p => p.team === s).length);
+  assert.deepEqual(sides(), [12, 12]);
+  assert.equal(new Set(m.players.map(p => p.bot)).size, 24);
+  t.join(); assert.deepEqual(sides(), [12, 12]);
+  assert.equal(m.seats.people.length, 2);
+  // Without teams there are only so many colours, and the other maps have only so much room.
+  assert.equal(testMatch(paintball, 1, { map: G.LARGE, robots: 23, mode: G.FREE_FOR_ALL }).m.players.length, 8);
+  assert.equal(testMatch(paintball, 1, { map: 0, robots: 23, mode: G.TEAM_BATTLE }).m.players.length, 8);
+});
+test('a surprise is the large map only for a crowd', () => {
+  const on = (n: number, robots: number) => new Set(Array.from({ length: 60 }, (_, seed) => testMatch(paintball, n, { map: -1, robots }, { seed: seed + 1 }).m.map));
+  assert.ok(!on(2, 7).has(G.LARGE)); assert.ok(!on(1, -1).has(G.LARGE)); assert.ok(on(3, 11).has(G.LARGE));
+});

@@ -62,3 +62,31 @@ test('a tunnel under a creek keeps the bed over it, with headroom', () => {
   const bed = w.boxes.filter(b => !b.deco && b.x0 < 0.5 && b.x1 > 0.5 && b.z0 < 0.5 && b.z1 > 0.5 && b.y1 < -0.3);
   assert.ok(Math.max(...bed.map(b => b.y1)) === -1.3 && Math.min(...bed.map(b => b.y0)) > -4 + G.TALL);
 });
+
+const hills = (...pieces: Level['pieces']) => buildLevel({ ...bare(...pieces), w: 80, d: 80 });
+test('hills can be walked up anywhere, meet the fence level, and stand in steps', () => {
+  const w = hills({ piece: 'hill', x: 0, z: 0, set: { h: 16, w: 50, d: 40 } }, { piece: 'hill', x: 38, z: 0, set: { h: 10 } }, { piece: 'level-ground', x: -20, z: 10, set: { h: 9, skirt: 1 } }), { h, lie } = w.terrain;
+  assert.deepEqual(h, lie);
+  for (let k = 0; k < 80; k++) for (let i = 0; i < 80; i++) {
+    const c = k * 80 + i;
+    assert.equal(h[c] * 2 % 1, 0);
+    if (i < 79) assert.ok(Math.abs(h[c] - h[c + 1]) <= 0.5); if (k < 79) assert.ok(Math.abs(h[c] - h[c + 80]) <= 0.5);
+    if (!i || !k || i === 79 || k === 79) assert.equal(h[c], 0);
+  }
+  assert.ok(Math.max(...h) > 8); assert.equal(w.ceiling, G.CEILING + Math.max(...h));
+});
+test('a valley cuts through hills whatever order they are listed in, and what is put on a hill stands on it', () => {
+  const l = [{ piece: 'hill', x: 0, z: 0, set: { h: 8 } }, { piece: 'valley', x: 0, z: 0, set: { w: 8 } }, { piece: 'crate', x: 0, z: 12 }];
+  const [a, b] = [l, [...l].reverse()].map(p => hills(...p));
+  assert.deepEqual(a.terrain.h, b.terrain.h);
+  assert.equal(a.terrain.lie![40 * 80 + 40], 0);
+  const c = a.boxes.find(q => q.off && Math.abs(q.x0 + 0.7) < 1e-9)!;
+  assert.ok(c.y0 > 0.5 && c.y0 === a.terrain.lie![52 * 80 + 40]);
+});
+test('a tunnel through a hill has a roof where there is room for one, and is open where it comes out', () => {
+  const w = hills({ piece: 'hill', x: 0, z: 0, set: { w: 50, d: 40, h: 8 } }, { piece: 'tunnel', x: 0, z: 0, y: 4, set: { l: 60 } });
+  const over = (x: number) => w.boxes.filter(b => !b.deco && b.x0 <= x && b.x1 >= x && b.z0 <= 0.5 && b.z1 >= 0.5 && b.y1 > 1.5);
+  assert.ok(over(0.5).length && Math.min(...over(0.5).map(b => b.y0)) > 1 + G.TALL);
+  for (let x = -29.5; x < 30; x++) for (const b of over(x)) assert.ok(b.y0 > 1 + G.TALL, `${x}: ${b.y0}`);
+  assert.equal(w.terrain.h[40 * 80 + 40], 1); assert.equal(w.terrain.h[40 * 80 + 12], w.terrain.lie![40 * 80 + 12]);
+});

@@ -62,6 +62,7 @@ function measure(q: Piece, set?: Record<string, unknown>): Shape {
   const unroof = k.unroof.bind(k);
   k.unroof = (x0, z0, x1, z1) => { opened.push([x0, z0, x1, z1]); unroof(x0, z0, x1, z1); };
   try { k.placed(0, 0, 0, 0, () => q.build(k, set)); } catch { /* a piece that can't be built alone, such as a hatch, still has what it made */ }
+  k.surface(0, 0); // shapes any land it has
   const rects: Rect[] = [...opened], points: [number, number][] = [];
   let y0 = 0, y1 = 0;
   for (const b of [...k.boxes, ...k.ladders, ...k.waters.map(w => ({ ...w, y0: w.y, y1: w.y })), ...k.bases]) {

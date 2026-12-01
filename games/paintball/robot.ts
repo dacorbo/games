@@ -6,7 +6,7 @@ import * as K from './protocol.ts';
 import * as P from './physics.ts';
 import { fits, eyeOf, type Body } from './physics.ts';
 import { guideOf, nodeAt, pathSteps, scratch, Walker, type Guide, type Scratch, type Way } from './nav.ts';
-import { baseAt, cast, inZone, sees } from './world.ts';
+import { baseAt, cast, inZone, isLarge, lieAt, sees } from './world.ts';
 import { crowded, placeFor } from './gear.ts';
 import { Hand, bell } from './hand.ts';
 import { camp, choose, clears, flank, lob, open, outlook, overlook, perch, weigh, type Kind } from './plan.ts';
@@ -515,7 +515,7 @@ export class Robot {
     if (--this.scan <= 0) {
       this.scan = G.ticks(this.r(0.6, 1.6) * (face === null ? 1 : 1 + t.patient));
       this.glanceYaw = face === null ? h.yaw + this.r(-1.4, 1.4) : face + this.r(-0.6, 0.6) * (1.3 - t.patient);
-      this.lookPitch = face !== null && b.y > 1.3 ? this.r(-0.3, -0.05) : this.r(-0.12, 0.06); this.glance = this.scan;
+      this.lookPitch = face !== null && b.y - lieAt(c.m.world, b.x, b.z) > 1.3 ? this.r(-0.3, -0.05) : this.r(-0.12, 0.06); this.glance = this.scan;
     }
     h.move(h.yaw, this.lookPitch, 0, 0, 0.5);
   }
@@ -706,6 +706,8 @@ export class Crew {
   node(s: Spot): number {
     const n = this.guide!.nav, w = n.world, x = clamp(s.x, 1 - w.w / 2, w.w / 2 - 1), z = clamp(s.z, 1 - w.d / 2, w.d / 2 - 1);
     let i = nodeAt(n, x, s.y, z);
+    // Somewhere only roughly known is on the ground, however high that is.
+    if (i < 0) i = nodeAt(n, x, lieAt(w, x, z), z);
     // Up in the air, it is whatever is below.
     if (i < 0) { const floor = cast(w, x, s.y, z, 0, -1, 0, 40); if (floor) i = nodeAt(n, x, floor.y, z); }
     return i >= 0 && this.guide!.good[i] ? i : this.any();
@@ -739,7 +741,7 @@ export class Crew {
     const m = this.m;
     if (!this.guide) { this.guide = guideOf(m.world, LEARN); return; }
     const end = performance.now() + SEEK;
-    let left = 12;
+    let left = isLarge(m.world) ? 60 : 12;
     do {
       if (!this.search) {
         const list = m.seats.robots.filter(p => p.alive);

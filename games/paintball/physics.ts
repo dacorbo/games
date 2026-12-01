@@ -128,7 +128,7 @@ export function glide(w: World, b: Body, k: K.Control, power: boolean): void {
   b.vx += ex * f; b.vz += ez * f;
   const lift = G.RISE_ACCEL * TICK * (wild ? 1 : slow);
   b.vy += Math.max(-lift, Math.min(lift, wy - b.vy));
-  if (b.y >= G.CEILING) b.vy = Math.min(0, b.vy);
+  if (b.y >= w.ceiling) b.vy = Math.min(0, b.vy);
   // It slides off the edge of the other side's keep-out, and is pushed back out of it.
   if (b.side >= 0) for (const q of w.bases) {
     if (q.side === b.side) continue;

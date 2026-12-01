@@ -1,12 +1,12 @@
 // Draws the field with three.js: one mesh for the map, one for everything that moves, one for paint.
-import { AdditiveBlending, BufferAttribute, BufferGeometry, BoxGeometry, BackSide, Color, CylinderGeometry, DataTexture, DirectionalLight, DoubleSide, DynamicDrawUsage, Fog, HemisphereLight, InstancedBufferAttribute, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, PCFShadowMap, PerspectiveCamera, Plane, Points, PointsMaterial, Scene, SphereGeometry, SpotLight, Sprite, SpriteMaterial, Vector3, WebGLRenderer, type Material } from 'three';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, BoxGeometry, BackSide, Box3, Color, CylinderGeometry, DataTexture, DirectionalLight, DoubleSide, DynamicDrawUsage, Fog, HemisphereLight, InstancedBufferAttribute, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, PCFShadowMap, PerspectiveCamera, Plane, Points, PointsMaterial, Scene, Sphere, SphereGeometry, SpotLight, Sprite, SpriteMaterial, Vector3, WebGLRenderer, type Material } from 'three';
 import { decoNear, rgb, lightAt, sunny, SUN, type Baked, type Scene as Shot } from './bake.ts';
 import { countryOf, type Country } from './land.ts';
 import { BEAM, BEAM_FAR, TEAM_COLORS } from './rules.ts';
 import { squares } from './splat.ts';
 import { still } from '../../kit/canvas/motion.ts';
 import { Rig, type Frame } from './rig.ts';
-import { cast, type Box, type World } from './world.ts';
+import { cast, isLarge, type Box, type World } from './world.ts';
 
 type Light = readonly [number, number, number, number] | Float32Array;
 /** How the field is looked at: with bare eyes, through the sniper's scope at night, or through binoculars. */
@@ -45,6 +45,24 @@ function shape(b: Baked) {
   g.setAttribute('position', new BufferAttribute(b.pos, 3)); g.setAttribute('normal', new BufferAttribute(b.nor, 4, true)); g.setAttribute('color', new BufferAttribute(b.col, 4, true)); g.setAttribute('light', new BufferAttribute(b.light, 4, true));
   g.setIndex(new BufferAttribute(b.idx, 1));
   return g;
+}
+/** A shape in squares 40 m wide, which share its corners. */
+function patches(g: BufferGeometry, { pos, idx }: Baked) {
+  const lists = new Map<number, number[]>();
+  for (let i = 0; i < idx.length; i += 3) {
+    const v = idx[i] * 3, k = Math.floor(pos[v] / 40) * 1000 + Math.floor(pos[v + 2] / 40);
+    let l = lists.get(k);
+    if (!l) lists.set(k, l = []);
+    l.push(idx[i], idx[i + 1], idx[i + 2]);
+  }
+  return [...lists.values()].map(l => {
+    const p = new BufferGeometry(), box = new Box3(), at = new Vector3();
+    for (const [n, a] of Object.entries(g.attributes)) p.setAttribute(n, a);
+    p.setIndex(new BufferAttribute(new Uint32Array(l), 1));
+    for (const i of l) box.expandByPoint(at.fromArray(pos, i * 3));
+    p.boundingBox = box; p.boundingSphere = box.getBoundingSphere(new Sphere());
+    return p;
+  });
 }
 /** Lit like everything else, with square glints that drift. They go by place in the world, so one stretch runs on into the next. */
 function water(time: { value: number }) {
@@ -260,7 +278,7 @@ export class Field {
   private paint = new Paintwork();
   private time = { value: 0 };
   private ripples = water(this.time);
-  private land: Mesh | null = null;
+  private land: Mesh[] = [];
   private extras: (Mesh | Points)[] = [];
   private beams: Beams | null = null;
   /** Nothing of these is warm. */
@@ -284,8 +302,8 @@ export class Field {
     if (size < 4096) s.shadow.mapSize.set(size, size);
     s.position.set(SUN[0] * 80, SUN[1] * 80, SUN[2] * 80);
     this.scene.add(s, s.target, this.sky, this.paint.mesh);
-    // Each fighter is up to 117 with a light, so 9 of them (with someone lying splatted) 1053, then 220 balls, 260 drops, 54 for 6 flags, 24 for two to carry, 66 for the helicopter, 16 for each grenade and 36 for each sentry, with room for two dozen of the one and a dozen and a half of the other.
-    this.things = new Boxes(3100, lit(new MeshLambertMaterial())); this.things.mesh.receiveShadow = true;
+    // Each fighter is up to 117 with a light, so 25 of them (with someone lying splatted) 2925, then 220 balls, 260 drops, 54 for 6 flags, 24 for two to carry, 66 for the helicopter, 16 for each grenade and 36 for each sentry, with room for two dozen of the one and a dozen and a half of the other.
+    this.things = new Boxes(5000, lit(new MeshLambertMaterial())); this.things.mesh.receiveShadow = true;
     // Up to 56, midway through a reload.
     this.hands = new Boxes(120, lit(new MeshLambertMaterial()));
     this.shades = new Boxes(40, new MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.22, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
@@ -298,10 +316,10 @@ export class Field {
   setWorld(w: World, b: Shot, night = false, watching = false) {
     this.clearWorld();
     this.world = w; this.deco = decoNear(w);
-    const g = shape(b);
-    this.land = new Mesh(g, lit(new MeshLambertMaterial({ vertexColors: true, shadowSide: DoubleSide })));
-    this.land.castShadow = this.land.receiveShadow = true; this.land.frustumCulled = false;
-    this.scene.add(this.land);
+    const g = shape(b), stuff = lit(new MeshLambertMaterial({ vertexColors: true, shadowSide: DoubleSide }));
+    // A large map is in patches, so that what is behind you needn't be drawn.
+    this.land = (isLarge(w) ? patches(g, b) : [g]).map(p => new Mesh(p, stuff));
+    for (const m of this.land) { m.castShadow = m.receiveShadow = true; m.frustumCulled = isLarge(w); this.scene.add(m); }
     const p = w.palette;
     this.scene.background = new Color(p.sky); this.scene.fog = night ? new Fog(NIGHT.sky, 25, 130) : w.backdrop.land ? new Fog(p.fog, 110, 1050) : new Fog(p.fog, 60, 190);
     if (night) this.scene.background.set(NIGHT.sky);
@@ -311,7 +329,7 @@ export class Field {
     if (night) { for (const s of [this.sun, this.nearSun]) s.color.set(NIGHT.moon); for (const s of [this.sky, this.nearSky]) { s.color.set(NIGHT.high); s.groundColor.set(NIGHT.low); } this.beams = new Beams(this.gl, this.scene); }
     seen.lamps.value = night ? 0.2 : 1;
     this.look(EYES);
-    const r = Math.max(w.w, w.d) / 2 + 12, c = this.sun.shadow.camera;
+    const r = isLarge(w) ? Math.hypot(w.w, w.d) / 2 + 4 : Math.max(w.w, w.d) / 2 + 12, c = this.sun.shadow.camera;
     this.sun.position.set(SUN[0] * (r + 35), SUN[1] * (r + 35), SUN[2] * (r + 35));
     c.left = c.bottom = -r; c.right = c.top = r; c.near = 1; c.far = 2 * r + 80; c.updateProjectionMatrix();
     for (const q of w.bases) {
@@ -402,8 +420,8 @@ export class Field {
   private torch = false;
   private clearWorld() {
     this.beams?.dispose(this.scene); this.beams = null; this.heavens = [];
-    for (const m of [this.land, ...this.extras]) if (m) { this.scene.remove(m); m.geometry.dispose(); if (m.material !== this.ripples) (m.material as Material).dispose(); }
-    this.land = null; this.extras = []; this.far = []; this.dome = null; this.country = null;
+    for (const m of [...this.land, ...this.extras]) { this.scene.remove(m); m.geometry.dispose(); if (m.material !== this.ripples) (m.material as Material).dispose(); }
+    this.land = []; this.extras = []; this.far = []; this.dome = null; this.country = null;
   }
   clearPaint() { this.paint.clear(); }
   private tmp = new Float32Array(4);

@@ -1,7 +1,7 @@
 // What a robot is about between fights, where it goes to do it, and the sums a person does by eye: which way a spot looks out, and how hard to lob a grenade.
 // Who a robot is decides what it likes doing; the moment decides what it does now, so one keeps rushing and another keeps to the roofs, but not always.
 import * as G from './rules.ts';
-import { cast, inZone, sees, segment, type World } from './world.ts';
+import { cast, inZone, lieAt, sees, segment, type World } from './world.ts';
 import { newBody, type Body } from './physics.ts';
 import { nodeAt, type Guide } from './nav.ts';
 import { placeFor } from './gear.ts';
@@ -137,7 +137,7 @@ export function flank(g: Guide, b: Body, to: Spot, side: number, rnd: () => numb
   const dx = to.x - b.x, dz = to.z - b.z, d = Math.hypot(dx, dz), w = g.nav.world;
   if (d < 12) return -1;
   for (const s of [side, -side]) {
-    const k = (0.35 + rnd() * 0.25) * s, x = clamp(b.x + dx / 2 - dz * k, -w.w / 2 + 2, w.w / 2 - 2), z = clamp(b.z + dz / 2 + dx * k, -w.d / 2 + 2, w.d / 2 - 2), i = nodeAt(g.nav, x, b.y, z, 3);
+    const k = (0.35 + rnd() * 0.25) * s, x = clamp(b.x + dx / 2 - dz * k, -w.w / 2 + 2, w.w / 2 - 2), z = clamp(b.z + dz / 2 + dx * k, -w.d / 2 + 2, w.d / 2 - 2), i = nodeAt(g.nav, x, b.y - lieAt(w, b.x, b.z) + lieAt(w, x, z), z, 3);
     if (i >= 0 && g.good[i]) return i;
   }
   return -1;

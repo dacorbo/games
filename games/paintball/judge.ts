@@ -3,7 +3,7 @@ import * as G from './rules.ts';
 import * as N from './nav.ts';
 import * as P from './physics.ts';
 import { buildLevel, faults, pieceFaults, type Level } from './level.ts';
-import { groundAt, nearBase, overlaps, sees, type Spawn, type World } from './world.ts';
+import { groundAt, isLarge, lieAt, nearBase, overlaps, sees, type Spawn, type World } from './world.ts';
 
 /** Which check found a problem, in the order they run. */
 export type Check = 'written' | 'builds' | 'spawns' | 'sight' | 'reach' | 'trap' | 'ladder' | 'hill' | 'flags' | 'pad' | 'storeys' | 'walker';
@@ -48,7 +48,8 @@ export function* judgeSteps(l: Level): Generator<Progress, Problem[]> {
     const sides = [0, 1].map(side => w.spawns.filter(s => s.side === side));
     for (const [side, list] of sides.entries()) if (list.length < 8) say('spawns', `The ${SIDE[side]} side has ${list.length} spawn${list.length === 1 ? '' : 's'} and needs at least 8.`);
     for (const s of w.spawns) {
-      if (groundAt(w, s.x, s.z) !== 0 || s.y !== 0) say('spawns', `${cap(spawn(s))} isn't on level ground. Spawns go on the ground, where nothing has been raised or dug.`, s);
+      const lie = lieAt(w, s.x, s.z);
+      if (s.y !== lie || [-1, 0, 1].some(i => [-1, 0, 1].some(j => (i || j) ? lieAt(w, s.x + i, s.z + j) !== lie : groundAt(w, s.x, s.z) !== lie))) say('spawns', `${cap(spawn(s))} isn't on level ground. Spawns go on the ground, where nothing has been raised or dug.`, s);
       if (w.spawns.some(t => t !== s && Math.hypot(t.x - s.x, t.z - s.z) < 2)) say('spawns', `${cap(spawn(s))} is within 2 m of another. Spread them out.`, s);
     }
 
@@ -63,7 +64,7 @@ export function* judgeSteps(l: Level): Generator<Progress, Problem[]> {
     // Without spawns everywhere is out of reach, which says nothing new.
     if (!w.spawns.length) r.unreachable = [], r.traps = [], r.ladders = [], r.nodes = r.reached;
     for (const t of r.spawns) { const i = +(/^spawn (\d+)/.exec(t)?.[1] ?? -1); say('spawns', `${cap(t)}.`, w.spawns[i]); }
-    const around = (p: N.Patch) => `around ${xz(p)}${p.y < -1.3 ? ' underground' : p.y > 1.3 ? ` ${m(p.y)} m up` : ''}`;
+    const around = (p: N.Patch) => { const up = p.y - lieAt(w, p.x, p.z); return `around ${xz(p)}${up < -1.3 ? ' underground' : up > 1.3 ? ` ${m(up)} m up` : ''}`; };
     for (const p of r.unreachable) say('reach', `${p.n} places to stand ${around(p)} can't be got to from the spawns. Join them on with a ladder, ramp or stairs, or close them off.`, p);
     const small = r.nodes - r.reached - r.unreachable.reduce((t, p) => t + p.n, 0);
     if (small > 0) {
@@ -90,7 +91,8 @@ export function* judgeSteps(l: Level): Generator<Progress, Problem[]> {
           if (!(farther.d - near.d < most)) say('hill', `The ${SIDE[p.s.side]} side's ${what} spawn, at ${xz(p.s)}, is ${m(p.d)} m from the hill, and the ${SIDE[q.s.side]} side's is ${m(q.d)} m. They must be within ${most} m of each other.`, p.s);
         }
         for (const { s, d } of far.flat()) {
-          if (!(d < 110)) say('hill', `${cap(spawn(s))} is ${m(d)} m from the hill, and none may be 110 m or more.`, s);
+          const most = isLarge(w) ? 165 : 110;
+          if (!(d < most)) say('hill', `${cap(spawn(s))} is ${m(d)} m from the hill, and none may be ${most} m or more.`, s);
           if (!(d > 25)) say('hill', `${cap(spawn(s))} is only ${m(d)} m from the hill, and none may be 25 m or less.`, s);
         }
       }

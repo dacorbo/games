@@ -9,7 +9,7 @@ import { peering, shining } from './night.ts';
 import { Crew } from './robot.ts';
 import { MEMORY, pickSpawn, type Past } from './spawns.ts';
 import { MAPS, worldOf } from './maps/index.ts';
-import { baseAt, inZone, type World } from './world.ts';
+import { baseAt, inZone, isLarge, type World } from './world.ts';
 import { SPECTATOR, TICK } from '../../shared/protocol.ts';
 import './music.ts';
 import { read, type Input } from './wire.ts';
@@ -97,7 +97,8 @@ export class PaintballMatch implements GameMatch<K.View, K.Own, Input> {
   constructor(ctx: ServerContext<G.Settings>, world?: World, rnd: () => number = Math.random) {
     this.ctx = ctx; this.rnd = rnd;
     this.settings = ctx.settings;
-    this.map = this.settings.map >= 0 ? this.settings.map : Math.floor(rnd() * MAPS.length);
+    const crowd = ctx.players().filter(p => p.connected).length;
+    this.map = this.settings.map >= 0 ? this.settings.map : Math.floor(rnd() * (crowd + Math.max(0, this.settings.robots) < G.LARGE_FROM ? G.LARGE : MAPS.length));
     this.world = world ?? worldOf(this.map);
     this.teams = G.isTeams(this.settings.mode);
     this.onHill = G.isHill(this.settings.mode);
@@ -108,7 +109,7 @@ export class PaintballMatch implements GameMatch<K.View, K.Own, Input> {
     this.seats.addPeople();
     const who = this.seats.people, order = shuffle([...who.keys()], rnd);
     const first = rnd() < 0.5 ? 0 : 1;
-    const robots = G.robotsFor(this.settings, who.length);
+    const robots = G.robotsFor(this.settings, who.length, isLarge(this.world));
     this.roam = who.length === 1 && !robots;
     if (this.teams) who.forEach((p, i) => { p.team = (order.indexOf(i) + first) % 2; });
     const names = [...G.ROBOTS];
@@ -147,7 +148,7 @@ export class PaintballMatch implements GameMatch<K.View, K.Own, Input> {
   /** The robot a newcomer takes over from, if there is no room for them otherwise or they would make the teams uneven. */
   private seat(): Player | undefined {
     const n = (t: number, of = this.players) => of.filter(p => p.team === t).length, even = this.teams && n(0) === n(1);
-    if (this.players.length < G.MOST && !even) return;
+    if (this.players.length < G.mostFor(isLarge(this.world), this.settings.mode) && !even) return;
     const { people, robots } = this.seats;
     return ranked(robots, ...(this.teams ? [(p: Player) => n(p.team), (p: Player) => -n(p.team, people)] : []), p => -p.splats)[0];
   }

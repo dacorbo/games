@@ -24,14 +24,14 @@ const play = (s: ReturnType<typeof setup>) => { while (s.m.phase.is('ready')) s.
 test('every map has a base for each side, all spawns are in it, and its own can walk out without the other getting in', () => {
   MAPS.forEach((_, i) => {
     const w = worldOf(i), nav = N.buildNav(w), hill = N.nodeAt(nav, w.zone.x, w.zone.y, w.zone.z);
-    assert.deepEqual(w.bases.map(b => b.side).sort(), [0, 1]);
+    assert.deepEqual([...new Set(w.bases.map(b => b.side))].sort(), [0, 1]);
     for (const s of w.spawns) {
       assert.equal(baseAt(w, s.x, s.y, s.z)?.side, s.side, w.name);
       const go = (side: number) => { const it = N.pathSteps(nav, N.nodeAt(nav, s.x, s.y, s.z), hill, undefined, side); for (;;) { const r = it.next(); if (r.done) return r.value; } };
       assert.ok(go(s.side), w.name);
       // However hard they run at it, from every side.
       for (let a = 0; a < 12; a++) {
-        const q = w.bases.find(b => b.side === s.side)!, cx = (q.x0 + q.x1) / 2, cz = (q.z0 + q.z1) / 2, b = P.newBody(cx + Math.sin(a * 0.52) * 9, 0, cz + Math.cos(a * 0.52) * 9, 1 - s.side);
+        const q = baseAt(w, s.x, s.y, s.z)!, cx = (q.x0 + q.x1) / 2, cz = (q.z0 + q.z1) / 2, b = P.newBody(cx + Math.sin(a * 0.52) * 9, q.y0, cz + Math.cos(a * 0.52) * 9, 1 - s.side);
         if (Math.abs(b.x) > w.w / 2 - G.EDGE || Math.abs(b.z) > w.d / 2 - G.EDGE || !P.fits(w, b.x, b.y, b.z) || baseAt(w, b.x, b.y, b.z)) continue;
         for (let t = 0; t < 200; t++) { P.step(w, b, K.tidy({ ...K.IDLE, fwd: 1, b: t % 40 < 5 ? K.JUMP : 0, yaw: Math.atan2(b.x - cx, b.z - cz) })); assert.ok(!baseAt(w, b.x, b.y, b.z), `${w.name}: got in at ${b.x}, ${b.z}`); }
       }
