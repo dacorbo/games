@@ -90,7 +90,7 @@ test('a page older than the server is asked to reload', async ({ visit }) => {
   await create(g);
   await g.page.route(GAME, r => r.fulfill({ status: 404, body: 'Not found' }));
   await pick(g, 'Boom Party'); await start(g);
-  await expect(loading(g)).toContainText('Game Night may have been updated.');
+  await expect(loading(g)).toContainText('Bonus Room may have been updated.');
   forgive(g);
   await g.page.unroute(GAME);
   await g.page.locator('#stage').getByRole('button', { name: 'Reload page' }).click();

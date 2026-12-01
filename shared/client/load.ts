@@ -58,7 +58,7 @@ export function showLoading<T>(box: HTMLElement, name: string, p: Part<T>, still
     p().catch(e => {
       console.error(e);
       if (!still()) return off();
-      say(...trouble(e instanceof Outdated ? `${name} didn’t load. Game Night may have been updated.` : `${name} didn’t load. Check your connection.`,
+      say(...trouble(e instanceof Outdated ? `${name} didn’t load. Bonus Room may have been updated.` : `${name} didn’t load. Check your connection.`,
       e instanceof Outdated ? null : go));
     });
   };

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>Game Night</title><link rel="icon" href="data:,"></head>
+<title>Bonus Room</title><link rel="icon" href="data:,"></head>
 <body data-screen="join">
 <header id="bar">
   <div id="title"></div><div id="clock" aria-label="Time left"></div>
@@ -10,28 +10,19 @@
 <div id="update" role="status"></div>
 
 <section id="join">
-  <div class="hello">
-    <h1><span>Game</span> <span>Night</span></h1>
-    <svg class="pieces" viewBox="0 0 520 190" aria-hidden="true">
-      <g class="p1"><path fill="#b4301d" d="M18 178c0-34 28-34 34-82h36c6 48 34 48 34 82z"/><path fill="#f2553d" d="M10 166c0-34 28-34 34-82h36c6 48 34 48 34 82z"/><circle cx="62" cy="54" r="36" fill="#f2553d"/><path d="M42 40a24 24 0 0 1 18-16" fill="none" stroke="#fff8" stroke-width="7" stroke-linecap="round"/></g>
-      <g class="p2" transform="rotate(-9 226 118)"><rect x="168" y="68" width="112" height="112" rx="20" fill="#cdbf9d"/><rect x="164" y="56" width="112" height="112" rx="20" fill="#fff6e0"/><g fill="#173a34"><circle cx="192" cy="84" r="11"/><circle cx="248" cy="84" r="11"/><circle cx="220" cy="112" r="11"/><circle cx="192" cy="140" r="11"/><circle cx="248" cy="140" r="11"/></g></g>
-      <g class="p3"><g transform="translate(-6 18)"><circle cx="374" cy="102" r="60" fill="#b98a12"/><circle cx="374" cy="90" r="60" fill="#f7c531"/><circle cx="374" cy="90" r="43" fill="none" stroke="#d9a313" stroke-width="7"/><path fill="#d9a313" d="m374 60 9 20 22 2-16 15 5 22-20-12-20 12 5-22-16-15 22-2z"/></g></g>
-      <g class="p4" transform="rotate(14 470 128)"><path fill="#2a6ea8" d="m470 72 52 92H418z" transform="translate(4 14)"/><path fill="#58b4ee" stroke="#58b4ee" stroke-width="14" stroke-linejoin="round" d="m470 78 40 78h-80z"/></g>
-    </svg>
-  </div>
   <form id="form">
-    <fieldset id="mode"><legend>What would you like to do?</legend><label><input type="radio" name="mode" value="play" checked>Play</label><label><input type="radio" name="mode" value="watch">Spectate</label></fieldset>
+    <h1>Bonus Room</h1>
     <div id="who"><label for="name">Your name</label><input id="name" maxlength="14" required autocomplete="off" autofocus></div>
-    <label for="room">Room code</label>
-    <div class="tiles" id="tiles"><i></i><i></i><i></i><input id="room" maxlength="3" autocomplete="off" spellcheck="false" autocapitalize="characters" aria-describedby="codehelp"></div>
+    <div><label for="room">Room code</label>
+    <div class="tiles" id="tiles"><i></i><i></i><i></i><input id="room" maxlength="3" autocomplete="off" spellcheck="false" autocapitalize="characters" aria-describedby="codehelp"></div></div>
     <p id="codehelp">Type a friend’s code to join them, or make up your own to start a new room.</p>
     <p id="error" role="alert"></p>
     <button class="go" id="enter">Join room</button>
     <button type="button" class="go" id="create">Create room</button>
-    <button type="button" id="joinsound">Sound</button>
+    <div id="links"><button type="button" id="swap">Spectate a room</button><button type="button" id="joinsound">Sound</button></div>
   </form>
+  <div id="covers" aria-hidden="true"></div>
 </section>
-
 <section id="waiting"></section>
 
 <section id="lobby">

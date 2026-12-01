@@ -42,7 +42,7 @@ export class Session {
   notice = '';
   /** What is said while waiting. */
   status = '';
-  /** What build of Game Night the server said it was. */
+  /** What build of Bonus Room the server said it was. */
   build = '';
   private token = '';
   private tries = 0;

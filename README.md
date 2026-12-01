@@ -1,4 +1,4 @@
-# Game Night
+# Bonus Room
 
 Multiplayer browser games that friends play together in a room. The server runs the games; browsers only send inputs and draw.
 

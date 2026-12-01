@@ -1,4 +1,4 @@
-// Says when the server has moved on to a newer Game Night than this page.
+// Says when the server has moved on to a newer Bonus Room than this page.
 import { BUILD, reload, stale, tried } from './fresh.ts';
 import type { Session } from './session.ts';
 

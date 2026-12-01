@@ -1,4 +1,4 @@
-# Game Night
+# Bonus Room
 
 A place where a group of friends gathers in a browser and plays games together.
 

@@ -43,7 +43,7 @@ export function Shell({ ed }: { ed: Editor }) {
   const faults = ed.faults, View = views.find(v => v.id === ed.view) ?? views[0], h = ed.history;
   return <>
     <header class="pe-top">
-      <a class="pe-mark" href="./" title="Back to Game Night">Paintball levels</a>
+      <a class="pe-mark" href="./" title="Back to Bonus Room">Paintball levels</a>
       <span class="pe-name" title="The level’s name; change it with nothing selected">{ed.level.name}<small>{ed.level.w} × {ed.level.d} m · {ed.level.pieces.length} pieces</small></span>
       <nav class="pe-seg" aria-label="File">
         <button onClick={() => show('new')}>New</button>
