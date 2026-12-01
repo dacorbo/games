@@ -24,7 +24,7 @@ function PreviewView({ editor: ed }: ViewProps) {
     return () => { gone = true; pv.current?.destroy(); pv.current = null; };
   }, [ed]);
   const p = pv.current, walking = !!s?.walking;
-  return <div class="pe-3d" ref={host}>
+  return <div class={`pe-3d${walking ? ' pe-walking' : ''}`} ref={host}>
     {s && <div class="pe-planbar">
       <div class="pe-seg" role="group" aria-label="How to look">
         <button aria-pressed={!walking} title="Look round: middle-drag or two fingers to turn, with Shift to pan; wheel or pinch to zoom" onClick={() => p?.stop()}>Look round</button>
@@ -44,7 +44,8 @@ function PreviewView({ editor: ed }: ViewProps) {
         </label>
         <div class="pe-seg"><button title="See the whole level (0)" onClick={() => p?.overview()}>Overview</button></div>
       </>}
-      {ed.placing && <span class="pe-placing">Placing {known(ed.placing.id)?.name}: click to put down, Shift-click for more, R turns, Esc stops</span>}
+      {ed.placing && <span class="pe-placing pe-fhelp">Placing {known(ed.placing.id)?.name}: tap where it goes</span>}
+      {ed.placing && <span class="pe-placing pe-help">Placing {known(ed.placing.id)?.name}: click to put down, Shift-click for more, R turns, Esc stops</span>}
     </div>}
     {(trouble || !s) && <p class="pe-3dsay" role="status">{trouble ?? 'Loading the 3D view…'}</p>}
     {s?.baking != null && <div class="pe-baking" role="status" aria-label="Baking the light"><span style={{ width: `${Math.round(s.baking * 100)}%` }} />Baking {Math.round(s.baking * 100)}%</div>}
@@ -54,6 +55,7 @@ function PreviewView({ editor: ed }: ViewProps) {
       <span class="pe-help">{walking ? 'WASD to walk · Space jumps · C or Shift crouches · walk into a ladder to climb' + (s.night ? ' · T for a light' : '') + ' · Esc stops'
         : ed.hands?.grabbing ? grabHelp(ed.hands, true)
         : 'Drag to select (Shift adds, Ctrl takes away) · G moves · R turns · X deletes · Shift+D copies · Middle-drag, Alt-drag or two fingers to turn, with Shift to pan · Wheel or pinch to zoom · F frames · Double-click to walk'}</span>
+      <span class="pe-fhelp">{walking ? 'Drag on the left to walk, on the right to look · Look round stops' : 'Tap to select · Drag what is selected to move it · Drag elsewhere to turn · Two fingers to pan · Pinch to zoom'}</span>
     </div>}
   </div>;
 }

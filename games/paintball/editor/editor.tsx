@@ -10,6 +10,7 @@ import './add-ons.ts';
 import { Shell } from './shell.tsx';
 import { Editor, saved } from './store.ts';
 import { read } from './text.ts';
+import { watchTouch } from './touch.ts';
 
 /** Fills `box` with the editor, on the level left here last time or else the first shipped one. */
 export function open(box: HTMLElement) {
@@ -18,6 +19,7 @@ export function open(box: HTMLElement) {
   document.title = 'Paintball level editor';
   // For tests and the console.
   (globalThis as { levelEditor?: Editor }).levelEditor = ed;
+  watchTouch(box, () => ed.set({ adding: false }));
   box.replaceChildren();
   render(<Shell ed={ed} />, box);
   return ed;

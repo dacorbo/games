@@ -2,6 +2,7 @@
 // Its problems are listed by check and pinned on the plan; a row or a pin goes to its storey and place, and selects the piece there if there is one.
 // What is wrong as written is left to the faults list below the panels, which says it live.
 import './check.css';
+import { byTouch } from './touch.ts';
 import { useEffect, useReducer, useRef } from 'preact/hooks';
 import type { Problem, Spot } from '../judge.ts';
 import { DOING, HEADINGS, blocked, checkers, grouped, onStorey, passed, pieceAt, pins, storeyAt, Checker, type Done, type Port, type Reply } from './check.ts';
@@ -88,10 +89,10 @@ addPanel({ id: 'check', title: 'Check', order: 10, render: ed => <CheckPanel ed=
 const head = (plan: Plan, at: Spot): [number, number] => { const [x, y] = plan.toScreen(at.x, at.z); return [x, y - 15]; };
 const shown = (ed: Editor) => { const c = checkers.get(ed), s = c?.state(); return c && s?.is === 'done' ? { c, list: pins(s.done.problems) } : null; };
 /** The pin whose head is under a point, the nearest, on the storey shown first. */
-function hit(ed: Editor, plan: Plan, px: number, py: number) {
+function hit(ed: Editor, plan: Plan, px: number, py: number, finger = false) {
   const s = shown(ed);
   if (!s || ed.placing) return null;
-  let best = null, d = 11;
+  let best = null, d = finger ? 20 : 11;
   for (const pin of s.list) {
     const [x, y] = head(plan, pin.at), e = Math.hypot(x - px, y - py) + (onStorey(pin.at, ed.storey) ? 0 : 4);
     if (e < d) { d = e; best = pin; }
@@ -118,7 +119,7 @@ addOverlay({
     g.globalAlpha = 1;
   },
   pointer(p, plan, ed) {
-    const h = hit(ed, plan, p.px, p.py);
+    const h = hit(ed, plan, p.px, p.py, byTouch(p.event));
     if (p.type === 'move') {
       const c = checkers.get(ed), st = plan.canvas.style;
       if (h) st.cursor = 'pointer'; else if (st.cursor === 'pointer') st.cursor = 'default';

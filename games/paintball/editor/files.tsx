@@ -68,7 +68,8 @@ function Export({ ed, done }: { ed: Editor; done(): void }) {
   };
   const download = () => {
     const a = document.createElement('a'), url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
-    a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); say(`Downloaded ${name}.`);
+    // Kept a while: an iPad asks first whether to download it.
+    a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 60_000); say(`Downloaded ${name}.`);
   };
   return <div>
     <h2>Export</h2>

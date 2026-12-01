@@ -10,6 +10,7 @@ import { typing, type PlanCanvas } from './plan.tsx';
 import { snap, stepFor } from './snap.ts';
 import { onSeams, panels, views } from './seams.ts';
 import { line } from './text.ts';
+import { TouchBar } from './touch-bar.tsx';
 import { STOREYS, known, type Editor } from './store.ts';
 
 
@@ -62,7 +63,7 @@ export function Shell({ ed }: { ed: Editor }) {
       <button class="pe-fold" aria-expanded={!shut.left} aria-label="Objects" title={shut.left ? 'Show the objects (T)' : 'Fold the objects away (T)'} onClick={() => fold('left')}>{shut.left ? '▸' : '◂'}<span>Objects</span></button>
       {!shut.left && <PieceList ed={ed} />}
     </aside>
-    <main class="pe-main">{View && <View.render editor={ed} level={ed.level} built={ed.built} />}</main>
+    <main class="pe-main">{View && <View.render editor={ed} level={ed.level} built={ed.built} />}<TouchBar ed={ed} /></main>
     <aside class={`pe-right${shut.right ? ' pe-shut' : ''}`}>
       <button class="pe-fold" aria-expanded={!shut.right} aria-label="Settings" title={shut.right ? 'Show the settings (N)' : 'Fold the settings away (N)'} onClick={() => fold('right')}><span>Settings</span>{shut.right ? '◂' : '▸'}{shut.right && faults.length > 0 && <b class="pe-badge" title={`${faults.length} faults`}>!</b>}</button>
       {!shut.right && <div class="pe-scroll">
@@ -90,7 +91,7 @@ function PieceList({ ed }: { ed: Editor }) {
     </div>
     <ol ref={list} class="pe-scroll" role="listbox" aria-multiselectable>
       {rows.map(({ p, i, name }) => <li key={i} role="option" aria-selected={sel.has(i)} class={known(p.piece) ? '' : 'pe-bad'}
-        onClick={e => ed.select(e.shiftKey || e.metaKey || e.ctrlKey ? (sel.has(i) ? ed.sel.filter(j => j !== i) : [...ed.sel, i]) : [i])}
+        onClick={e => ed.select(e.shiftKey || e.metaKey || e.ctrlKey || ed.adding ? (sel.has(i) ? ed.sel.filter(j => j !== i) : [...ed.sel, i]) : [i])}
         onDblClick={() => ed.plan?.look(p.x, p.z, Math.max(ed.plan.scale, 10))}>
         <span class="pe-n">{i + 1}</span><span class="pe-pn">{name}</span><span class="pe-xz">{p.x}, {p.z}{p.y !== undefined ? ` ↑${p.y}` : ''}</span>
       </li>)}
@@ -136,7 +137,7 @@ function keys(ed: Editor, inDialog: () => boolean, show: (d: Dialog) => void, fo
     if (e.key === '0') return act(() => ed.plan?.fit());
     if (e.key === '+' || e.key === '=') return act(() => plan()?.zoom(1.4));
     if (e.key === '-') return act(() => plan()?.zoom(1 / 1.4));
-    if ((k === 'f' || e.code === 'NumpadDecimal') && sel.length) return act(() => { const b = sel.map(i => ed.bounds(i)), x0 = Math.min(...b.map(r => r[0])), z0 = Math.min(...b.map(r => r[1])), x1 = Math.max(...b.map(r => r[2])), z1 = Math.max(...b.map(r => r[3])); ed.plan?.look((x0 + x1) / 2, (z0 + z1) / 2, Math.min(40, 0.6 * Math.min(ed.plan.canvas.clientWidth / (x1 - x0 + 2), ed.plan.canvas.clientHeight / (z1 - z0 + 2)))); });
+    if ((k === 'f' || e.code === 'NumpadDecimal') && sel.length) return act(() => ed.hands?.frame());
   };
   const up = (e: KeyboardEvent) => { if (e.key.startsWith('Arrow')) ed.seal(); };
   const copy = (e: ClipboardEvent, cut: boolean) => {

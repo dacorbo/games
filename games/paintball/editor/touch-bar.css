@@ -1,0 +1,44 @@
+/* Fingers: the bar of buttons over a view, and everything big enough to press. */
+#edit:not(.pe-touch) .pe-tbar,#edit:not(.pe-touch) .pe-fhelp,#edit.pe-touch .pe-help,#edit.pe-touch .pe-built,.pe-main:has(.pe-walking) .pe-tbar{display:none}
+.pe-tbar{position:absolute;left:.5rem;right:.5rem;bottom:2rem;z-index:2;display:flex;flex-wrap:wrap;justify-content:center;gap:.4rem;pointer-events:none}
+.pe-tbar>*{pointer-events:auto}
+#edit .pe-tbar button{background:var(--deep)}#edit .pe-tbar button[aria-pressed=true]{background:var(--go)}
+.pe-fhelp{color:var(--soft);overflow:hidden;text-overflow:ellipsis}
+#edit.pe-touch{font-size:14px;touch-action:pan-x pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+/* Under 16px Safari zooms the page in on a box being typed in. */
+#edit.pe-touch :is(input,textarea){-webkit-user-select:text;user-select:text}
+#edit.pe-touch :is(input:not([type=checkbox],[type=range],[type=color]),select,textarea){font-size:16px}
+#edit.pe-touch :is(button,select,input:not([type=checkbox],[type=range])){min-height:2.5rem}
+#edit.pe-touch .pe-seg>button,#edit.pe-touch .pe-tbar button{min-width:2.5rem}
+#edit.pe-touch input[type=checkbox]{width:1.4rem;height:1.4rem}#edit.pe-touch input[type=range]{height:2.2rem}
+#edit.pe-touch summary{padding-block:.7rem}
+#edit.pe-touch .pe-top{gap:.5rem;padding-inline:.5rem}#edit.pe-touch .pe-mark{font-size:16px}
+#edit.pe-touch .pe-shipped{width:7.4rem}
+#edit.pe-touch .pe-list li{padding-block:.6rem}#edit.pe-touch .pe-listhead label{font-size:12px}
+#edit.pe-touch .pe-left.pe-shut,#edit.pe-touch .pe-right.pe-shut{width:2.75rem}
+#edit.pe-touch .pe-right:not(.pe-shut){width:22rem}
+#edit.pe-touch .pe-reset{width:2.2rem;height:2.5rem}#edit.pe-touch .pe-row{grid-template-columns:5.2rem minmax(0,1fr) 2.2rem;margin-block:.15rem}
+#edit.pe-touch .pe-row:has(>.pe-val>.pe-wide){grid-template-columns:minmax(0,1fr) 2.2rem}
+#edit.pe-touch :is(.pe-tools button,.pe-x,.pe-kind button){width:2.2rem;height:2.5rem}
+#edit.pe-touch .pe-li.pe-ops{grid-template-columns:auto repeat(4,minmax(0,1fr)) 2.2rem}#edit.pe-touch .pe-li.pe-gaps{grid-template-columns:5.4rem repeat(2,minmax(0,1fr)) 2.2rem}
+#edit.pe-touch .pe-li .pe-num{padding-inline:.2em}#edit.pe-touch .pe-li select{height:2.5rem;padding:0 .2em}
+#edit.pe-touch .pe-elev{max-height:8rem;touch-action:none}
+#edit.pe-touch .pe-colour input[type=color]{width:2.8rem}
+#edit.pe-touch :is(.pe-faults,.pc-group) button{min-height:2.2rem}
+#edit.pe-touch .pe-baking{bottom:auto;top:7rem}
+/* With no room beside the view, an open side panel lies over it. */
+@media(max-width:1000px){
+  #edit.pe-touch{grid-template-columns:2.75rem minmax(0,1fr) 2.75rem}
+  #edit.pe-touch :is(.pe-left,.pe-right):not(.pe-shut){z-index:4;box-shadow:0 0 24px #0008}
+  #edit.pe-touch .pe-right:not(.pe-shut){justify-self:end}
+  #edit.pe-touch .pe-mark,#edit.pe-touch .pe-name small{display:none}
+}
+/* Walking. */
+.pe-zone{display:none}
+#edit.pe-touch .pe-walking{& .pe-zone{display:grid;position:absolute;place-items:center;touch-action:none;z-index:1;font:.95rem/1 var(--display);color:#fff}
+  & .look{inset:0 0 0 44%}& .move{left:0;top:0;bottom:0;width:44%}& .pe-planbar{z-index:3}
+  & .stick{position:absolute;left:min(6rem,34%);bottom:3.8rem;width:6.5rem;height:6.5rem;margin:0 0 0 -3.25rem;border:4px solid #20283a88;border-radius:50%;background:#ffffff33;pointer-events:none}& .stick b{position:absolute;inset:27%;background:#fffc;border:3px solid #20283a;border-radius:50%}
+  & .move.held .stick{left:50%;bottom:50%;margin:0 0 -3.25rem -3.25rem}
+  & :is(.jump,.duck,.light){right:1.1rem;width:5rem;height:5rem;z-index:2;background:#20283aaa;border:3px solid #f4ecd6;border-radius:.6rem;font-size:.85rem}& :is(.jump,.duck,.light):is(.held,.on){background:#ffcf3f;color:#20283a}
+  & .jump{bottom:8.4rem}& .duck{bottom:2.6rem}& .light{bottom:14.2rem}
+}

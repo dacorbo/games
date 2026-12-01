@@ -1,5 +1,6 @@
 // What the keyboard starts in either view, as in Blender: G grabs the selection and it follows the pointer until a click, Shift+D does so with a copy, B draws a marquee.
 import { carry, duplicate } from './doc.ts';
+import { modeOf } from './pointing.ts';
 import { snap, stepFor } from './snap.ts';
 import { known, type Editor } from './store.ts';
 
@@ -14,6 +15,8 @@ export type Reach = {
   drop(): boolean;
   /** The pieces A selects. */
   all(): number[];
+  /** Shows what is selected. */
+  frame(): void;
   /** Shows the whole level. */
   fit(): void;
   /** Looks from the front, right or top, or from the other side. */
@@ -27,21 +30,26 @@ export class Hands {
   boxing = false;
   private starts: { i: number; x: number; z: number; y: number | undefined; on: number; digs: boolean }[] | null = null;
   private free = false;
-  private ed: Editor; private reach: Reach; private heights: boolean;
+  private ed: Editor; private reach: Reach; readonly heights: boolean;
   /** `heights`: whether the view can move things up and down. */
   constructor(ed: Editor, reach: Reach, heights: boolean) { this.ed = ed; this.reach = reach; this.heights = heights; ed.hands = this; }
   destroy() { this.end(false); if (this.ed.hands === this) this.ed.hands = null; }
   all() { return this.reach.all(); }
   get grabbing() { return !!this.starts; }
 
-  grab(copy = false) {
+  frame() { if (this.ed.sel.length) this.reach.frame(); }
+  box(on: boolean) { this.boxing = on; this.ed.set({ placing: null }); this.reach.changed(); }
+  /** What a click or a marquee does to the selection. */
+  mode(e: Parameters<typeof modeOf>[0]) { const m = modeOf(e); return m === 'set' && this.ed.adding ? 'add' : m; }
+
+  grab(copy = false, axis: Axis | null = null) {
     const { ed } = this;
     if (!ed.sel.length || this.starts) return;
     ed.seal();
     // The copy and its move are one step, so cancelling leaves neither.
     if (copy) ed.do(d => duplicate(d, d.sel, 0, 0), 'grab');
     this.starts = ed.sel.map(i => { const p = ed.level.pieces[i]; return { i, x: p.x, z: p.z, y: p.y, on: ed.yOf(i), digs: !!known(p.piece)?.digs }; });
-    this.axis = null; this.free = false; this.boxing = false;
+    this.axis = axis === 'z' && !this.heights ? null : axis; this.free = false; this.boxing = false;
     this.reach.begin();
     this.reach.changed();
   }
@@ -78,7 +86,7 @@ export class Hands {
     if (k === 'd' && e.shiftKey) { this.grab(true); return true; }
     if (e.shiftKey) return false;
     if (k === 'g') { this.grab(); return true; }
-    if (k === 'b') { this.boxing = true; ed.set({ placing: null }); reach.changed(); return true; }
+    if (k === 'b') { this.box(true); return true; }
     return false;
   }
 }

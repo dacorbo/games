@@ -19,7 +19,9 @@ import { add, round } from './doc.ts';
 import { PIECE_TYPE } from './plan.tsx';
 import { snap } from './snap.ts';
 import { Hands } from './hands.ts';
-import { WheelKind, around, combine, hull, modeOf, rectOf, touches, type Pt } from './pointing.ts';
+import { WheelKind, around, combine, hull, rectOf, touches, type Pt } from './pointing.ts';
+import { Fingers, NEARBY, SLOP, byTouch } from './touch.ts';
+import { device } from '../../../kit/input/device.ts';
 import type { Rect } from '../kit.ts';
 import { known, type Editor } from './store.ts';
 
@@ -54,7 +56,10 @@ export class Preview {
   private gone = false;
   private frame = 0; private last = 0; private w = 1; private h = 1;
   private off = new AbortController();
-  private drag: { x: number; y: number; sx: number; sy: number; what: 'turn' | 'pan' | 'zoom' | 'box'; base: number[]; moved: boolean; id: number } | null = null;
+  private drag: { x: number; y: number; sx: number; sy: number; what: 'turn' | 'pan' | 'zoom' | 'box' | 'carry'; base: number[]; moved: boolean; id: number } | null = null;
+  private fingers = new Fingers();
+  private touched = false;
+  private zones: HTMLElement[]; private duck: HTMLElement; private lamp: HTMLElement;
   private wheels = new WheelKind();
   private hands: Hands;
   private band = document.createElement('div');
@@ -86,15 +91,19 @@ export class Preview {
     this.marks.renderOrder = 1000;
     this.field.stage.add(this.marks);
     const signal = this.off.signal, on = <K extends keyof HTMLElementEventMap>(t: EventTarget, type: K | string, f: (e: never) => void, o: AddEventListenerOptions = {}) => t.addEventListener(type, f as EventListener, { ...o, signal });
-    const zone = () => document.createElement('div');
-    this.input = new Input(this.canvas, { move: zone(), look: zone(), fire: zone(), jump: zone(), duck: zone(), reload: zone(), zoom: zone(), swap: zone(), light: zone() }, () => this.state.walking, () => { this.tell({ locked: this.input.locked || this.input.loose }); this.poke(); }, signal);
+    const zone = (cls = '', label = '') => { const d = document.createElement('div'); d.className = `pe-zone ${cls}`; if (cls) { d.setAttribute('aria-label', label); if (cls !== 'look' && cls !== 'move') d.textContent = label; } return d; };
+    const look = zone('look', 'Look around'), walk = zone('move', 'Move'), jump = zone('jump', 'Jump');
+    this.duck = zone('duck', 'Crouch'); this.lamp = zone('light', 'Light');
+    this.zones = [look, walk, jump, this.duck, this.lamp];
+    this.canvas.after(...this.zones);
+    this.input = new Input(this.canvas, { move: walk, look, fire: zone(), jump, duck: this.duck, reload: zone(), zoom: zone(), swap: zone(), light: this.lamp }, () => this.state.walking, () => { this.tell({ locked: this.input.locked || this.input.loose || device() === 'touch' }); this.poke(); }, signal);
     const ro = new ResizeObserver(() => { this.w = Math.max(1, host.clientWidth); this.h = Math.max(1, host.clientHeight); this.poke(); });
     ro.observe(host); signal.addEventListener('abort', () => ro.disconnect());
     on(this.canvas, 'pointerdown', (e: PointerEvent) => this.down(e));
     on(this.canvas, 'pointermove', (e: PointerEvent) => this.move(e));
     on(this.canvas, 'pointerup', (e: PointerEvent) => this.up(e));
     on(this.canvas, 'pointercancel', (e: PointerEvent) => this.up(e));
-    on(this.canvas, 'dblclick', (e: MouseEvent) => { if (!this.state.walking && !this.ed.placing && e.timeStamp - this.putAt > 600 && !e.altKey && !e.shiftKey && !e.ctrlKey && !e.metaKey) { const h = this.hit(e); if (h) this.walk(h); } });
+    on(this.canvas, 'dblclick', (e: MouseEvent) => { if (!this.touched && !this.state.walking && !this.ed.placing && e.timeStamp - this.putAt > 600 && !e.altKey && !e.shiftKey && !e.ctrlKey && !e.metaKey) { const h = this.hit(e); if (h) this.walk(h); } });
     on(this.canvas, 'wheel', (e: WheelEvent) => this.wheel(e), { passive: false });
     on(this.canvas, 'mousedown', (e: MouseEvent) => { if (e.button === 1) e.preventDefault(); }); // no autoscroll
     on(this.canvas, 'pointerleave', () => { if (!this.hands.grabbing) this.mouse = null; });
@@ -110,6 +119,7 @@ export class Preview {
       moved: () => this.grabbed(),
       drop: () => this.dropBox(),
       all: () => ed.level.pieces.map((_, i) => i).filter(i => this.inSight(i)),
+      frame: () => this.frameSelection(),
       fit: () => this.overview(),
       side: (k, other) => this.side(k, other),
       changed: () => { this.canvas.style.cursor = this.hands.grabbing ? 'move' : this.hands.boxing ? 'crosshair' : ''; ed.tell(); this.poke(); },
@@ -131,7 +141,7 @@ export class Preview {
     this.off.abort();
     this.marks.clear(); this.edges.dispose(); this.gold.dispose();
     this.field.dispose();
-    this.canvas.remove(); this.band.remove();
+    this.canvas.remove(); this.band.remove(); this.zones.forEach(z => z.remove());
     if ((globalThis as { preview3d?: Preview }).preview3d === this) delete (globalThis as { preview3d?: Preview }).preview3d;
   }
 
@@ -325,28 +335,42 @@ export class Preview {
   private down(e: PointerEvent) {
     if (this.state.walking) { if (!this.input.locked && !this.input.waiting) this.input.resume(); return; }
     this.canvas.focus();
+    this.touched = byTouch(e);
+    if (this.touched) {
+      this.canvas.setPointerCapture(e.pointerId);
+      this.fingers.down(e.pointerId, this.onCanvas(e.clientX, e.clientY));
+      this.mouse = { clientX: e.clientX, clientY: e.clientY };
+      // A second finger calls off what the first began.
+      if (this.fingers.count > 1) { if (!this.dropBox()) this.drag = null; if (this.hands.grabbing) this.hands.end(false); return; }
+    }
     if (this.hands.grabbing && e.button !== 1) { this.hands.end(e.button === 0); return; }
     if (this.drag) return;
     this.canvas.setPointerCapture(e.pointerId);
     // Blender's: the middle button turns, with Shift pans, with Ctrl zooms; Alt with the left button stands in for it. The right button pans as well.
-    const mid = e.button === 1 || (e.button === 0 && e.altKey) || (e.pointerType === 'touch' && !this.hands.boxing);
-    const what = e.button === 2 ? 'pan' : !mid ? 'box' : e.shiftKey ? 'pan' : e.ctrlKey || e.metaKey ? 'zoom' : 'turn';
+    const mid = e.button === 1 || (e.button === 0 && e.altKey) || (this.touched && !this.hands.boxing);
+    const what = this.touched && mid && !this.ed.placing && this.held(e) ? 'carry' : e.button === 2 ? 'pan' : !mid ? 'box' : e.shiftKey ? 'pan' : e.ctrlKey || e.metaKey ? 'zoom' : 'turn';
     this.drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, what, base: this.ed.sel, moved: false, id: e.pointerId };
   }
   private move(e: PointerEvent) {
     if (this.state.walking) return;
+    if (byTouch(e) && this.fingers.count) {
+      const two = this.fingers.move(e.pointerId, this.onCanvas(e.clientX, e.clientY));
+      if (two) { this.pan(two.dx, two.dy); const r = this.canvas.getBoundingClientRect(); this.zoomAt(1 / two.by, { clientX: two.at[0] + r.left, clientY: two.at[1] + r.top }); }
+      if (this.fingers.pinched) return;
+    }
     this.mouse = { clientX: e.clientX, clientY: e.clientY };
     const g = this.drag;
     if (!g) { if (this.hands.grabbing) this.hands.follow(e.altKey); return; }
     if (e.pointerId !== g.id) return;
-    if (Math.hypot(e.clientX - g.sx, e.clientY - g.sy) > 4) g.moved = true;
+    if (Math.hypot(e.clientX - g.sx, e.clientY - g.sy) > (byTouch(e) ? SLOP : 4)) { if (g.what === 'carry' && !g.moved) { this.mouse = { clientX: g.sx, clientY: g.sy }; this.hands.grab(false, this.ed.axis); this.mouse = { clientX: e.clientX, clientY: e.clientY }; } g.moved = true; }
     if (!g.moved) return;
+    if (g.what === 'carry') { this.hands.follow(e.altKey); return; }
     const dx = e.clientX - g.x, dy = e.clientY - g.y;
     g.x = e.clientX; g.y = e.clientY;
     if (g.what === 'box' && !this.ed.placing) {
       const r = rectOf(this.onCanvas(g.sx, g.sy), this.onCanvas(e.clientX, e.clientY)), s = this.band.style;
       this.band.hidden = false; s.left = r[0] + 'px'; s.top = r[1] + 'px'; s.width = r[2] - r[0] + 'px'; s.height = r[3] - r[1] + 'px';
-      this.ed.select(combine(g.base, this.within(r), modeOf(e)));
+      this.ed.select(combine(g.base, this.within(r), this.hands.mode(e)));
     } else if (g.what === 'pan') this.pan(dx, dy);
     else if (g.what === 'zoom') { this.eye.dist = clamp(this.eye.dist * Math.exp(dy * 0.01), 2, 900); this.poke(); }
     else this.orbit(dx, dy);
@@ -364,17 +388,33 @@ export class Preview {
     this.poke();
   }
   private up(e: PointerEvent) {
+    if (byTouch(e)) this.fingers.up(e.pointerId);
     const g = this.drag;
     if (!g || e.pointerId !== g.id) return;
     this.drag = null; this.band.hidden = true;
     if (this.canvas.hasPointerCapture(e.pointerId)) this.canvas.releasePointerCapture(e.pointerId);
     if (g.what === 'box') { this.hands.boxing = false; this.canvas.style.cursor = ''; }
+    if (g.what === 'carry' && g.moved) { this.hands.end(e.type === 'pointerup'); return; }
     if (e.type !== 'pointerup') { if (g.what === 'box') this.ed.select(g.base); return; }
-    if ((g.moved && !(this.ed.placing && g.what === 'box')) || e.button !== 0 || (g.what !== 'box' && e.pointerType !== 'touch')) return;
-    if (this.ed.placing) { const { id, turn } = this.ed.placing; this.put(e, id, turn); if (!e.shiftKey) this.ed.set({ placing: null }); return; }
+    if ((g.moved && !(this.ed.placing && g.what === 'box')) || e.button !== 0 || (g.what !== 'box' && !byTouch(e))) return;
+    if (this.ed.placing) { const { id, turn } = this.ed.placing; this.put(e, id, turn); if (!e.shiftKey && !this.ed.adding) this.ed.set({ placing: null }); return; }
     // A click selects what it is on, as on the plan.
-    const h = this.hit(e), i = h ? this.pieceAt(h.x, h.y - (h.ny > 0 ? 0.01 : 0) + (h.ny < 0 ? 0.01 : 0), h.z) : -1, sel = this.ed.sel, mode = modeOf(e);
+    const h = this.hit(e), exact = h ? this.pieceAt(h.x, h.y - (h.ny > 0 ? 0.01 : 0) + (h.ny < 0 ? 0.01 : 0), h.z) : -1, i = exact < 0 && byTouch(e) ? this.nearby(e) : exact, sel = this.ed.sel, mode = this.hands.mode(e);
     this.ed.select(i < 0 ? (mode === 'set' ? [] : sel) : combine(sel, [i], mode === 'add' && sel.includes(i) ? 'take' : mode));
+  }
+  /** Whether a finger here covers any of a piece as it looks on screen. */
+  private covers(i: number, e: { clientX: number; clientY: number }) {
+    const ed = this.ed, [x, y] = this.onCanvas(e.clientX, e.clientY), r: Rect = [x - NEARBY, y - NEARBY, x + NEARBY, y + NEARBY], sh = ed.shape(i), y0 = ed.yOf(i) + sh.y0, y1 = Math.min(this.state.cut ?? Infinity, ed.yOf(i) + Math.max(sh.y1, sh.y0 + 0.2));
+    return this.inSight(i) && ed.rects(i).some(q => touches(this.outline(q, y0, y1), r));
+  }
+  /** Whether a finger here is on something selected. */
+  private held(e: { clientX: number; clientY: number }) { this.aim(); this.field.cam.updateMatrixWorld(); return this.ed.sel.some(i => this.covers(i, e)); }
+  /** The smallest piece a finger covers. */
+  private nearby(e: { clientX: number; clientY: number }) {
+    this.aim(); this.field.cam.updateMatrixWorld();
+    let best = -1, area = Infinity;
+    this.ed.level.pieces.forEach((_, i) => { const b = this.ed.bounds(i), a = (b[2] - b[0]) * (b[3] - b[1]); if (a < area && this.covers(i, e)) { best = i; area = a; } });
+    return best;
   }
   private putAt = -Infinity;
   /** Puts down a piece where a point on the canvas falls. It finds its own height, unless something is cut away: then it stands on what is seen. */
@@ -419,14 +459,17 @@ export class Preview {
   private wheel(e: WheelEvent) {
     e.preventDefault();
     if (this.state.walking) return;
-    const o = this.eye, mouseWheel = this.wheels.mouse(e);
+    const mouseWheel = this.wheels.mouse(e);
     if (!e.ctrlKey && !e.metaKey && !mouseWheel) {
       // Two fingers on a trackpad turn the level the way they go, as dragging does, and with Shift slide it.
       if (e.shiftKey) this.pan(-e.deltaX, -e.deltaY); else this.orbit(-e.deltaX, -e.deltaY);
       return;
     }
-    const by = Math.exp(e.deltaY * (e.deltaMode === 1 ? 0.05 : mouseWheel ? 0.0015 : 0.01)), dist = clamp(o.dist * by, 2, 900), f = 1 - dist / o.dist;
-    // Towards what is under the pointer, on the level looked at.
+    this.zoomAt(Math.exp(e.deltaY * (e.deltaMode === 1 ? 0.05 : mouseWheel ? 0.0015 : 0.01)), e);
+  }
+  /** Towards what is under a point, on the level looked at. */
+  private zoomAt(by: number, e: { clientX: number; clientY: number }) {
+    const o = this.eye, dist = clamp(o.dist * by, 2, 900), f = 1 - dist / o.dist;
     this.aim();
     const d = this.ray(e), p = this.field.cam.position;
     if (d.y < -0.02) {
@@ -472,6 +515,7 @@ export class Preview {
       const rise = b.y - y;
       if (b.ground && was && Math.abs(rise) > 0.12 && Math.abs(rise) < 0.7) this.climb.tick(rise);
     }
+    this.duck.classList.toggle('on', input.ducking); this.lamp.classList.toggle('on', input.light); this.lamp.hidden = !input.night;
     const f = this.acc / TICK, cam = this.field.cam, p = this.prev;
     this.climb.fade(dt);
     this.eyeY += ((b.crouch ? EYE_LOW : EYE) - this.eyeY) * Math.min(1, dt * 16);

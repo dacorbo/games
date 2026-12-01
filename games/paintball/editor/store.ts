@@ -4,7 +4,7 @@ import { pieceOf, type Piece } from '../pieces/index.ts';
 import { groundAt } from '../world.ts';
 import { History, select, type Doc } from './doc.ts';
 import { build, place, shapeOf, type Built, type Shape } from './shape.ts';
-import type { Hands } from './hands.ts';
+import type { Axis, Hands } from './hands.ts';
 import type { Plan } from './seams.ts';
 import { write } from './text.ts';
 
@@ -29,6 +29,10 @@ export class Editor {
   /** The piece being put down from the palette, and how it is turned. */
   placing: { id: string; turn: number } | null = null;
   view = 'plan';
+  /** As if Shift were held, for fingers: taps and marquees add to the selection, and pieces go on being put down. */
+  adding = false;
+  /** The one way a finger moves the selection, if it keeps to one. */
+  axis: Axis | null = null;
   plan: Plan | null = null;
   /** What the keys do in the view shown. */
   hands: Hands | null = null;
@@ -69,7 +73,7 @@ export class Editor {
   /** Opens a whole level in place of this one. It can be undone. */
   load(level: Level) { this.history.seal(); this.do(() => ({ level, sel: [] })); this.history.seal(); this.plan?.fit(); }
   say(note: string) { this.note = note; clearTimeout(this.noting); this.noting = setTimeout(() => { this.note = ''; this.tell(); }, 4000) as unknown as number; this.tell(); }
-  set(o: Partial<Pick<Editor, 'storey' | 'placing' | 'view'>>) { Object.assign(this, o); this.tell(); }
+  set(o: Partial<Pick<Editor, 'storey' | 'placing' | 'view' | 'adding' | 'axis'>>) { Object.assign(this, o); this.tell(); }
 
   private changed(was: Level) {
     if (this.level !== was) {
