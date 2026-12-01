@@ -1,17 +1,20 @@
 // What the match and the browser say to each other. Positions are metres, y up, `y` of a player is their feet.
 // Yaw 0 looks along -z and grows to the left, pitch grows upward, like a three.js camera with rotation order YXZ.
 import type { Body, Marker } from './physics.ts';
-import type { Gun, Item } from './rules.ts';
+import { OUTFIT_NAMES, type Gun, type Item } from './rules.ts';
 
 // ---- Browser to server
 
-/** USE throws or places what is in hand, once for each control that has it. ITEM is three bits that say what that is: not a press, so that a lost control can't lose a choice. ZOOM is held while they look down their gun or through their binoculars, and LIGHT while their flashlight is on. */
-export const JUMP = 1, CROUCH = 2, FIRE = 4, RELOAD = 8, ITEM = 112, USE = 128, ZOOM = 256, LIGHT = 512, BUTTONS = 1023;
+/** USE throws or places what is in hand, once for each control that has it. ITEM is three bits that say what that is: not a press, so that a lost control can't lose a choice. ZOOM is held while they look down their gun or through their binoculars, and LIGHT while their flashlight is on. OUTFIT is two bits for what they wear, sent the same way. */
+export const JUMP = 1, CROUCH = 2, FIRE = 4, RELOAD = 8, ITEM = 112, USE = 128, ZOOM = 256, LIGHT = 512, OUTFIT = 3072, BUTTONS = 4095;
 export const holding = (item: Item) => item << 4;
 export const itemOf = (k: { b: number }) => (k.b & ITEM) >> 4 as Item;
+export const wearing = (outfit: number) => outfit << 10 & OUTFIT;
+/** Untrusted: one that isn't in OUTFIT_NAMES is the first. */
+export const outfitOf = (k: { b: number }) => { const o = (k.b & OUTFIT) >> 10; return o < OUTFIT_NAMES.length ? o : 0; };
 /** What a player does in one 60 Hz tick. Both sides must run physics on a `tidy` one, so they agree exactly. */
 export type Control = {
-  /** Held buttons: JUMP | CROUCH | FIRE | RELOAD | ITEM | USE | ZOOM | LIGHT. */
+  /** Held buttons: JUMP | CROUCH | FIRE | RELOAD | ITEM | USE | ZOOM | LIGHT | OUTFIT. */
   b: number;
   /** -1 to 1: right of, and ahead of, where they look. */
   side: number; fwd: number;
@@ -57,6 +60,8 @@ export type PlayerView = {
   color: number;
   /** RED, BLUE, or SOLO (-1). */
   team: number;
+  /** Which of OUTFIT_NAMES they wear. */
+  outfit: number;
   /** Their own points: splats, or on the hill modes seconds held. */
   score: number; splats: number; outs: number;
   f: number;

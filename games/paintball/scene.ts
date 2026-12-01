@@ -276,7 +276,9 @@ export class Field {
     if (size < 4096) s.shadow.mapSize.set(size, size);
     s.position.set(SUN[0] * 80, SUN[1] * 80, SUN[2] * 80);
     this.scene.add(s, s.target, this.sky, this.paint.mesh);
-    this.things = new Boxes(1500, lit(new MeshLambertMaterial())); this.things.mesh.receiveShadow = true;
+    // Each fighter is up to 117 with a light, so 9 of them (with someone lying splatted) 1053, then 220 balls, 260 drops, 54 for 6 flags, 16 for each grenade and 36 for each sentry, with room for two dozen of the one and a dozen and a half of the other.
+    this.things = new Boxes(3000, lit(new MeshLambertMaterial())); this.things.mesh.receiveShadow = true;
+    // Up to 56, midway through a reload.
     this.hands = new Boxes(120, lit(new MeshLambertMaterial()));
     this.shades = new Boxes(40, new MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.22, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
     this.scene.add(this.things.mesh, this.shades.mesh);

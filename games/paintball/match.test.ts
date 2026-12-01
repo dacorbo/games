@@ -51,6 +51,20 @@ const ids = (m: PaintballMatch, t: number) => m.players.filter(p => p.team === t
 
 const packed = (seq: number, k: Partial<K.Control> = {}) => K.pack(seq, K.tidy({ ...K.IDLE, ...k }));
 
+test('everyone sees what each person wears, anything else is the first, and robots differ by id', () => {
+  const { m, go } = setup(2, { robots: 3 });
+  const wears = (id: number) => m.view().players.find(p => p.id === id)!.outfit;
+  go({ 1: { b: K.wearing(2) }, 2: { b: K.wearing(1) } });
+  assert.deepEqual([wears(1), wears(2)], [2, 1]);
+  go({ 1: { b: K.OUTFIT } });
+  assert.equal(wears(1), 0);
+  go({ 1: { b: K.wearing(1) } }, 30);
+  assert.equal(wears(1), 1, 'kept through silence and on');
+  const robots = m.players.filter(p => p.id < 0);
+  assert.equal(new Set(robots.map(p => wears(p.id))).size, 3);
+  for (const p of robots) assert.equal(wears(p.id), G.robotOutfit(p.id));
+});
+
 test('a steady player gets one step a tick, and jitter neither starves nor speeds them up', () => {
   const rnd = seeded(9);
   for (const jitter of [0, 2, 6, 10]) {
@@ -99,7 +113,7 @@ test('a lag spike: a little is made up for, the rest is dropped, and nothing is 
 test('nonsense is ignored', () => {
   const { m, go, input } = setup(2);
   const bad: unknown[] = [null, 1, 'x', [], {}, { a: 'run' }, { a: 'run', k: 5 }, { a: 'run', k: 'abc' }, { a: 'run', k: [null] }, { a: 'run', k: [[1, 0, 0, 0, 0]] }, { a: 'run', k: [[1, 0, 0, 0, 0, 0, 0]] },
-    { a: 'run', k: [[NaN, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[1e9, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[Number.MAX_SAFE_INTEGER, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[-1, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[1, 1024, 0, 0, 0, 0]] }, { a: 'run', k: [[1, 0, 101, 0, 0, 0]] },
+    { a: 'run', k: [[NaN, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[1e9, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[Number.MAX_SAFE_INTEGER, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[-1, 0, 0, 0, 0, 0]] }, { a: 'run', k: [[1, K.BUTTONS + 1, 0, 0, 0, 0]] }, { a: 'run', k: [[1, 0, 101, 0, 0, 0]] },
     { a: 'run', k: [[1, 0, 0, 0, NaN, 0]] }, { a: 'run', k: [[1, 0, 0, 0, 0, 99999]] }, { a: 'run', k: [['1', 0, 0, 0, 0, 0]] }, { a: 'run', k: [[1, 0, 0.5, 0, 0, 0]] }, { a: 'run', k: Array(13).fill([1, 0, 0, 0, 0, 0]) }, { a: 'run', k: { length: 1, 0: [1, 0, 0, 0, 0, 0] } }];
   const was = JSON.stringify(m.players[0].body);
   for (const b of bad) for (const id of [1, 77, SPECTATOR]) input(id, b);

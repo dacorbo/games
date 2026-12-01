@@ -3,6 +3,8 @@ import * as G from './rules.ts';
 import * as K from './protocol.ts';
 import { chance } from './chance.ts';
 import { colorOf } from './look.ts';
+import { POSE, fighter } from './models.ts';
+import { Sketch } from './sketch.ts';
 import { mmss } from '../../kit/format.ts';
 import { ranked } from '../../kit/match/standings.ts';
 import { el, replay, show, text } from '../../kit/ui/dom.ts';
@@ -55,6 +57,22 @@ export type State = {
 /** The guns, to choose one of for this life. */
 export const Guns = ({ on, choose }: { on: G.Gun; choose: (g: G.Gun) => void }) => h('div', { class: 'pb-guns', role: 'group', 'aria-label': 'Your gun for this life' }, G.GUNS.map((g, i) =>
   h('button', { type: 'button', class: i === on ? 'on' : '', 'aria-pressed': i === on, onClick: () => choose(i as G.Gun) }, h('b', null, i !== on && h('kbd', null, 1), g.name), h('span', null, ['Fast, holds 20', 'Long range, holds 5'][i]))));
+
+/** One outfit, worn in their colour, on a canvas that is only drawn again when that changes. */
+function portrait(e: HTMLCanvasElement | null, outfit: number, c: string, team: number) {
+  const key = `${outfit}${c}${team}`, g = e?.getContext('2d');
+  if (!e || !g || e.dataset.drawn === key) return;
+  e.dataset.drawn = key;
+  g.clearRect(0, 0, e.width, e.height);
+  const s = new Sketch(g, e.width, e.height);
+  s.look(1.3, 1.5, -2.6, 0, 0.95, 0, 34);
+  fighter(s.rig.reset(), { ...POSE, c, team, outfit, pitch: -0.1 });
+  s.paint();
+}
+/** What to wear, for everyone to see. It stays chosen on this device. */
+export const Outfits = ({ on, c, team, pad, choose }: { on: number; c: string; team: number; pad: boolean; choose: (n: number) => void }) => h('div', { class: 'pb-outfits', role: 'group', 'aria-label': 'What you wear' },
+  G.OUTFIT_NAMES.map((n, i) => h('button', { type: 'button', class: i === on ? 'on' : '', 'aria-pressed': i === on, onClick: () => choose(i) }, h('canvas', { width: 160, height: 200, 'aria-hidden': 'true', ref: (e: HTMLCanvasElement | null) => portrait(e, i, c, team) }), n)),
+  pad && h('p', null, 'Left and right change what you wear'));
 
 export class Hud {
   readonly root = el('div', 'pb-hud');

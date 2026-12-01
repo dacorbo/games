@@ -40,6 +40,9 @@ export const ROBOTS = ['Chalk', 'Pudding', 'Biscuit', 'Sprinkler', 'Deck Chair',
 export const RED = 0, BLUE = 1, SOLO = -1;
 export const TEAM_COLORS = ['#f0503c', '#2f7de0'];
 export const TEAM_NAMES = ['Red', 'Blue'];
+/** What a fighter can wear, chosen by each person. Robots wear one each by their id. */
+export const OUTFIT_NAMES = ['Pro', 'Trooper', 'Rookie'];
+export const robotOutfit = (id: number) => -id % OUTFIT_NAMES.length;
 
 /** Player ticks are TICK (1/60 s). Countdowns kept in ticks end at 0. */
 export const ticks = (seconds: number) => Math.round(seconds / TICK);
