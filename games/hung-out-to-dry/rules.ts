@@ -19,8 +19,11 @@ export const INFO: GameInfo = {
 export const MOST = 8;
 export const SOLO = -1, RED = 0, BLUE = 1;
 export const TEAM_NAMES = ['Red', 'Blue'], TEAM_COLORS = ['#e2533f', '#4f9be0'];
-/** How many robots play with this many people. */
-export const robotsFor = (s: Settings, people: number) => Math.min(Math.max(0, MOST - people), s.robots < 0 ? (people === 1 ? 3 : 0) : s.robots);
+/** How many robots play with this many people. Two teams get one more if they would be uneven, unless someone has asked to be alone. */
+export function robotsFor(s: Settings, people: number) {
+  const n = Math.min(Math.max(0, MOST - people), s.robots < 0 ? (people === 1 ? 3 : 0) : s.robots);
+  return s.mode === 1 && people + n > 1 ? n + (people + n) % 2 : n;
+}
 export const NAMES = ['Starch', 'Bobbin', 'Suds', 'Pegs', 'Lint', 'Hanger', 'Bleach', 'Fringe'];
 
 // ---- tuning, in seconds and metres. How planes fly is in physics.ts. ----

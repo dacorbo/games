@@ -151,8 +151,9 @@ test('views stay small', () => {
 test('teams are even, come in apart, and can’t cut their own', () => {
   for (const [n, robots] of [[1, 3], [2, 4], [3, 0], [4, 4], [5, 1], [8, 0]]) {
     const t = testMatch(hungOutToDry, n, { mode: 1, robots }, { seed: n }), of = (k: number) => t.m.seats.list.filter(s => s.team === k);
-    assert.ok(Math.abs(of(0).length - of(1).length) <= 1, `${n} and ${robots}`);
-    assert.ok(Math.max(...of(0).map(s => s.b.x)) < Math.min(...of(1).map(s => s.b.x)), 'each at its own end of the row');
+    assert.equal(of(0).length, of(1).length, `${n} and ${robots}`); assert.ok(t.m.seats.list.length <= G.MOST);
+    const { west } = t.m;
+    assert.ok(Math.max(...of(west).map(s => s.b.x)) < Math.min(...of(1 - west).map(s => s.b.x)), 'each on its own side of the row');
   }
   const { t, at, put, keys } = setup(2, { mode: 1 });
   at(1).team = at(2).team = G.RED;
@@ -171,6 +172,23 @@ test('a team keeps what it delivered when whoever did it leaves, and wins by it'
   put(1, s.x, s.y, s.z + 20, 0, 7); t.run(1);
   assert.equal(m.won[team], 7); t.remove(1); assert.equal(m.won[team], 7);
   assert.deepEqual((t.view() as G.View).teams, m.won); assert.deepEqual((testMatch(hungOutToDry, 2).view() as G.View).teams, []);
+});
+test('a robot evens up two teams, whoever comes and goes, and goes when it isn’t needed', () => {
+  for (let seed = 1; seed <= 12; seed++) for (const robots of [-1, 0, 2, 7]) {
+    const t = testMatch(hungOutToDry, 3, { mode: 1, robots }, { seed }), of = (k: number) => t.m.seats.list.filter(s => s.team === k).length;
+    const even = (why: string) => { assert.equal(of(0), of(1), `${why}, ${robots} robots, seed ${seed}`); assert.ok(t.m.seats.list.length <= G.MOST); };
+    t.until(m => m.phase.is('play')); even('3 people');
+    for (let i = 0; i < 5; i++) { t.join(); t.run(0.5); even('someone new'); }
+    assert.equal(t.m.seats.robots.length, 0);
+    while (t.people.length > 1) { t.remove(t.people[seed % t.people.length].id); t.run(0.5); even(`${t.people.length} left`); }
+    t.join(); even('and one back'); assert.equal(all(t.m), t.m.tally.hung);
+  }
+  assert.equal(testMatch(hungOutToDry, 3, { robots: 0 }).m.seats.list.length, 3, 'only for teams');
+  assert.equal(testMatch(hungOutToDry, 1, { mode: 1, robots: 0 }).m.seats.list.length, 1, 'and not for someone who chose to be alone');
+});
+test('either team may start at either end', () => {
+  const ends = new Set(Array.from({ length: 20 }, (_, seed) => testMatch(hungOutToDry, 2, { mode: 1 }, { seed: seed + 1 }).m.west));
+  assert.deepEqual([...ends].sort(), [0, 1]);
 });
 test('newcomers even the teams up', () => {
   const t = testMatch(hungOutToDry, 1, { mode: 1, robots: 3 }, { seed: 4 }); t.until(m => m.phase.is('play'));

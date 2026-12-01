@@ -172,7 +172,7 @@ export const tutorial = (s: G.Settings): Tutorial => {
         { title: 'Barrel roll', text: 'Clothespins miss you while you roll. You also slide a little to the side.', picture: roll },
         { title: 'Don’t crash', text: `If you hit a mountain, a house or the bridge, you drop your whole line. You come back after ${G.OUT} seconds, and nobody can cut your line for the next ${G.SHIELD}. You can skim the sea, and slide over gentle hills.`, picture: crash },
       ] },
-      ...(teams ? [{ title: 'Teams', steps: [{ title: 'Red and Blue', text: 'Planes are painted in their team’s color. You can’t cut your own team’s lines. Everything your team delivers counts together.', picture: sides }] }] : []),
+      ...(teams ? [{ title: 'Teams', steps: [{ title: 'Red and Blue', text: 'Planes are painted in their team’s color. You can’t cut your own team’s lines. Everything your team delivers counts together. If the teams would be uneven, a robot joins the smaller one.', picture: sides }] }] : []),
     ],
     tips: [
       'Your line always hangs to your right. Turn left to keep it away from someone on that side.',

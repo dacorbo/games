@@ -39,6 +39,8 @@ export class HungOutToDryMatch implements GameMatch<G.View, G.Own, G.Input> {
   pinsOut: Pin[] = [];
   hoop: G.Hoop;
   readonly teams: boolean;
+  /** The team that starts at the west end of the row. Where they start is worth a little, so it is down to luck. */
+  readonly west = +(Math.random() < 0.5);
   /** What each team has delivered. */
   won = [0, 0];
   /** What has happened, for tests and tuning. Everything ever hung up is on a peg, on a line, falling, delivered or lost. */
@@ -62,6 +64,7 @@ export class HungOutToDryMatch implements GameMatch<G.View, G.Own, G.Input> {
     }; }, G.NAMES);
     for (const p of this.teams ? shuffle(ctx.players()) : ctx.players()) if (p.connected) this.seats.add(p.id, p.color);
     this.staff();
+    this.even();
     this.seed = songs.seed(ctx, Math.floor(Math.random() * 1e6), FLIGHTS.length);
     const c = ctx.music.cue('taxi', undefined, this.seed);
     ctx.music.cue('breeze', c.start + G.READY, this.seed);
@@ -77,8 +80,8 @@ export class HungOutToDryMatch implements GameMatch<G.View, G.Own, G.Input> {
   private start(team: number): P.Body {
     const list = this.seats?.list ?? [], d = L.doors()[0];
     if (!this.phase.is('ready')) return this.door(team);
-    // Each team is together, at its own end of the row.
-    const order = team === G.BLUE ? [7, 6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6, 7], free = order.find(i => !list.some(s => Math.abs(s.b.x - (d.x + (i - 3.5) * 22)) < 1)) ?? 0;
+    // Each team is together on its own side of the row, filled from the middle, so neither is nearer anything.
+    const order = team === G.SOLO ? [0, 1, 2, 3, 4, 5, 6, 7] : team === this.west ? [3, 2, 1, 0, 4, 5, 6, 7] : [4, 5, 6, 7, 3, 2, 1, 0], free = order.find(i => !list.some(s => Math.abs(s.b.x - (d.x + (i - 3.5) * 22)) < 1)) ?? 0;
     return P.newBody(d.x + (free - 3.5) * 22, d.y + (free % 2) * 8, d.z + (free % 2) * 14, d.yaw);
   }
   /** The way in that is furthest from everybody, or from everybody on the other team. */
@@ -94,7 +97,11 @@ export class HungOutToDryMatch implements GameMatch<G.View, G.Own, G.Input> {
     const s = this.seats.find(id) ?? this.seats.newcomer(id, color, robots => this.toTake(robots));
     s.inbox.reset();
     this.fresh = true;
+    this.even();
   }
+  /** One more robot if the teams need it, even if every color is spoken for. */
+  private even() { if (this.teams && this.seats.people.length > 1 && this.count(0) !== this.count(1)) this.seats.addRobot(); }
+  private count(team: number) { return this.seats.list.filter(s => s.team === team).length; }
   /** The robot doing worst, of those on the team with fewer people. */
   private toTake(robots: Seat[]) { const people = (t: number) => this.seats.people.filter(s => s.team === t).length; return ranked(robots, r => -people(r.team), r => -r.score)[0]; }
   leave() {}
@@ -102,8 +109,14 @@ export class HungOutToDryMatch implements GameMatch<G.View, G.Own, G.Input> {
   remove(id: number) {
     const s = this.seats.find(id);
     if (!s) return;
-    if (this.ctx.settings.robots) this.seats.vacate(s); else { this.spill(s, 0); this.seats.drop(s); this.pinsOut = this.pinsOut.filter(p => p.by !== id); }
+    if (this.ctx.settings.robots) { this.seats.vacate(s); return; }
+    // Without robots the seat goes, and so that teams stay even, so does a robot against them. If there is none, one takes the seat after all.
+    const even = this.teams && this.seats.people.length > 1 && this.count(1 - s.team) >= this.count(s.team), extra = even ? this.seats.robots.find(r => r.team !== s.team) : undefined;
+    if (even && !extra) { this.seats.vacate(s); return; }
+    this.dismiss(s);
+    if (extra) this.dismiss(extra);
   }
+  private dismiss(s: Seat) { this.spill(s, 0); this.seats.drop(s); this.pinsOut = this.pinsOut.filter(p => p.by !== s.id); }
 
   tick() {
     const { phase } = this, up = phase.tick();

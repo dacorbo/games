@@ -336,6 +336,17 @@ export async function flight(ctx: Context<G.Settings, G.Input>, say: (words: str
   // ---- over it all ----
   const gaps = new Map<number, { far: number; said: boolean }>();
   const labels = new Map<string, HTMLElement>(), used = new Set<string>();
+  type Rect = { l: number; r: number; t: number; b: number };
+  /** Where the panels and buttons are, looked at now and then, and the hoop's tag. The hoops' tags keep clear of them. */
+  let panels: Rect[] = [], panelsAt = 0, hoopAt: Rect | null = null;
+  function measure() {
+    const now = performance.now();
+    hoopAt = null;
+    if (now < panelsAt) return;
+    panelsAt = now + 500;
+    const o = hud.getBoundingClientRect();
+    panels = [...ctx.stage.querySelectorAll('.hd-line,.hd-board,.hd-fuel,.hd-gear,.hd-opts,.hd-pad')].map(e => e.getBoundingClientRect()).filter(r => r.width > 0).map(r => ({ l: r.left - o.left, r: r.right - o.left, t: r.top - o.top, b: r.bottom - o.top }));
+  }
   function tag(key: string, words: string, x: number, y: number, z: number, cls: string, w: number, ht: number, edge = false) {
     spot3.set(x, y, z).applyMatrix4(world.cam.matrixWorldInverse);
     const behind = spot3.z > -0.5;
@@ -356,10 +367,25 @@ export async function flight(ctx: Context<G.Settings, G.Input>, say: (words: str
     used.add(key);
     if (e.className !== cls) e.className = cls;
     const text = way + words; if (e.textContent !== text) e.textContent = text;
-    e.hidden = false; e.style.transform = `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px) translate(-50%,-100%)`;
+    e.hidden = false;
+    if (cls.startsWith('hd-hoop')) {
+      const tw = e.offsetWidth, th = e.offsetHeight;
+      // Whole, though it is held by its middle.
+      sx = clamp(sx, Math.min(w / 2, tw / 2 + 12), Math.max(w / 2, w - tw / 2 - 12));
+      // Up or down to the nearest room there is, clear of the panels and of the other hoop's. Where there is none, further in.
+      const others = [...panels, ...(hoopAt && key !== 'hoop' ? [hoopAt] : [])], from = sx;
+      for (let i = 0; i < 12; i++) {
+        const x = from + Math.sign(w / 2 - from) * Math.min(i * 40, Math.abs(w / 2 - from)), hits = others.filter(p => x - tw / 2 < p.r + 6 && x + tw / 2 > p.l - 6);
+        const free = (y: number) => y - th >= 4 && y <= ht - 4 && hits.every(p => y - th >= p.b + 5 || y <= p.t - 5), ys = [sy, ...hits.flatMap(p => [p.b + th + 6, p.t - 6])].filter(free);
+        if (ys.length) { sx = x; sy = ys.reduce((a, b) => (Math.abs(b - sy) < Math.abs(a - sy) ? b : a)); break; }
+      }
+      const l = sx - tw / 2;
+      if (key === 'hoop') hoopAt = { l, r: l + tw, t: sy - th, b: sy };
+    }
+    e.style.transform = `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px) translate(-50%,-100%)`;
   }
   function overlay(w: number, ht: number) {
-    used.clear();
+    used.clear(); measure();
     const { hoop } = snap!, at = L.spots()[hoop.at], to = L.spots()[hoop.next], far = (s: { x: number; y: number; z: number }) => Math.round(Math.hypot(s.x - cam.x, s.y - cam.y, s.z - cam.z) / 10) * 10, going = snap!.phase !== 'over';
     for (const p of snap!.players) {
       const d = all.get(p.id);
