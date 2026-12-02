@@ -4,6 +4,7 @@ import {
   PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, RepeatWrapping, SRGBColorSpace, Scene, Vector3, WebGLRenderer, type Object3D,
 } from 'three';
 import { block, crop, group, oreBlock, release } from './models.ts';
+import { HIT_REACH } from './rules.ts';
 import { BOXES, BUILDINGS, CAR, CROPS, DOORS, H, ORES, OUT, RED_LINE, TOP, TOWN, W, WALL, type Box } from './level.ts';
 
 const tile = (a: string, b: string) => {
@@ -218,12 +219,14 @@ export class World {
   behind(x: number, y: number, z: number, yaw: number, pitch: number, walls: readonly Box[]) {
     const s = Math.sin(yaw), c = Math.cos(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
     const dx = s * cp, dy = -sp, dz = c * cp, sx = x - c * 0.75, sy = y + 2, sz = z + s * 0.75, BACK = 3.4;
-    const inside = (px: number, py: number, pz: number) => walls.some(q => px > q.x0 - 0.25 && px < q.x1 + 0.25 && pz > q.y0 - 0.25 && pz < q.y1 + 0.25 && py < q.h + 0.25);
+    const inside = (px: number, py: number, pz: number) => (py > WALL - 0.25 && px > 0 && px < W && pz > 0 && pz < H) || walls.some(q => px > q.x0 - 0.25 && px < q.x1 + 0.25 && pz > q.y0 - 0.25 && pz < q.y1 + 0.25 && py < q.h + 0.25);
     let back = BACK;
     for (let t = 0.3; t <= BACK; t += 0.1) if (inside(sx - dx * t, sy - dy * t, sz - dz * t) || sy - dy * t < 0.3) { back = Math.max(0.5, t - 0.2); break; }
     this.roof.visible = true;
-    this.cam.position.set(sx - dx * back, sy - dy * back, sz - dz * back);
-    this.cam.lookAt(this.cam.position.x + dx, this.cam.position.y + dy, this.cam.position.z + dz);
+    const cx = sx - dx * back, cz = sz - dz * back, roofed = cx > 0 && cx < W && cz > 0 && cz < H;
+    this.cam.position.set(cx, roofed ? Math.min(sy - dy * back, WALL - 0.25) : sy - dy * back, cz);
+    // Look at where your eyes' aim is at hitting range, so the crosshair is on what you'd hit.
+    this.cam.lookAt(x + dx * HIT_REACH, y + 1.62 + dy * HIT_REACH, z + dz * HIT_REACH);
   }
   /** Looking down on everyone, for spectators: the roof comes off for them. */
   above(x: number, z: number) {
