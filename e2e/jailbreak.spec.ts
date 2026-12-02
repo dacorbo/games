@@ -1,5 +1,5 @@
 // What JailBreak can't be won without, on each device: looking, using things, and working its shops and inventory.
-import { CROPS } from '../games/lockdown/level.ts';
+import { CROPS } from '../games/jailbreak/level.ts';
 import { colors, create, expect, finger, pad, painted, pick, start, test, told, until, type Guest } from './kit.ts';
 
 const me = (g: Guest) => g.last!.view.players.find((p: any) => p.id === g.id);
@@ -91,7 +91,7 @@ for (const viewport of [{ width: 844, height: 390 }, { width: 390, height: 844 }
   const crop = CROPS.filter(c => far(c) > 1.2).sort((a, b) => far(a) - far(b))[0];
   await face(Math.atan2(crop.x - at.x, crop.y - at.y), Math.atan2(1.3, far(crop)));
   await until(g, s => s.own.inv.some((x: any) => x?.[0] === 3), () => g.page.locator('.ld-pads > *').first().tap());
-  await g.page.screenshot({ path: `node_modules/.cache/lockdown-${viewport.width}.png` });
+  await g.page.screenshot({ path: `node_modules/.cache/jailbreak-${viewport.width}.png` });
   await g.page.locator('.ld-hotbar .ld-slot').nth(4).tap();
   await told(g, () => sent(g).at(-1).slot === 4, 'picked a slot');
   // Nothing on screen lies over anything else there is to press.

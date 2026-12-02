@@ -141,7 +141,7 @@ export const painted = (g: Guest): Promise<number> => g.page.evaluate(() => new 
   for (let i = 0; i < d.length; i += 4) seen.add((d[i] >> 4 << 8) | (d[i + 1] >> 4 << 4) | d[i + 2] >> 4);
   done(seen.size);
 })));
-const WEBGL = ['paintball', 'hung-out-to-dry', 'lockdown'];
+const WEBGL = ['paintball', 'hung-out-to-dry', 'jailbreak'];
 /** The game is on screen: something drawn on a canvas, or a page with things on it. */
 export async function drawn(g: Guest) {
   const stage = g.page.locator('#stage');

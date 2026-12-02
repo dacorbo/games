@@ -1,4 +1,4 @@
-[data-screen=game][data-game=lockdown]{--bg:#2a2d33;--text:#fff6e0;--deep:#1c1e22;--card:#fff6e0;--card-ink:#2a1c12;--edge:#cbb286;--go:#f08a24;--go-edge:#a85a12;--go-ink:#2a1c12}
+[data-screen=game][data-game=jailbreak]{--bg:#2a2d33;--text:#fff6e0;--deep:#1c1e22;--card:#fff6e0;--card-ink:#2a1c12;--edge:#cbb286;--go:#f08a24;--go-edge:#a85a12;--go-ink:#2a1c12}
 .ld-field{position:absolute;inset:0;touch-action:none;overflow:hidden}.ld-field canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .ld-over{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .ld-red{position:absolute;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 90px 30px #e0302a}
@@ -9,11 +9,11 @@
 .ld-bar>div{height:100%;background:#6ee05a;transition:width .12s}.ld-bar>div.low{background:#ff5a4a}
 .ld-tag.guard .ld-bar>div{background:#ff7a5a}
 .ld-float{position:absolute;left:0;top:0;font:800 1rem/1 system-ui,sans-serif;text-shadow:0 2px 3px #000,0 0 4px #000;white-space:nowrap}.ld-float.big{font-size:1.3rem}
-[data-game=lockdown] #banner{z-index:3}[data-game=lockdown] #end{z-index:4}
+[data-game=jailbreak] #banner{z-index:3}[data-game=jailbreak] #end{z-index:4}
 /* Room for the result above and the buttons below. */
-[data-phase=ended][data-game=lockdown]{& .kit-card{top:.3rem;translate:-50% 0;max-height:calc(100% - 15rem)}& #end{top:auto;bottom:.6rem;translate:-50% 0;padding:1.2rem 2rem 1.4rem}& #end h2{font-size:2rem;margin-bottom:.7rem}}
+[data-phase=ended][data-game=jailbreak]{& .kit-card{top:.3rem;translate:-50% 0;max-height:calc(100% - 15rem)}& #end{top:auto;bottom:.6rem;translate:-50% 0;padding:1.2rem 2rem 1.4rem}& #end h2{font-size:2rem;margin-bottom:.7rem}}
 /* ---- touch ---- One line for the clock and the buttons, and the panel smaller. */
-.touch:not(.pad,[data-watching])[data-game=lockdown]{& #bar{grid-template-columns:1fr auto;padding:.3rem .5rem;gap:.4rem}& #title{display:none}& #clock{font-size:1rem;justify-self:start}& #tools{grid-column:2;flex-wrap:nowrap;gap:.3rem}& #tools button{padding:.15em .4em;font-size:.78rem;white-space:nowrap}& #game{grid-template:minmax(0,1fr) auto/minmax(0,1fr);padding:0 .4rem .3rem;gap:.2rem}& aside{display:none}& #hint{grid-row:2;font-size:.8rem}}
+.touch:not(.pad,[data-watching])[data-game=jailbreak]{& #bar{grid-template-columns:1fr auto;padding:.3rem .5rem;gap:.4rem}& #title{display:none}& #clock{font-size:1rem;justify-self:start}& #tools{grid-column:2;flex-wrap:nowrap;gap:.3rem}& #tools button{padding:.15em .4em;font-size:.78rem;white-space:nowrap}& #game{grid-template:minmax(0,1fr) auto/minmax(0,1fr);padding:0 .4rem .3rem;gap:.2rem}& aside{display:none}& #hint{grid-row:2;font-size:.8rem}}
 .ld-click{position:absolute;left:50%;bottom:1.2rem;translate:-50% 0;z-index:2;pointer-events:none;background:#1c1e22d9;color:#fff6e0;border-radius:8px;padding:.45rem .8rem;font:700 .9rem/1.2 system-ui,sans-serif}
 /* ---- the money-and-keycards version: hotbar, crosshair, inventory and shops ---- */
 .ld-hud{position:absolute;left:.6rem;top:.6rem;z-index:2;pointer-events:none;background:#1c1e22d9;color:#fff6e0;border-radius:10px;padding:.45rem .65rem;min-width:11rem;font:600 .82rem/1.3 system-ui,sans-serif;display:flex;flex-direction:column;gap:.15rem}

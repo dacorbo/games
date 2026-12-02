@@ -34,7 +34,7 @@ const turn = (a: number, b: number, most: number) => a + clamp(angle(b - a), -mo
 /** A held control whose one-off parts aren't lost if two arrive in one tick. */
 const merge = (next: P.Control, skipped: P.Control): P.Control => ({ ...next, deal: next.deal || skipped.deal, hit: next.hit || skipped.hit, alt: next.alt || skipped.alt, jump: next.jump || skipped.jump });
 
-export class LockdownMatch implements GameMatch<G.View, G.Own, G.Input> {
+export class JailbreakMatch implements GameMatch<G.View, G.Own, G.Input> {
   seats: Seats<Seat>;
   phase = new Phases<G.Phase>('ready', G.READY);
   time = 0;
@@ -413,4 +413,4 @@ export class LockdownMatch implements GameMatch<G.View, G.Own, G.Input> {
   }
 }
 
-export const lockdown = G.GAME.server({ input: read, start: ctx => new LockdownMatch(ctx) });
+export const jailbreak = G.GAME.server({ input: read, start: ctx => new JailbreakMatch(ctx) });

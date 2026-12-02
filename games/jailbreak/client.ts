@@ -10,7 +10,7 @@ import { mount } from '../../kit/ui/mount.ts';
 import { Button, h } from '../../kit/ui/parts.ts';
 
 type Prison = typeof import('./prison.ts');
-const prison = part('games/lockdown/prison.ts', (): Promise<Prison> => import('./prison.ts'));
+const prison = part('games/jailbreak/prison.ts', (): Promise<Prison> => import('./prison.ts'));
 prison.prefetch(); // this game has been picked, so it will be wanted soon
 
 function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, G.Own> {
@@ -49,4 +49,4 @@ function open(ctx: Context<G.Settings, G.Input>): Screen<G.View, G.Own> {
   };
 }
 
-export const lockdown = G.GAME.client({ art, tutorial, open });
+export const jailbreak = G.GAME.client({ art, tutorial, open });

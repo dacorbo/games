@@ -4,14 +4,14 @@ import * as G from './rules.ts';
 import * as I from './items.ts';
 import * as L from './level.ts';
 import * as P from './physics.ts';
-import { lockdown } from './match.ts';
+import { jailbreak } from './match.ts';
 import { predict } from './predict.ts';
 import { lagged } from '../../kit/testing/lag.ts';
 import { testMatch } from '../../kit/testing/match.ts';
 
 let seq = 0;
 function setup(n: number, settings: Partial<G.Settings> = {}) {
-  const t = testMatch(lockdown, n, { robots: 0, ...settings }), { m } = t;
+  const t = testMatch(jailbreak, n, { robots: 0, ...settings }), { m } = t;
   const at = (id: number) => m.seats.find(id)!;
   /** Holds these controls for one tick. */
   const press = (id: number, k: Partial<P.Control> = {}) => { t.input(id, { seq: ++seq, ...P.IDLE, ...k }); t.tick(); };

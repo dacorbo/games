@@ -215,9 +215,9 @@ Biplanes over a fjord island trail clotheslines. Take laundry from the lines str
 
 ## JailBreak
 
-<img src="games/lockdown/icon.svg" width="64" height="64" alt="">
+<img src="games/jailbreak/icon.svg" width="64" height="64" alt="">
 
-Blocky inmates work their way out of prison: farm, mine and smelt for money, buy keycards to get further in, beat the Warden, then get through town to the getaway car. Up to 8 players. Its folder and id are still `lockdown`.
+Blocky inmates work their way out of prison: farm, mine and smelt for money, buy keycards to get further in, beat the Warden, then get through town to the getaway car. Up to 8 players.
 
 - WASD moves, the mouse looks (click to lock it, or drag), click uses what you hold, right click wears armor or the disguise and eats burgers, 1-9 or the wheel pick from the hotbar, E opens the inventory, Space jumps, V switches between first person and over the shoulder.
 - Controller: sticks move and look, RT or X uses, LT wears or eats, LB and RB pick, A jumps, Y opens the inventory. In a menu the stick or D-pad moves, A chooses and B closes. Touch: drag on the left to move and anywhere else to look, tap a slot to hold it, with buttons for the rest.

@@ -163,7 +163,7 @@ export const GAMES: Row[] = [
     heard: (s, id, was) => { const p = by(s.view.players, id)?.p; return acked(s) && s.view.phase === 'play' && Math.abs(p?.[5] ?? 0) > 0.2 && moved(p && { x: p[0], y: p[2] }, was); },
   },
   {
-    id: 'lockdown', name: 'JailBreak', play: 'play', wait: 10,
+    id: 'jailbreak', name: 'JailBreak', play: 'play', wait: 10,
     keys: wander, touch: g => { const d = turn++ % 2 ? 0.1 : -0.1; return finger(g, [0.15, 0.75], turn % 4 < 2 ? [0.15 + d, 0.75] : [0.15, 0.75 + d], 350); },
     pad: g => pad(g, [], 350, ([[0, -1], [1, 0], [0, 1], [-1, 0]] as const)[turn++ % 4] as [number, number]),
     heard: (s, id, was) => acked(s) && moved(by(s.view.players, id), was),

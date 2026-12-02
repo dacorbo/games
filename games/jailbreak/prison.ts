@@ -24,7 +24,7 @@ import { Button, Card, Countdown, Fragment, Intro, Scores, h, type ComponentChil
 
 /** While the inventory or a shop is open. */
 const MENU_HINT = { keys: 'Press E or Esc to close.', pad: 'The stick moves, A chooses, B closes.', touch: 'Tap Close when you are done.' };
-const kept = preference<'eyes' | 'behind'>('lockdown-view', 'eyes', oneOf('eyes', 'behind'));
+const kept = preference<'eyes' | 'behind'>('jailbreak-view', 'eyes', oneOf('eyes', 'behind'));
 const HINT = {
   keys: 'WASD moves, the mouse looks. Click uses what you hold, right click puts on armor, 1–9 picks, E is your inventory, Space jumps, V changes the view.',
   pad: 'Left stick moves, right stick looks. RT uses, LT wears or eats, LB and RB pick, Y is your inventory, A jumps.',

@@ -13,7 +13,7 @@ export type Settings = Record<keyof typeof SETTINGS, number>;
 export const defaults = () => defaultsOf(SETTINGS) as Settings;
 /** The lobby is sent this. It must load without a page: the build runs this file. */
 export const INFO: GameInfo = {
-  id: 'lockdown', name: 'JailBreak', players: [1, 8], settings: SETTINGS,
+  id: 'jailbreak', name: 'JailBreak', players: [1, 8], settings: SETTINGS,
   tagline: 'Farm it. Mine it. Buy your way out.',
   about: 'Blocky inmates work their way out of prison. Farm wheat and sell it, buy pickaxes, mine coal and iron, smelt it, and buy keycards to get further in. Then cross the red line, fight past the guards, beat the Warden for the escape key, and get through town to the getaway car.',
 };
